@@ -1,153 +1,124 @@
-// [GSA-DIR-F-PG] - Samaj Member Directory Page Component
-import React, { useState, useEffect } from 'react';
-import { Search, MapPin, Briefcase, Users, PhoneCall, Loader2 } from 'lucide-react';
+// [GSA-DIR-F-PG: Samaj Member Directory Page Orchestrator]
+import React from 'react';
+import { Search, Users, Loader2, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
+import { GOTRA_OPTIONS, VILLAGE_OPTIONS } from '../data/locationGotraData';
+import { DirectoryMemberCard } from '../components/directory/DirectoryMemberCard';
 
 export const Directory: React.FC = () => {
-  // [GSA-DIR-F-PG-01: Member Search & Filter State]
+  // [GSA-DIR-F-PG-01: Unified Directory Hook & Filter State]
   const { t, language } = useLanguage();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedGotra, setSelectedGotra] = useState('');
-  const [selectedVillage, setSelectedVillage] = useState('');
-  const [members, setMembers] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const gotras = [
-    'बोराणा (Borana)',
-    'सोलंकी (Solanki)',
-    'पंवार (Panwar)',
-    'राठौड़ (Rathore)',
-    'भाटी (Bhati)',
-    'चौहान (Chauhan)',
-    'परमार (Parmar)',
-    'गहलोत (Gehlot)',
-  ];
-
-  const villages = [
-    'बागरा (Bagra)',
-    'आकोली (Aakoli)',
-    'सियाणा (Siyana)',
-    'धानपुर (Dhanpur)',
-    'रायपुरिया (Raipuriya)',
-    'बिबलसर (Bibalsar)',
-    'डूडसी (Dudsi)',
-    'नागणी (Nagani)',
-    'मायलावास (Maylawas)',
-    'मोक (Mok)',
-    'रेवतड़ा (Revatda)',
-    'साँथू (Santhu)',
-    'चूरा (Chura)',
-    'धाणसा (Dhansa)',
-    'बाकरा (Bakra)',
-    'सेरणा (Serna)',
-  ];
-
-  useEffect(() => {
-    fetchMembers();
-  }, [searchTerm, selectedGotra, selectedVillage]);
-
-  const fetchMembers = async () => {
-    setIsLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (searchTerm) params.append('q', searchTerm);
-      if (selectedGotra) params.append('gotra', selectedGotra);
-      if (selectedVillage) params.append('village', selectedVillage);
-
-      const response = await fetch(`/api/members?${params.toString()}`);
-      if (response.ok) {
-        const json = await response.json();
-        setMembers(json.data || []);
-      }
-    } catch (err) {
-      console.error("Failed to fetch directory members:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const {
+    isLoading,
+    formattedMembers,
+    searchTerm,
+    setSearchTerm,
+    selectedGotra,
+    setSelectedGotra,
+    selectedVillage,
+    setSelectedVillage,
+    hasActiveFilter,
+    resetFilters,
+  } = useDirectoryMembers(language);
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* iOS 18 Light Glass Search Header Panel */}
-      <div className="ios-glass-card p-6 space-y-4">
-        <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
-          <Users className="w-6 h-6 text-blue-600" />
-          {t('dirTitle')}
-        </h2>
-        
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div className="sm:col-span-2 relative">
-            <Search className="w-4.5 h-4.5 absolute left-3.5 top-3.5 text-slate-400" />
-            <input 
+    <div className="space-y-3.5 sm:space-y-4 max-w-6xl mx-auto pb-24 sm:pb-8">
+      {/* [GSA-DIR-F-PG-02: Compact Inline Search & Filter Panel] */}
+      <div className="ios-glass-card p-3.5 sm:p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
+              <Users className="w-4.5 h-4.5" />
+            </div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              {language === 'hi' ? 'सदस्य डायरेक्टरी' : 'Member Directory'}
+            </h2>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-100/80 text-blue-900 border border-blue-200/80 shrink-0">
+              {formattedMembers.length} {language === 'hi' ? 'सदस्य' : 'Members'}
+            </span>
+          </div>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-[10.5px] font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-xl border border-rose-200/80 flex items-center gap-1 transition-all shrink-0"
+            >
+              <X className="w-3 h-3" />
+              {language === 'hi' ? 'हटाएँ' : 'Reset'}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="col-span-2 relative">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('searchPlaceholder')}
-              className="w-full bg-white/70 border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm backdrop-blur-md"
+              className="w-full bg-white/80 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-          <select 
+
+          <select
             value={selectedGotra}
             onChange={(e) => setSelectedGotra(e.target.value)}
-            className="bg-white/70 border border-slate-200 text-slate-700 rounded-2xl px-4 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm backdrop-blur-md"
+            className="col-span-1 bg-white/80 border border-slate-200 text-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate"
           >
             <option value="">{t('allGotra')}</option>
-            {gotras.map((g) => (
-              <option key={g} value={g}>{g}</option>
+            {GOTRA_OPTIONS.map((g) => (
+              <option key={g.value} value={g.value}>
+                {language === 'hi' ? g.hi : g.en}
+              </option>
             ))}
           </select>
-          <select 
+
+          <select
             value={selectedVillage}
             onChange={(e) => setSelectedVillage(e.target.value)}
-            className="bg-white/70 border border-slate-200 text-slate-700 rounded-2xl px-4 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm backdrop-blur-md"
+            className="col-span-1 bg-white/80 border border-slate-200 text-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate"
           >
             <option value="">{language === 'hi' ? 'सभी गाँव' : 'All Villages'}</option>
-            {villages.map((v) => (
+            {VILLAGE_OPTIONS[language].map((v) => (
               <option key={v} value={v}>{v}</option>
             ))}
           </select>
         </div>
       </div>
 
-      {/* Directory Grid */}
+      {/* [GSA-DIR-F-PG-03: Directory Cards Grid] */}
       {isLoading ? (
         <div className="ios-glass-card p-12 text-center flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
           <p className="text-xs text-slate-500 font-medium">डेटा लोड हो रहा है... (Loading Directory)</p>
         </div>
+      ) : formattedMembers.length === 0 ? (
+        <div className="ios-glass-card p-10 text-center flex flex-col items-center justify-center gap-2">
+          <Users className="w-10 h-10 text-slate-300 mb-1" />
+          <h3 className="font-bold text-slate-700 text-sm">
+            {language === 'hi' ? 'कोई सदस्य नहीं मिला' : 'No Members Found'}
+          </h3>
+          <p className="text-xs text-slate-400">
+            {language === 'hi' ? 'कृपया अन्य गोत्र, गाँव या नाम से खोजें।' : 'Please search with another gotra, village or name.'}
+          </p>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {members.map((m) => (
-            <div 
-              key={m.id} 
-              className="ios-glass-card p-5 flex items-center justify-between gap-4 hover:border-blue-400 transition-all"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-slate-200 flex items-center justify-center font-bold text-xl text-slate-700 border-2 border-white shadow-md shrink-0">
-                  👤
-                </div>
-                <div className="space-y-1">
-                  <span className="inline-block ios-badge-gotra text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                    {m.paternalGotra || m.gotra}
-                  </span>
-                  <h3 className="font-extrabold text-base text-slate-900">{m.fullName || m.name}</h3>
-                  <p className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
-                    <MapPin className="w-3.5 h-3.5 text-rose-500" /> {m.currentCity || m.city}
-                  </p>
-                  <p className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
-                    <Briefcase className="w-3.5 h-3.5 text-blue-600" /> {m.professionDetails || m.profession}
-                  </p>
-                </div>
-              </div>
-
-              <a 
-                href={`tel:${m.phone}`} 
-                className="ios-btn-primary p-3.5 rounded-2xl transition-all shadow-md shrink-0"
-                title={t('btnCall')}
-              >
-                <PhoneCall className="w-4.5 h-4.5 text-white" />
-              </a>
-            </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+          {formattedMembers.map((member) => (
+            <DirectoryMemberCard key={member.id} member={member} language={language} />
           ))}
         </div>
       )}

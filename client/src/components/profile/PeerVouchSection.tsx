@@ -1,0 +1,332 @@
+// [GSA-PRO-F-CM-02: Peer Vouch & Member Guarantor Verification Component]
+import React, { useState } from 'react';
+import { Share2, HeartHandshake, Send, X, Check, ShieldAlert } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { useToast } from '../../context/ToastContext';
+
+interface PeerVouchSectionProps {
+  kycState: 'incomplete' | 'pending' | 'verified';
+  userPhone?: string;
+  userName?: string;
+  userVillage?: string;
+  pendingRequests: any[];
+  onRefreshRequests: () => void;
+}
+
+export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
+  kycState,
+  userPhone,
+  userName,
+  userVillage,
+  pendingRequests,
+  onRefreshRequests
+}) => {
+  const { t, language } = useLanguage();
+  const { showToast } = useToast();
+
+  const [guarantorInputPhone, setGuarantorInputPhone] = useState('');
+  const [isRequestingVouch, setIsRequestingVouch] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [inviteTargetPhone, setInviteTargetPhone] = useState('');
+  const [inviteTargetName, setInviteTargetName] = useState('');
+  const [inviteTargetVillage, setInviteTargetVillage] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+
+  const handleRequestVouch = async () => {
+    if (guarantorInputPhone.length < 10) {
+      showToast(
+        language === 'hi' 
+          ? 'कृपया 10 अंकों का सही मोबाइल नंबर दर्ज करें' 
+          : 'Please enter a valid 10-digit mobile number', 
+        'error'
+      );
+      return;
+    }
+    const myPhone = userPhone;
+    if (!myPhone) {
+      showToast(
+        language === 'hi' 
+          ? 'सत्यापन के लिए पहले अपनी प्रोफ़ाइल में फ़ोन नंबर दर्ज करें' 
+          : 'Please enter phone number in profile first', 
+        'error'
+      );
+      return;
+    }
+
+    setIsRequestingVouch(true);
+    try {
+      const res = await fetch('/api/vouch/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requesterPhone: myPhone,
+          requesterName: userName || 'समाज सदस्य',
+          requesterVillage: userVillage || '',
+          guarantorPhone: guarantorInputPhone.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(
+          language === 'hi'
+            ? `✨ ${data.guarantorName} जी को सत्यापन अनुरोध भेज दिया गया है!`
+            : `✨ Verification request sent to ${data.guarantorName}!`,
+          'success'
+        );
+        const waMsg = encodeURIComponent(
+          `जय श्री घाँची समाज! 🙏\nमैंने (${userName || 'समाज बंधु'}, गाँव: ${userVillage || 'घाँची समाज'}) श्री घाँची समाज ऐप में आपको सत्यापन संदर्भ (Guarantor) चुना है।\n\nकृपया ऐप खोलकर प्रोफ़ाइल में 'प्रमाणित करें' दबाकर मेरी सदस्यता सत्यापित करें।\nधन्यवाद!`
+        );
+        window.open(`https://api.whatsapp.com/send?phone=91${guarantorInputPhone.trim()}&text=${waMsg}`, '_blank');
+        setGuarantorInputPhone('');
+      } else {
+        showToast(data.error || 'सत्यापन अनुरोध विफल रहा।', 'error');
+      }
+    } catch (e: any) {
+      showToast('नेटवर्क समस्या, कृपया दोबारा प्रयास करें।', 'error');
+    }
+    setIsRequestingVouch(false);
+  };
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (inviteTargetPhone.length < 10) {
+      showToast(language === 'hi' ? 'कृपया 10-अंकों का सही मोबाइल नंबर दर्ज करें' : 'Please enter a valid 10-digit mobile number', 'error');
+      return;
+    }
+    const myPhone = userPhone;
+    if (!myPhone) {
+      showToast(language === 'hi' ? 'आपका मोबाइल नंबर उपलब्ध नहीं है' : 'Your phone is not available', 'error');
+      return;
+    }
+
+    setIsInviting(true);
+    try {
+      const res = await fetch('/api/vouch/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guarantorPhone: myPhone,
+          targetPhone: inviteTargetPhone.trim(),
+          targetName: inviteTargetName.trim(),
+          targetVillage: inviteTargetVillage.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.shareText) {
+        showToast(language === 'hi' ? '✨ आमंत्रण व सत्यापन तैयार! WhatsApp खुल रहा है...' : '✨ Invite ready! Opening WhatsApp...', 'success');
+        const waUrl = `https://api.whatsapp.com/send?phone=91${inviteTargetPhone.trim()}&text=${encodeURIComponent(data.shareText)}`;
+        window.open(waUrl, '_blank');
+        setIsInviteModalOpen(false);
+        setInviteTargetPhone('');
+        setInviteTargetName('');
+        setInviteTargetVillage('');
+      } else {
+        showToast(data.error || 'आमंत्रण भेजने में विफल।', 'error');
+      }
+    } catch (e) {
+      showToast('नेटवर्क समस्या, कृपया पुनः प्रयास करें।', 'error');
+    }
+    setIsInviting(false);
+  };
+
+  const handleRespondVouch = async (vouchId: string, action: 'approve' | 'reject') => {
+    try {
+      const res = await fetch('/api/vouch/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vouchId, action })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message || 'कार्रवाई सफल!', 'success');
+        onRefreshRequests();
+      } else {
+        showToast(data.error || 'कार्रवाई विफल।', 'error');
+      }
+    } catch (e) {
+      showToast('नेटवर्क समस्या', 'error');
+    }
+  };
+
+  return (
+    <>
+      {/* 1. Pending Vouch Approvals Received by this Verified Member */}
+      {pendingRequests.length > 0 && (
+        <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-blue-50/95 border-blue-200 shadow-md">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-blue-600" />
+            <h4 className="font-extrabold text-xs sm:text-sm text-blue-900">
+              {t('vouchPendingRequests')} ({pendingRequests.length})
+            </h4>
+          </div>
+          <div className="space-y-2">
+            {pendingRequests.map((req) => (
+              <div key={req.id} className="bg-white p-3 rounded-2xl border border-blue-100 flex items-center justify-between gap-3 flex-wrap shadow-sm">
+                <div>
+                  <p className="text-xs font-black text-slate-900">
+                    {req.targetName || 'समाज सदस्य'} {req.targetVillage ? `(${req.targetVillage})` : ''}
+                  </p>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    मो: {req.targetPhone}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleRespondVouch(req.id, 'approve')}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1 shadow-sm"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{language === 'hi' ? 'प्रमाणित करें' : 'Approve'}</span>
+                  </button>
+                  <button
+                    onClick={() => handleRespondVouch(req.id, 'reject')}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 2. Peer Vouch & Share Actions Based on Verification State */}
+      {kycState === 'verified' ? (
+        <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-white border-amber-300 shadow-md">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black shadow-sm shrink-0">
+                <Share2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-extrabold text-sm text-slate-900">
+                  {t('inviteMemberTitle')}
+                </h4>
+                <p className="text-[11px] text-slate-600 font-medium max-w-md">
+                  {t('inviteMemberDesc')}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setIsInviteModalOpen(true)}
+              className="ios-btn-gold px-4 py-2.5 rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 hover:scale-102 transition-all shrink-0"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{language === 'hi' ? 'सदस्य जोड़ें व शेयर करें' : 'Invite & Vouch'}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-white/95 border-amber-200/80 shadow-md">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0">
+              <HeartHandshake className="w-5 h-5 text-amber-600" />
+            </div>
+            <div>
+              <h4 className="font-extrabold text-xs sm:text-sm text-slate-900">
+                {t('peerVouchTitle')}
+              </h4>
+              <p className="text-[11px] text-slate-500 font-medium leading-tight">
+                {t('peerVouchDesc')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <input
+              type="tel"
+              maxLength={10}
+              value={guarantorInputPhone}
+              onChange={(e) => setGuarantorInputPhone(e.target.value.replace(/\D/g, ''))}
+              placeholder={t('enterGuarantorPhone')}
+              className="ios-field-input text-xs font-mono py-2.5 flex-1"
+            />
+            <button
+              onClick={handleRequestVouch}
+              disabled={isRequestingVouch || guarantorInputPhone.length < 10}
+              className="ios-btn-gold px-4 py-2.5 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{isRequestingVouch ? 'भेज रहा है...' : t('btnRequestVouch')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Modal: Invite & Vouch For New Member */}
+      {isInviteModalOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/75 backdrop-blur-md p-4 overflow-y-auto">
+          <div className="ios-glass-card w-full max-w-md bg-white p-6 shadow-2xl rounded-3xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-amber-100 text-amber-800">
+                  <Share2 className="w-5 h-5 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900">{t('inviteMemberTitle')}</h3>
+                  <p className="text-[10.5px] text-slate-500 font-medium">100% मोबाइल नंबर लॉक्ड सत्यापन</p>
+                </div>
+              </div>
+              <button onClick={() => setIsInviteModalOpen(false)} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendInvite} className="space-y-3 text-xs">
+              <div className="ios-field-group">
+                <label className="ios-field-label font-bold text-slate-800">
+                  {language === 'hi' ? 'आगे वाले सदस्य का मोबाइल नंबर *' : 'Target Member Mobile Number *'}
+                </label>
+                <input
+                  type="tel"
+                  maxLength={10}
+                  required
+                  value={inviteTargetPhone}
+                  onChange={(e) => setInviteTargetPhone(e.target.value.replace(/\D/g, ''))}
+                  placeholder="98290XXXXX"
+                  className="ios-field-input font-mono"
+                />
+              </div>
+
+              <div className="ios-field-group">
+                <label className="ios-field-label">{language === 'hi' ? 'सदस्य का नाम (वैकल्पिक)' : 'Member Name (Optional)'}</label>
+                <input
+                  type="text"
+                  value={inviteTargetName}
+                  onChange={(e) => setInviteTargetName(e.target.value)}
+                  placeholder={language === 'hi' ? 'उदा: बाबूलालजी' : 'e.g. Babulalji'}
+                  className="ios-field-input"
+                />
+              </div>
+
+              <div className="ios-field-group">
+                <label className="ios-field-label">{language === 'hi' ? 'मूल गाँव (वैकल्पिक)' : 'Native Village (Optional)'}</label>
+                <input
+                  type="text"
+                  value={inviteTargetVillage}
+                  onChange={(e) => setInviteTargetVillage(e.target.value)}
+                  placeholder={language === 'hi' ? 'उदा: आकोली, बागरा' : 'e.g. Aakoli, Bagra'}
+                  className="ios-field-input"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 font-medium leading-relaxed">
+                {t('vouchDisclaimer')}
+              </div>
+
+              <button
+                type="submit"
+                disabled={isInviting || inviteTargetPhone.length < 10}
+                className="ios-btn-gold w-full py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>{isInviting ? 'लिंक तैयार हो रहा है...' : t('btnInviteVouch')}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

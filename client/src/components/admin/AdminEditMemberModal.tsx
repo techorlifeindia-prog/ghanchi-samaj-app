@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X, Save } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { AdminMember } from '../../pages/AdminDashboard';
 import { GOTRA_OPTIONS, capitalizeWords } from '../../data/locationGotraData';
 import { LocationDatalists } from '../common/LocationDatalists';
@@ -23,8 +24,23 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({
   isSaving
 }) => {
   const { language } = useLanguage();
+  const { confirmAction } = useConfirm();
 
   if (!member) return null;
+
+  const handleConfirmSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await confirmAction({
+      variant: 'save',
+      title: language === 'hi' ? 'एडमिन रिकॉर्ड सुरक्षित करें?' : 'Save Member Record?',
+      message:
+        language === 'hi'
+          ? `क्या आप "${member.name}" का विवरण डेटाबेस में सुरक्षित करना चाहते हैं?`
+          : `Save changes for "${member.name}" to the community database?`,
+      confirmText: language === 'hi' ? 'हाँ, सुरक्षित करें' : 'Yes, Save',
+    });
+    if (ok) onSave(e);
+  };
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
@@ -42,7 +58,7 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={onSave} className="flex flex-col flex-1 overflow-hidden">
+        <form onSubmit={handleConfirmSave} className="flex flex-col flex-1 overflow-hidden">
           {/* Scrollable Form Body */}
           <div className="flex-1 overflow-y-auto p-5 sm:px-7 space-y-4 text-xs font-medium text-slate-700">
           <LocationDatalists prefix="admin" language={language} />

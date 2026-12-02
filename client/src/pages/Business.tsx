@@ -1,238 +1,260 @@
-// [GSA-BIZ-F-PG] - Business Directory Page Component
-import React, { useState } from 'react';
+// [GSA-BIZ-F-PG: Community Business Directory Page Connected to Live Member DB]
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, MapPin, Phone, Plus, Store, X, CheckCircle2 } from 'lucide-react';
+import { Briefcase, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Edit3 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { formatVillage, formatDistrict, formatCity, formatNameWithGotra, capitalizeWords } from '../data/locationGotraData';
+
+interface BusinessItem {
+  id: string; title: string; owner: string; rawOwner: string; category: string;
+  city: string; address: string; placeLabel: string; nativeLabel: string; phone: string; verified: boolean;
+}
+
+const CATEGORIES = [
+  'समाज व्यवसाय (General Business)', 'उद्योग / मैन्युफैक्चरिंग (Industries)',
+  'कपड़ा / गारमेंट्स (Textiles)', 'दवाइयां / मेडिकल (Pharmacy)',
+  'किराणा / तेल घानी (Grocery / Oil)', 'ज्वैलरी / स्वर्णकार (Jewellery)', 'इंजीनियरिंग / आईटी (IT / Tech)',
+];
+
+const cleanDigits = (p?: string | null) => (p || '').replace(/[^0-9]/g, '').slice(-10);
 
 export const Business: React.FC = () => {
-  // [GSA-BIZ-F-PG-01: State & Business Listings Data]
-  const { t, language } = useLanguage();
-  const [isAddBusinessOpen, setIsAddBusinessOpen] = useState(false);
+  // [GSA-BIZ-F-PG-01: State & Live Member DB Fetch]
+  const { language } = useLanguage();
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const { confirmAction } = useConfirm();
+  const isHi = language === 'hi';
 
-  const [businesses, setBusinesses] = useState([
-    {
-      id: '1',
-      title: { hi: 'श्री घाँची टेक्सटाइल्स & साड़ी हाउस', en: 'Shree Ghanchi Textiles & Saree House' },
-      owner: { hi: 'रमेश कुमार बोराणा', en: 'Ramesh Kumar Borana' },
-      category: { hi: 'कपड़ा / गारमेंट्स', en: 'Textiles & Garments' },
-      city: { hi: 'जोधपुर (राजस्थान)', en: 'Jodhpur (Rajasthan)' },
-      address: { hi: 'कपड़ा बाज़ार, मेन रोड, जोधपुर', en: 'Textile Market, Main Road, Jodhpur' },
-      phone: '98290-XXXXX'
-    },
-    {
-      id: '2',
-      title: { hi: 'घाँची मेडिकल & सर्जिकल', en: 'Ghanchi Medical & Surgical' },
-      owner: { hi: 'दिनेश सोलंकी', en: 'Dinesh Solanki' },
-      category: { hi: 'दवाइयां / मेडिकल', en: 'Pharmacy & Surgical' },
-      city: { hi: 'पाली (राजस्थान)', en: 'Pali (Rajasthan)' },
-      address: { hi: 'स्टेशन रोड, पाली', en: 'Station Road, Pali' },
-      phone: '94141-XXXXX'
+  const [businesses, setBusinesses] = useState<BusinessItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCity, setSelectedCity] = useState('');
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [form, setForm] = useState({ title: '', owner: user?.name || '', category: CATEGORIES[0], city: '', address: '', phone: cleanDigits(user?.mobile) });
+
+  const openModal = (b?: BusinessItem) => {
+    setForm({
+      title: b?.title || '',
+      owner: b?.rawOwner || user?.name || '',
+      category: CATEGORIES[0],
+      city: b?.city || '',
+      address: b?.address || '',
+      phone: b?.phone || cleanDigits(user?.mobile),
+    });
+    setIsAddOpen(true);
+  };
+
+  const loadBusinesses = async () => {
+    try {
+      const res = await fetch('/api/members');
+      const result = await res.json();
+      if (!result.success || !Array.isArray(result.data)) return;
+
+      const items: BusinessItem[] = result.data
+        .filter((m: any) => {
+          const raw = (m.companyName || m.professionDetails || m.professionType || '').trim();
+          return raw && !['not specified', 'member', 'n/a'].includes(raw.toLowerCase());
+        })
+        .map((m: any) => {
+          const title = (m.companyName || m.professionDetails || m.professionType || '').trim();
+          const rawCity = (m.currentCity || '').trim();
+          const city = formatCity(rawCity, language);
+          const address = (m.currentAddress || '').trim();
+          const lower = address.toLowerCase();
+          const hasCity = (city && lower.includes(city.toLowerCase())) || (rawCity && lower.includes(rawCity.toLowerCase()));
+          const rawOwner = capitalizeWords((m.fullName || '').trim());
+          const namedOwner = formatNameWithGotra(rawOwner, m.paternalGotra, language);
+          const prefix = m.gender === 'F' ? (isHi ? 'श्रीमती ' : 'Smt. ') : (isHi ? 'श्री ' : 'Shri ');
+          const hasPrefix = /^(श्री|श्रीमती|shri|smt\.?)/i.test(namedOwner);
+          return {
+            id: m.id,
+            title,
+            owner: m.kycStatus === 'verified' && !hasPrefix ? `${prefix}${namedOwner}` : namedOwner,
+            rawOwner,
+            category: m.companyName && m.professionType && m.professionType !== m.companyName ? m.professionType : (isHi ? 'सत्यापित व्यापार' : 'Samaj Enterprise'),
+            city,
+            address,
+            placeLabel: [address, hasCity ? '' : city].filter(Boolean).join(', '),
+            nativeLabel: [m.nativeVillage ? formatVillage(m.nativeVillage, language) : '', m.nativeDistrict ? formatDistrict(m.nativeDistrict, language) : ''].filter(Boolean).join(', '),
+            phone: cleanDigits(m.phone),
+            verified: m.kycStatus === 'verified',
+          };
+        });
+      setBusinesses(items);
+    } catch (err) {
+      console.error('Failed to load businesses:', err);
+    } finally {
+      setIsLoading(false);
     }
-  ]);
+  };
 
-  const [newTitle, setNewTitle] = useState('');
-  const [newOwner, setNewOwner] = useState('');
-  const [newCategory, setNewCategory] = useState('Textiles & Garments');
-  const [newCity, setNewCity] = useState('');
-  const [newAddress, setNewAddress] = useState('');
-  const [newPhone, setNewPhone] = useState('');
+  useEffect(() => { loadBusinesses(); }, [language]);
 
-  const handleAddBusinessSubmit = (e: React.FormEvent) => {
+  const cityOptions = useMemo(() => Array.from(new Set(businesses.map((b) => b.city).filter(Boolean))), [businesses]);
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return businesses.filter((b) => (!selectedCity || b.city === selectedCity) && (!q || `${b.title} ${b.owner} ${b.city} ${b.address}`.toLowerCase().includes(q)));
+  }, [businesses, searchQuery, selectedCity]);
+
+  // [GSA-BIZ-F-PG-02: Persist Business to Member Database]
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newOwner.trim()) return;
+    if (!form.title.trim() || !form.owner.trim()) return;
+    const confirmed = await confirmAction({
+      variant: 'save',
+      title: isHi ? 'व्यवसाय सुरक्षित करें?' : 'Save Business Listing?',
+      message: isHi ? `क्या आप "${form.title.trim()}" को डेटाबेस में सुरक्षित करना चाहते हैं?` : `Save "${form.title.trim()}" to Database?`,
+      confirmText: isHi ? 'हाँ, सुरक्षित करें' : 'Yes, Save',
+    });
+    if (!confirmed) return;
 
-    const newBiz = {
-      id: Date.now().toString(),
-      title: { hi: newTitle, en: newTitle },
-      owner: { hi: newOwner, en: newOwner },
-      category: { 
-        hi: newCategory === 'Textiles & Garments' ? 'कपड़ा / गारमेंट्स' : newCategory === 'Pharmacy & Surgical' ? 'दवाइयां / मेडिकल' : newCategory, 
-        en: newCategory 
-      },
-      city: { hi: newCity || 'जोधपुर (राजस्थान)', en: newCity || 'Jodhpur (Rajasthan)' },
-      address: { hi: newAddress || 'मेन रोड, जोधपुर', en: newAddress || 'Main Road, Jodhpur' },
-      phone: newPhone || '98290-XXXXX'
-    };
-
-    setBusinesses(prev => [newBiz, ...prev]);
-    setNewTitle('');
-    setNewOwner('');
-    setNewCity('');
-    setNewAddress('');
-    setNewPhone('');
-    setIsAddBusinessOpen(false);
-  };
-
-  const getLocalizedText = (item: any) => {
-    if (!item) return '';
-    if (typeof item === 'object') {
-      return item[language] || item['en'] || item['hi'] || '';
+    setIsSaving(true);
+    try {
+      const isSelf = Boolean(user?.id && /^[0-9a-f-]{36}$/i.test(user.id) && form.owner.trim().toLowerCase() === (user.name || '').trim().toLowerCase());
+      const res = await fetch(isSelf ? `/api/admin/members/${user!.id}` : '/api/admin/members', {
+        method: isSelf ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.owner.trim(), companyName: form.title.trim(), occupation: form.title.trim(),
+          category: form.category, city: form.city.trim(), businessAddress: form.address.trim(),
+          phone: cleanDigits(form.phone), gotra: user?.gotra || 'Bhati',
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Failed to save');
+      await loadBusinesses();
+      showToast(isHi ? '✨ व्यवसाय सफलतापूर्वक जुड़ गया!' : '✨ Business saved!', 'success');
+      setIsAddOpen(false);
+    } catch (err: any) {
+      showToast(err.message || (isHi ? 'सेव करने में समस्या आई' : 'Save failed'), 'error');
+    } finally {
+      setIsSaving(false);
     }
-
-    const map: Record<string, { hi: string; en: string }> = {
-      'श्री घाँची टेक्सटाइल्स & साड़ी हाउस': { hi: 'श्री घाँची टेक्सटाइल्स & साड़ी हाउस', en: 'Shree Ghanchi Textiles & Saree House' },
-      'श्री घाँची टेक्सटाइल्स & साड़ी हाउस': { hi: 'श्री घाँची टेक्सटाइल्स & साड़ी हाउस', en: 'Shree Ghanchi Textiles & Saree House' },
-      'रमेश कुमार बोराणा': { hi: 'रमेश कुमार बोराणा', en: 'Ramesh Kumar Borana' },
-      'कपड़ा / गारमेंट्स': { hi: 'कपड़ा / गारमेंट्स', en: 'Textiles & Garments' },
-      'कपड़ा / गारमेंट्स (Textiles)': { hi: 'कपड़ा / गारमेंट्स', en: 'Textiles & Garments' },
-      'कपड़ा बाज़ार, मेन रोड, जोधपुर': { hi: 'कपड़ा बाज़ार, मेन रोड, जोधपुर', en: 'Textile Market, Main Road, Jodhpur' },
-      'जोधपुर (राजस्थान)': { hi: 'जोधपुर (राजस्थान)', en: 'Jodhpur (Rajasthan)' },
-      
-      'घाँची मेडिकल & सर्जिकल': { hi: 'घाँची मेडिकल & सर्जिकल', en: 'Ghanchi Medical & Surgical' },
-      'दिनेश सोलंकी': { hi: 'दिनेश सोलंकी', en: 'Dinesh Solanki' },
-      'दवाइयां / मेडिकल': { hi: 'दवाइयां / मेडिकल', en: 'Pharmacy & Surgical' },
-      'दवाइयां / मेडिकल (Pharmacy)': { hi: 'दवाइयां / मेडिकल', en: 'Pharmacy & Surgical' },
-      'स्टेशन रोड, पाली': { hi: 'स्टेशन रोड, पाली', en: 'Station Road, Pali' },
-      'पाली': { hi: 'पाली (राजस्थान)', en: 'Pali (Rajasthan)' },
-      'पाली (Pali)': { hi: 'पाली (राजस्थान)', en: 'Pali (Rajasthan)' }
-    };
-
-    return map[item] ? map[item][language] : item;
   };
+
+  const inputCls = 'w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500';
+  const fields: Array<{ key: keyof typeof form; hi: string; en: string; ph: string; type?: string; req?: boolean }> = [
+    { key: 'title', hi: 'व्यवसाय / फ़र्म का नाम *', en: 'Business / Firm Name *', ph: 'CHAMUNDA INDUSTRIES', req: true },
+    { key: 'owner', hi: 'मालिक का नाम *', en: 'Owner Name *', ph: 'श्री Babulal Bhati', req: true },
+    { key: 'address', hi: 'व्यवसाय / दुकान का पता', en: 'Business Address', ph: 'उदा: प्लॉट 12, इंडस्ट्रियल एरिया' },
+    { key: 'city', hi: 'व्यापार शहर', en: 'Business City', ph: 'हैदराबाद / जोधपुर / पाली' },
+    { key: 'phone', hi: 'मोबाइल / WhatsApp नंबर', en: 'Mobile / WhatsApp', ph: '98290XXXXX', type: 'tel' },
+  ];
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* iOS 18 Light Glass Header Panel */}
-      <div className="ios-glass-card p-6 flex justify-between items-center flex-wrap gap-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
-            <Briefcase className="w-6 h-6 text-emerald-600" />
-            {t('businessTitle')}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">{t('businessSub')}</p>
+    <div className="space-y-3.5 max-w-6xl mx-auto pb-24">
+      {/* [GSA-BIZ-F-PG-03: Header & Live Search Filter Bar] */}
+      <div className="ios-glass-card p-3.5 sm:p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200 shrink-0"><Briefcase className="w-4 h-4" /></div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">{isHi ? 'समाज व्यापार निर्देशिका' : 'Business Directory'}</h2>
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">{filtered.length}</span>
+              </div>
+              <p className="text-[10.5px] text-slate-500 font-semibold truncate">{isHi ? 'सदस्य प्रोफ़ाइल व डेटाबेस से स्वतः सिंक' : 'Auto-synced with verified profiles'}</p>
+            </div>
+          </div>
+          <button onClick={() => openModal()} className="ios-btn-gold text-slate-950 font-black px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 shadow-xs border border-amber-300 shrink-0 active:scale-95">
+            <Plus className="w-3.5 h-3.5 stroke-[3]" /><span>{isHi ? 'व्यवसाय जोड़ें' : 'Add Business'}</span>
+          </button>
         </div>
-        <button 
-          onClick={() => setIsAddBusinessOpen(true)}
-          className="ios-btn-gold text-slate-950 font-extrabold px-5 py-2.5 rounded-2xl text-xs flex items-center gap-2 shadow-md hover:scale-105 active:scale-95 transition-all border border-amber-300"
-        >
-          <Plus className="w-4 h-4" /> {language === 'hi' ? 'व्यवसाय जोड़ें' : 'Add Business'}
-        </button>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="relative sm:col-span-2">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={isHi ? 'व्यापार, फर्म या मालिक खोजें...' : 'Search business, firm or owner...'} className="w-full bg-white/85 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} className="bg-white/85 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">{isHi ? 'सभी शहर' : 'All Cities'}</option>
+            {cityOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
       </div>
 
-      {/* Business Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {businesses.map((b) => (
-          <div 
-            key={b.id} 
-            className="ios-glass-card p-6 space-y-4 hover:border-emerald-400 transition-all"
-          >
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 border border-emerald-200 flex items-center justify-center font-bold shadow-sm shrink-0">
-                <Store className="w-6 h-6" />
+      {/* [GSA-BIZ-F-PG-04: Visiting Card Style Business Grid] */}
+      {isLoading ? (
+        <div className="flex justify-center py-12"><div className="animate-spin w-7 h-7 border-4 border-emerald-500 border-t-transparent rounded-full" /></div>
+      ) : filtered.length === 0 ? (
+        <div className="ios-glass-card p-8 text-center space-y-2"><Store className="w-9 h-9 text-slate-300 mx-auto" /><p className="text-xs font-bold text-slate-600">{isHi ? 'कोई व्यवसाय दर्ज नहीं मिला।' : 'No businesses listed yet.'}</p></div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {filtered.map((b) => (
+            <div key={b.id} className="ios-glass-card p-4 space-y-2.5 hover:border-emerald-400 transition-all">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="font-black text-sm sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                    {b.verified && <ShieldCheck className="w-3 h-3 text-emerald-600" />}{b.category}
+                  </span>
+                  {(user?.id === b.id || (cleanDigits(user?.mobile) && cleanDigits(user?.mobile) === b.phone)) && (
+                    <button type="button" onClick={() => openModal(b)} className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200" title={isHi ? 'व्यवसाय संपादित करें' : 'Edit Business'}>
+                      <Edit3 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="space-y-1">
-                <span className="inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                  {getLocalizedText(b.category)}
-                </span>
-                <h3 className="font-extrabold text-base sm:text-lg text-slate-900">{getLocalizedText(b.title)}</h3>
-                <p className="text-xs text-slate-500 font-medium">
-                  {t('owner')}: {getLocalizedText(b.owner)}
+
+              <div className="space-y-1 text-xs font-semibold text-slate-700">
+                {b.placeLabel && (
+                  <p className="flex items-start gap-1.5 text-emerald-800 font-bold">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{isHi ? `व्यापार स्थान: ${b.placeLabel}` : `Business Place: ${b.placeLabel}`}</span>
+                  </p>
+                )}
+                <p className="flex items-center gap-1.5 text-slate-600">
+                  <User className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span className="truncate">{isHi ? 'मालिक:' : 'Owner:'} <strong className="text-slate-900">{b.owner}</strong>{b.nativeLabel ? ` (${b.nativeLabel})` : ''}</span>
                 </p>
               </div>
+
+              <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                {b.phone ? (
+                  <>
+                    <a href={`tel:${b.phone}`} className="text-xs font-mono font-extrabold text-blue-700 hover:underline flex items-center gap-1">📞 {b.phone.slice(0, 5)}-{b.phone.slice(5)}</a>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <a href={`tel:${b.phone}`} className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"><Phone className="w-3 h-3" /><span>{isHi ? 'कॉल' : 'Call'}</span></a>
+                      <a href={`https://wa.me/91${b.phone}`} target="_blank" rel="noreferrer" className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"><MessageCircle className="w-3 h-3" /><span>WhatsApp</span></a>
+                    </div>
+                  </>
+                ) : <p className="text-[11px] text-slate-400 font-semibold w-full text-center">{isHi ? 'संपर्क नंबर उपलब्ध नहीं' : 'Contact unavailable'}</p>}
+              </div>
             </div>
+          ))}
+        </div>
+      )}
 
-            <div className="text-xs text-slate-700 space-y-1 bg-white/60 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/70 font-medium">
-              <p className="flex items-center gap-2 font-medium">
-                <MapPin className="w-4 h-4 text-emerald-600 shrink-0" /> {getLocalizedText(b.address)}, {getLocalizedText(b.city)}
-              </p>
-            </div>
-
-            <a 
-              href={`tel:${b.phone}`}
-              className="ios-btn-primary text-xs font-bold py-3 rounded-2xl flex items-center justify-center gap-2 shadow-md w-full"
-            >
-              <Phone className="w-4 h-4" /> {t('btnContactBusiness')} ({b.phone})
-            </a>
-          </div>
-        ))}
-      </div>
-
-      {/* Add Business Modal */}
-      {isAddBusinessOpen && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4 overflow-y-auto">
-          <div className="ios-glass-card w-full max-w-md bg-white p-6 shadow-2xl rounded-3xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200 my-auto">
-            
+      {/* [GSA-BIZ-F-PG-05: Add / Edit Business Modal] */}
+      {isAddOpen && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4">
+          <div className="ios-glass-card w-full max-w-md bg-white p-5 shadow-2xl rounded-3xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200/60 pb-3">
-              <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
-                <Store className="w-5 h-5 text-emerald-600" />
-                {language === 'hi' ? 'नया व्यवसाय लिस्ट करें' : 'Add New Business Listing'}
-              </h3>
-              <button 
-                onClick={() => setIsAddBusinessOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2"><Store className="w-5 h-5 text-emerald-600" />{isHi ? 'व्यवसाय विवरण दर्ज करें' : 'Business Details'}</h3>
+              <button onClick={() => setIsAddOpen(false)} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-4 h-4" /></button>
             </div>
-
-            <form onSubmit={handleAddBusinessSubmit} className="space-y-3.5 text-xs font-medium text-slate-700">
+            <form onSubmit={handleSave} className="space-y-3 text-xs font-medium text-slate-700">
+              {fields.map((f) => (
+                <div key={f.key}>
+                  <label className="block font-bold text-slate-900 mb-1">{isHi ? f.hi : f.en}</label>
+                  <input type={f.type || 'text'} required={f.req} value={form[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} placeholder={f.ph} className={inputCls} />
+                </div>
+              ))}
               <div>
-                <label className="block font-bold text-slate-900 mb-1">
-                  {language === 'hi' ? 'दुकान / कंपनी का नाम' : 'Business Name'}
-                </label>
-                <input 
-                  type="text" 
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder={language === 'hi' ? "उदा: श्री घाँची ज्वेलर्स..." : "e.g. Shree Ghanchi Jewellers..."}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-900 mb-1">
-                  {language === 'hi' ? 'मालिक का नाम' : 'Owner Name'}
-                </label>
-                <input 
-                  type="text" 
-                  value={newOwner}
-                  onChange={(e) => setNewOwner(e.target.value)}
-                  placeholder={language === 'hi' ? "उदा: रमेश कुमार बोराणा..." : "e.g. Ramesh Kumar Borana..."}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-900 mb-1">
-                  {language === 'hi' ? 'श्रेणी' : 'Category'}
-                </label>
-                <select 
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm font-bold"
-                >
-                  <option value="Textiles & Garments">{language === 'hi' ? 'कपड़ा / गारमेंट्स' : 'Textiles & Garments'}</option>
-                  <option value="Pharmacy & Surgical">{language === 'hi' ? 'दवाइयां / मेडिकल' : 'Pharmacy & Surgical'}</option>
-                  <option value="Grocery & General Store">{language === 'hi' ? 'किराना / जनरल स्टोर' : 'Grocery & General Store'}</option>
-                  <option value="IT & Software Services">{language === 'hi' ? 'आईटी एवं सॉफ्टवेयर' : 'IT & Software Services'}</option>
-                  <option value="Real Estate & Construction">{language === 'hi' ? 'रियल एस्टेट एवं निर्माण' : 'Real Estate & Construction'}</option>
+                <label className="block font-bold text-slate-900 mb-1">{isHi ? 'श्रेणी' : 'Category'}</label>
+                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
+                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
-
-              <div>
-                <label className="block font-bold text-slate-900 mb-1">
-                  {language === 'hi' ? 'संपर्क नंबर' : 'Contact Phone'}
-                </label>
-                <input 
-                  type="text" 
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="98290-XXXXX"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
-                />
-              </div>
-
-              <button 
-                type="submit"
-                className="ios-btn-primary w-full py-3 rounded-xl text-xs font-bold shadow-md hover:scale-[1.01] transition-all flex items-center justify-center gap-1.5"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                {language === 'hi' ? 'व्यवसाय लिस्ट करें' : 'Publish Business Listing'}
+              <button type="submit" disabled={isSaving} className="ios-btn-primary w-full py-2.5 rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-1.5 disabled:opacity-50">
+                <CheckCircle2 className="w-4 h-4" />{isSaving ? (isHi ? 'सेव हो रहा है...' : 'Saving...') : (isHi ? 'डेटाबेस में सहेजें' : 'Save to Database')}
               </button>
             </form>
-
           </div>
         </div>,
         document.body

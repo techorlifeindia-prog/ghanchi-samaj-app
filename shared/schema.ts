@@ -41,6 +41,11 @@ export const memberProfiles = pgTable('member_profiles', {
   professionDetails: text('profession_details'),
   companyName: varchar('company_name', { length: 150 }),
   photoUrl: text('photo_url'),
+  verifiedByMemberId: uuid('verified_by_member_id'),
+  verifiedAt: timestamp('verified_at'),
+  verificationMethod: varchar('verification_method', { length: 50 }).default('peer_vouch'),
+  guarantorPhone: varchar('guarantor_phone', { length: 20 }),
+  guarantorName: varchar('guarantor_name', { length: 100 }),
   createdAt: timestamp('created_at').defaultNow().notNull()
 });
 
@@ -87,4 +92,19 @@ export const kycVerifications = pgTable('kyc_verifications', {
   aadhaarHash: varchar('aadhaar_hash', { length: 256 }).notNull(),
   fullNameOnAadhaar: varchar('full_name_on_aadhaar', { length: 100 }),
   verifiedAt: timestamp('verified_at').defaultNow().notNull()
+});
+
+export const verificationVouches = pgTable('verification_vouches', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  targetPhone: varchar('target_phone', { length: 20 }).notNull(),
+  targetName: varchar('target_name', { length: 100 }),
+  targetVillage: varchar('target_village', { length: 100 }),
+  guarantorId: uuid('guarantor_id'),
+  guarantorPhone: varchar('guarantor_phone', { length: 20 }).notNull(),
+  guarantorName: varchar('guarantor_name', { length: 100 }).notNull(),
+  direction: varchar('direction', { length: 20 }).default('invite').notNull(), // 'invite' | 'request'
+  status: varchar('status', { length: 20 }).default('pending').notNull(), // 'pending' | 'approved' | 'rejected'
+  inviteToken: varchar('invite_token', { length: 100 }).unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  approvedAt: timestamp('approved_at')
 });

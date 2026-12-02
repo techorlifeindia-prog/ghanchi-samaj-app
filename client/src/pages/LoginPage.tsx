@@ -96,19 +96,33 @@ export const LoginPage: React.FC = () => {
     showToast(language === 'hi' ? '✨ ईमेल पर OTP भेज दिया गया है!' : '✨ OTP sent to your email!', 'success');
   };
 
-  const handleVerifyEmailOtp = (e?: React.FormEvent) => {
+  const handleVerifyEmailOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const code = emailOtp.join('');
     if (code === '123456' || code.length === 6) {
+      let fetchedUser: any = null;
+      try {
+        const res = await fetch('/api/auth/verify-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'email', target: email, otp: code })
+        });
+        const data = await res.json();
+        if (data.success && data.user) {
+          fetchedUser = data.user;
+        }
+      } catch (err) {}
+
       localStorage.setItem('gsa_active_tab', 'home');
       window.location.hash = 'home';
       loginUser({
-        id: '',
-        name: '',
+        id: fetchedUser?.id || '',
+        name: fetchedUser?.name || '',
         email: email,
         role: 'member',
-        gotra: '',
-        memberId: 'GHS-' + Math.floor(1000 + Math.random() * 9000)
+        gotra: fetchedUser?.gotra || '',
+        memberId: fetchedUser?.memberId || ('GHS-' + Math.floor(1000 + Math.random() * 9000)),
+        kycStatus: fetchedUser?.kycStatus || 'pending'
       });
       showToast(language === 'hi' ? '🎉 ईमेल लॉगिन सफल!' : '🎉 Email login successful!', 'success');
     } else {
@@ -137,19 +151,33 @@ export const LoginPage: React.FC = () => {
     showToast(language === 'hi' ? '✨ WhatsApp पर OTP भेज दिया गया है!' : '✨ OTP sent on WhatsApp!', 'success');
   };
 
-  const handleVerifyMobileOtp = (e?: React.FormEvent) => {
+  const handleVerifyMobileOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const code = mobileOtp.join('');
     if (code === '123456' || code.length === 6) {
+      let fetchedUser: any = null;
+      try {
+        const res = await fetch('/api/auth/verify-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'whatsapp', target: mobile, otp: code })
+        });
+        const data = await res.json();
+        if (data.success && data.user) {
+          fetchedUser = data.user;
+        }
+      } catch (err) {}
+
       localStorage.setItem('gsa_active_tab', 'home');
       window.location.hash = 'home';
       loginUser({
-        id: '',
-        name: '',
+        id: fetchedUser?.id || '',
+        name: fetchedUser?.name || '',
         mobile: mobile,
         role: 'member',
-        gotra: '',
-        memberId: 'GHS-' + Math.floor(1000 + Math.random() * 9000)
+        gotra: fetchedUser?.gotra || '',
+        memberId: fetchedUser?.memberId || ('GHS-' + Math.floor(1000 + Math.random() * 9000)),
+        kycStatus: fetchedUser?.kycStatus || 'pending'
       });
       showToast(language === 'hi' ? '🎉 WhatsApp OTP सत्यापित! लॉगिन सफल।' : '🎉 WhatsApp OTP verified! Login successful.', 'success');
     } else {
@@ -566,7 +594,7 @@ export const LoginPage: React.FC = () => {
       <footer className="w-full text-center text-[11px] text-slate-400 font-medium z-10 py-2">
         <span className="flex items-center justify-center gap-1.5">
           <Lock className="w-3 h-3 text-emerald-600" />
-          <span>{t('simpleTrustBadge')} • © 2026 श्री घाँची समाज</span>
+          <span>{t('simpleTrustBadge')} • © 2026 {t('appTitle')}</span>
         </span>
       </footer>
 

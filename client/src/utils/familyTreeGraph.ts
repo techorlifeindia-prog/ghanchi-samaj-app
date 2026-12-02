@@ -73,7 +73,7 @@ export const calculateLineageGraph = (
           parentId: newMember.id,
           spouseId: null,
           gender: 'M',
-          avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
+          avatarUrl: '/avatars/marwadi-male.jpg',
           statusHi: 'विवाहित',
           statusEn: 'Married'
         };
@@ -101,7 +101,7 @@ export const calculateLineageGraph = (
           parentId: null,
           spouseId: newMember.id,
           gender: 'M',
-          avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
+          avatarUrl: '/avatars/marwadi-male.jpg',
           statusHi: 'विवाहित',
           statusEn: 'Married'
         };
@@ -119,6 +119,8 @@ export const calculateLineageGraph = (
       break;
 
     case 'spouse':
+    case 'husband':
+    case 'wife':
       newMember.spouseId = focusNode.id;
       newMember.parentId = null;
       updatedMembers[focusIndex] = { ...focusNode, spouseId: newMember.id };
@@ -139,3 +141,92 @@ export const calculateLineageGraph = (
   updatedMembers.push(newMember);
   return updatedMembers;
 };
+
+function getActiveLineageMembers(members: FamilyMember[], focusId?: string): FamilyMember[] {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const getSpouse = (n?: FamilyMember | null) =>
+    n ? (n.spouseId ? byId.get(n.spouseId) : members.find((m) => m.spouseId === n.id)) || null : null;
+
+  const focus = focusId ? byId.get(focusId) : undefined;
+  if (!focus) return members;
+
+  let root = focus;
+  const seen = new Set([root.id]);
+  while (root) {
+    if (root.parentId && byId.has(root.parentId) && !seen.has(root.parentId)) {
+      root = byId.get(root.parentId)!;
+      seen.add(root.id);
+      continue;
+    }
+    const sp = root !== focus ? getSpouse(root) : null;
+    if (sp?.parentId && byId.has(sp.parentId) && !seen.has(sp.parentId)) {
+      root = byId.get(sp.parentId)!;
+      seen.add(root.id);
+      continue;
+    }
+    break;
+  }
+
+  const lineage = new Set<string>();
+  const queue: FamilyMember[] = [root];
+  const rootSp = getSpouse(root);
+  if (rootSp) queue.push(rootSp);
+
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i];
+    if (lineage.has(node.id)) continue;
+    lineage.add(node.id);
+    const sp = getSpouse(node);
+    if (sp && !lineage.has(sp.id)) queue.push(sp);
+    for (const child of members) {
+      if (child.parentId === node.id && !lineage.has(child.id)) queue.push(child);
+    }
+  }
+  return members.filter((m) => lineage.has(m.id));
+}
+
+// [GSA-FAM-S-UT-02: Smart Active-Lineage Generation Depth & Member Count]
+export function computeGenerationMap(members: FamilyMember[], focusId?: string) {
+  const scoped = getActiveLineageMembers(members, focusId);
+
+  const levels: Record<string, number> = {};
+  scoped.forEach((m) => { levels[m.id] = 1; });
+
+  const maxDepth = Math.max(scoped.length, 1);
+  for (let pass = 0; pass < scoped.length; pass++) {
+    let changed = false;
+    for (const m of scoped) {
+      if (m.parentId && levels[m.parentId]) {
+        const next = Math.min(maxDepth, levels[m.parentId] + 1);
+        if (next > levels[m.id]) {
+          levels[m.id] = next;
+          changed = true;
+        }
+      }
+      if (m.spouseId && levels[m.spouseId]) {
+        const synced = Math.max(levels[m.id], levels[m.spouseId]);
+        if (synced !== levels[m.id] || synced !== levels[m.spouseId]) {
+          levels[m.id] = synced;
+          levels[m.spouseId] = synced;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+
+  const totalGenerations = scoped.reduce((max, m) => Math.max(max, levels[m.id] || 1), 0);
+  return { levels, totalGenerations, totalMembers: scoped.length };
+}
+
+// [GSA-FAM-S-UT-03: Cascade Gotra Update Targets Within Same Blood Lineage (Preserving Pihar)]
+export function getCascadeGotraIds(members: FamilyMember[], anchorId: string, oldGotra?: string): string[] {
+  const prev = (oldGotra || '').trim().toLowerCase();
+  return getActiveLineageMembers(members, anchorId)
+    .filter((m) => {
+      if (m.id === anchorId) return true;
+      const g = (m.gotra || '').trim().toLowerCase();
+      return !prev || prev === 'not specified' || !g || g === 'not specified' || g === prev;
+    })
+    .map((m) => m.id);
+}

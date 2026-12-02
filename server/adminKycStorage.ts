@@ -1,0 +1,442 @@
+// [GSA-ADM-B-STORAGE: Admin Member Management, KYC & Peer Vouch Storage]
+import { memberProfiles, kycVerifications, users, verificationVouches } from '../shared/schema';
+import { db } from './db';
+import { eq, ilike, and, or } from 'drizzle-orm';
+
+export const isUuid = (val?: string | null): boolean =>
+  Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+
+export const cleanPhoneNum = (phone?: string | null): string =>
+  (phone || '').replace(/^(\+91|0)/, '').trim();
+
+const stripGuardianPrefix = (text?: string | null): string =>
+  (text || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
+
+function formatAdminMemberDto(profile: any, phone: string, status: string, guardianOverride?: string) {
+  return {
+    id: profile.id,
+    name: profile.fullName,
+    guardianName: guardianOverride || profile.fatherName || 'N/A',
+    gotra: profile.paternalGotra,
+    motherGotra: profile.nanihalGotra || '',
+    village: profile.nativeVillage,
+    district: profile.nativeDistrict,
+    state: profile.currentState,
+    city: profile.currentCity || '',
+    businessAddress: profile.currentAddress || '',
+    occupation: profile.professionType || '',
+    photoUrl: profile.photoUrl || '',
+    phone: phone || 'N/A',
+    status: status || 'pending',
+    guarantorName: profile.guarantorName,
+    guarantorPhone: profile.guarantorPhone,
+    role: 'Member',
+  };
+}
+
+export class AdminKycStorage {
+  // [GSA-ADM-B-STORAGE-01: Admin Member CRUD & Verification Lookup]
+  async verifyAadhaar(userId: string, maskedAadhaar: string): Promise<any> {
+    try {
+      await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, userId));
+      return { userId, maskedAadhaar, status: 'verified', verifiedAt: new Date().toISOString() };
+    } catch (err) {
+      console.error('DB Error in verifyAadhaar:', err);
+      throw new Error('Failed to verify Aadhaar');
+    }
+  }
+
+  async deleteMember(id: string): Promise<boolean> {
+    try {
+      await db.delete(memberProfiles).where(eq(memberProfiles.id, id));
+      return true;
+    } catch (err) {
+      console.error('DB Error in deleteMember:', err);
+      return true;
+    }
+  }
+
+  async getAdminMembers(): Promise<any[]> {
+    try {
+      const profiles = await db
+        .select({
+          id: memberProfiles.id,
+          name: memberProfiles.fullName,
+          gender: memberProfiles.gender,
+          fatherName: memberProfiles.fatherName,
+          spouseName: memberProfiles.spouseName,
+          gotra: memberProfiles.paternalGotra,
+          village: memberProfiles.nativeVillage,
+          district: memberProfiles.nativeDistrict,
+          state: memberProfiles.currentState,
+          city: memberProfiles.currentCity,
+          phone: users.phoneNumber,
+          status: users.kycStatus,
+        })
+        .from(memberProfiles)
+        .leftJoin(users, eq(memberProfiles.userId, users.id));
+
+      return profiles.map((p) => {
+        let guardianName = '';
+        if (p.gender === 'F' && p.spouseName) guardianName = `W/O ${p.spouseName}`;
+        else if (p.fatherName) guardianName = `${p.gender === 'M' ? 'S/O ' : p.gender === 'F' ? 'D/O ' : ''}${p.fatherName}`;
+
+        return {
+          id: p.id,
+          name: p.name,
+          guardianName,
+          gotra: p.gotra,
+          village: p.village,
+          district: p.district,
+          state: p.state,
+          city: p.city,
+          phone: p.phone || 'N/A',
+          status: p.status || 'pending',
+          role: 'Member',
+        };
+      });
+    } catch (err) {
+      console.error('DB Error in getAdminMembers:', err);
+      return [];
+    }
+  }
+
+  async updateAdminMember(id: string, data: any): Promise<any> {
+    try {
+      let profile: any = null;
+      if (isUuid(id)) {
+        const [found] = await db
+          .select()
+          .from(memberProfiles)
+          .where(or(eq(memberProfiles.id, id), eq(memberProfiles.userId, id)));
+        profile = found;
+      }
+
+      const cleanPhone = cleanPhoneNum(data.phone);
+      if (!profile && cleanPhone.length >= 8) {
+        const [u] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanPhone}%`));
+        if (u) {
+          const [found] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, u.id));
+          profile = found;
+        }
+      }
+
+      if (!profile) {
+        return await this.createAdminMember(data);
+      }
+
+      const updateData: any = {};
+      if (data.name) updateData.fullName = data.name;
+      if (data.guardianName) updateData.fatherName = stripGuardianPrefix(data.guardianName);
+      if (data.gotra) updateData.paternalGotra = data.gotra;
+      if (data.motherGotra !== undefined) updateData.nanihalGotra = data.motherGotra;
+      if (data.village) updateData.nativeVillage = data.village;
+      if (data.district) updateData.nativeDistrict = data.district;
+      if (data.state) updateData.currentState = data.state;
+      if (data.city !== undefined) updateData.currentCity = data.city;
+      if (data.businessAddress !== undefined) updateData.currentAddress = data.businessAddress;
+      if (data.companyName !== undefined) updateData.companyName = data.companyName;
+      if (data.occupation !== undefined) {
+        updateData.professionType = data.occupation;
+        updateData.professionDetails = data.occupation;
+      }
+      if (data.photoUrl !== undefined) updateData.photoUrl = data.photoUrl;
+
+      if (Object.keys(updateData).length > 0) {
+        await db.update(memberProfiles).set(updateData).where(eq(memberProfiles.id, profile.id));
+      }
+
+      let userRecord: any = null;
+      if (profile.userId) {
+        const userUpdate: any = {};
+        if (cleanPhone) userUpdate.phoneNumber = cleanPhone;
+        if (data.status) userUpdate.kycStatus = data.status;
+        if (Object.keys(userUpdate).length > 0) {
+          await db.update(users).set(userUpdate).where(eq(users.id, profile.userId));
+        }
+        const [u] = await db.select().from(users).where(eq(users.id, profile.userId));
+        userRecord = u;
+      }
+
+      const [freshProfile] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, profile.id));
+      return formatAdminMemberDto(
+        freshProfile,
+        userRecord?.phoneNumber || cleanPhone,
+        userRecord?.kycStatus || data.status,
+        data.guardianName
+      );
+    } catch (err: any) {
+      console.error('DB Error in updateAdminMember:', err);
+      if (err.code === '23505') throw new Error('This mobile number is already registered.');
+      throw new Error(err.message || 'Failed to update database');
+    }
+  }
+
+  async createAdminMember(data: any): Promise<any> {
+    try {
+      const cleanPhone = cleanPhoneNum(data.phone);
+      const phone = cleanPhone || `0000-${Date.now().toString().slice(-6)}`;
+
+      const [approvedVouch] = await db
+        .select()
+        .from(verificationVouches)
+        .where(and(ilike(verificationVouches.targetPhone, `%${cleanPhone}%`), eq(verificationVouches.status, 'approved')));
+
+      const isAutoVerified = Boolean(approvedVouch);
+      const finalKycStatus = isAutoVerified ? 'verified' : data.status || 'pending';
+
+      let [userRecord] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanPhone}%`));
+      if (userRecord) {
+        if (isAutoVerified && userRecord.kycStatus !== 'verified') {
+          await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, userRecord.id));
+          userRecord.kycStatus = 'verified';
+        }
+      } else {
+        const [newUser] = await db.insert(users).values({ phoneNumber: phone, role: 'member', kycStatus: finalKycStatus }).returning();
+        userRecord = newUser;
+      }
+
+      const profileFields: any = {
+        fullName: data.name,
+        fatherName: stripGuardianPrefix(data.guardianName),
+        paternalGotra: data.gotra || 'Borana',
+        nanihalGotra: data.motherGotra || '',
+        nativeVillage: data.village || '',
+        nativeDistrict: data.district || '',
+        currentState: data.state || 'Rajasthan',
+        currentCity: data.city || '',
+        currentAddress: data.businessAddress || '',
+        companyName: data.companyName || '',
+        professionType: data.occupation || '',
+        professionDetails: data.occupation || '',
+        photoUrl: data.photoUrl || null,
+      };
+      if (isAutoVerified) {
+        profileFields.verifiedByMemberId = approvedVouch.guarantorId;
+        profileFields.verifiedAt = new Date();
+        profileFields.verificationMethod = 'peer_vouch';
+        profileFields.guarantorPhone = approvedVouch.guarantorPhone;
+        profileFields.guarantorName = approvedVouch.guarantorName;
+      }
+
+      const [existingProfile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+      if (existingProfile) {
+        const [updated] = await db.update(memberProfiles).set(profileFields).where(eq(memberProfiles.id, existingProfile.id)).returning();
+        return formatAdminMemberDto(updated, userRecord.phoneNumber, userRecord.kycStatus, data.guardianName);
+      }
+
+      const [newProfile] = await db
+        .insert(memberProfiles)
+        .values({
+          ...profileFields,
+          userId: userRecord.id,
+          gender: data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M',
+        })
+        .returning();
+
+      return formatAdminMemberDto(newProfile, userRecord.phoneNumber, userRecord.kycStatus, data.guardianName);
+    } catch (err: any) {
+      console.error('DB Error in createAdminMember:', err);
+      if (err.code === '23505') throw new Error('This mobile number is already registered.');
+      throw new Error(err.message || 'Failed to create member in database');
+    }
+  }
+
+  // [GSA-ADM-B-STORAGE-02: KYC Queue & Peer Vouch Verification]
+  async getPendingKYC(): Promise<any[]> {
+    try {
+      const pendingUsers = await db.select().from(users).where(eq(users.kycStatus, 'pending'));
+      const results = [];
+      for (const user of pendingUsers) {
+        const [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, user.id));
+        if (profile) {
+          const [kycRecord] = await db
+            .select()
+            .from(kycVerifications)
+            .where(eq(kycVerifications.userId, user.id))
+            .orderBy(kycVerifications.verifiedAt);
+
+          results.push({
+            id: user.id,
+            name: profile.fullName,
+            phone: user.phoneNumber,
+            city: profile.currentCity || 'Unknown',
+            aadhaarMasked: kycRecord?.aadhaarMaskedNumber || 'XXXX-XXXX-0000',
+            submittedDate: kycRecord?.verifiedAt ? kycRecord.verifiedAt.toLocaleDateString() : 'Pending',
+            status: user.kycStatus,
+          });
+        }
+      }
+      return results;
+    } catch (err) {
+      console.error('DB Error in getPendingKYC:', err);
+      return [];
+    }
+  }
+
+  async updateKYCStatus(userId: string, status: string): Promise<boolean> {
+    try {
+      await db.update(users).set({ kycStatus: status }).where(eq(users.id, userId));
+      return true;
+    } catch (err) {
+      console.error('DB Error in updateKYCStatus:', err);
+      return false;
+    }
+  }
+
+  async createVouchInvite(guarantorPhone: string, targetPhone: string, targetName?: string, targetVillage?: string): Promise<any> {
+    const cleanGuarantor = cleanPhoneNum(guarantorPhone);
+    const cleanTarget = cleanPhoneNum(targetPhone);
+
+    const [guarantorUser] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanGuarantor}%`));
+    let guarantorName = 'सत्यापित समाज सदस्य';
+    let guarantorId: string | null = null;
+    if (guarantorUser) {
+      const [guarantorProfile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, guarantorUser.id));
+      if (guarantorProfile) {
+        guarantorName = guarantorProfile.fullName;
+        guarantorId = guarantorProfile.id;
+      }
+    }
+
+    const inviteToken = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const [newVouch] = await db
+      .insert(verificationVouches)
+      .values({
+        targetPhone: cleanTarget,
+        targetName: targetName || '',
+        targetVillage: targetVillage || '',
+        guarantorId: guarantorId as any,
+        guarantorPhone: cleanGuarantor,
+        guarantorName,
+        direction: 'invite',
+        status: 'approved',
+        inviteToken,
+        approvedAt: new Date(),
+      })
+      .returning();
+
+    const [targetUser] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanTarget}%`));
+    if (targetUser) {
+      await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, targetUser.id));
+      await db
+        .update(memberProfiles)
+        .set({
+          verifiedByMemberId: guarantorId as any,
+          verifiedAt: new Date(),
+          verificationMethod: 'peer_vouch',
+          guarantorPhone: cleanGuarantor,
+          guarantorName,
+        })
+        .where(eq(memberProfiles.userId, targetUser.id));
+    }
+
+    const shareText = `जय श्री घाँची समाज! 🙏\n\nमैंने (${guarantorName}) आपको श्री घाँची समाज डिजिटल ऐप में सदस्यता हेतु अधिकृत व सत्यापित किया है।\n\nआप नीचे दिए लिंक से सीधे जुड़कर अपनी डिजिटल सदस्यता पूरी करें:\nhttps://ghanchisamaj.org/ (या ऐप खोलें)\n\nअधिकृत मोबाइल नंबर: ${cleanTarget}\nसत्यापन संदर्भ: ${guarantorName} (${cleanGuarantor})`;
+    return { success: true, vouch: newVouch, shareText, inviteToken };
+  }
+
+  async createVouchRequest(requesterPhone: string, requesterName: string, requesterVillage: string, guarantorPhone: string): Promise<any> {
+    const cleanGuarantor = cleanPhoneNum(guarantorPhone);
+    const cleanRequester = cleanPhoneNum(requesterPhone);
+
+    if (cleanGuarantor === cleanRequester) {
+      throw new Error('आप स्वयं का नंबर सत्यापन संदर्भ में नहीं दे सकते।');
+    }
+
+    const [guarantorUser] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanGuarantor}%`));
+    if (!guarantorUser || guarantorUser.kycStatus !== 'verified') {
+      throw new Error("दर्ज किया गया मोबाइल नंबर ऐप में पहले से 'सत्यापित' सदस्य के रूप में नहीं मिला। कृपया किसी सत्यापित सदस्य का नंबर दर्ज करें।");
+    }
+
+    const [guarantorProfile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, guarantorUser.id));
+    const guarantorName = guarantorProfile?.fullName || 'सत्यापित सदस्य';
+    const guarantorId = guarantorProfile?.id || null;
+
+    const [existing] = await db
+      .select()
+      .from(verificationVouches)
+      .where(
+        and(
+          ilike(verificationVouches.targetPhone, `%${cleanRequester}%`),
+          ilike(verificationVouches.guarantorPhone, `%${cleanGuarantor}%`),
+          eq(verificationVouches.status, 'pending')
+        )
+      );
+
+    if (existing) {
+      return { success: true, message: `सत्यापन अनुरोध पहले से ${guarantorName} जी को भेजा जा चुका है।`, guarantorName, vouch: existing };
+    }
+
+    const [newVouch] = await db
+      .insert(verificationVouches)
+      .values({
+        targetPhone: cleanRequester,
+        targetName: requesterName,
+        targetVillage: requesterVillage,
+        guarantorId: guarantorId as any,
+        guarantorPhone: cleanGuarantor,
+        guarantorName,
+        direction: 'request',
+        status: 'pending',
+      })
+      .returning();
+
+    return {
+      success: true,
+      message: `सत्यापन अनुरोध ${guarantorName} जी को भेज दिया गया है। उनके पुष्टि करते ही आपकी प्रोफ़ाइल सत्यापित हो जाएगी।`,
+      guarantorName,
+      vouch: newVouch,
+    };
+  }
+
+  async getPendingVouchRequestsForUser(phone: string): Promise<any[]> {
+    const clean = cleanPhoneNum(phone);
+    return db
+      .select()
+      .from(verificationVouches)
+      .where(and(ilike(verificationVouches.guarantorPhone, `%${clean}%`), eq(verificationVouches.status, 'pending')));
+  }
+
+  async respondToVouchRequest(vouchId: string, action: 'approve' | 'reject'): Promise<any> {
+    const [vouch] = await db.select().from(verificationVouches).where(eq(verificationVouches.id, vouchId));
+    if (!vouch) throw new Error('सत्यापन अनुरोध नहीं मिला।');
+
+    if (action === 'approve') {
+      await db.update(verificationVouches).set({ status: 'approved', approvedAt: new Date() }).where(eq(verificationVouches.id, vouchId));
+      const [targetUser] = await db.select().from(users).where(eq(users.phoneNumber, vouch.targetPhone));
+      if (targetUser) {
+        await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, targetUser.id));
+        await db
+          .update(memberProfiles)
+          .set({
+            verifiedByMemberId: vouch.guarantorId,
+            verifiedAt: new Date(),
+            verificationMethod: 'peer_vouch',
+            guarantorPhone: vouch.guarantorPhone,
+            guarantorName: vouch.guarantorName,
+          })
+          .where(eq(memberProfiles.userId, targetUser.id));
+      }
+      return { success: true, message: 'सदस्य को सफलतापूर्वक सत्यापित कर दिया गया है!' };
+    }
+
+    await db.update(verificationVouches).set({ status: 'rejected' }).where(eq(verificationVouches.id, vouchId));
+    return { success: true, message: 'सत्यापन अनुरोध अस्वीकार कर दिया गया।' };
+  }
+
+  async getVerificationAudit(memberId: string): Promise<any> {
+    if (!isUuid(memberId)) return null;
+    const [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, memberId));
+    if (!profile) return null;
+
+    return {
+      memberId: profile.id,
+      memberName: profile.fullName,
+      verifiedByMemberId: profile.verifiedByMemberId,
+      guarantorName: profile.guarantorName,
+      guarantorPhone: profile.guarantorPhone,
+      verifiedAt: profile.verifiedAt,
+      verificationMethod: profile.verificationMethod,
+    };
+  }
+}

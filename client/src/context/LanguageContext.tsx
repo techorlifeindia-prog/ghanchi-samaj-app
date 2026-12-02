@@ -1,5 +1,6 @@
 // [GSA-SHR-F-CT] - Global i18n Bilingual Language Context Provider
 import React, { createContext, useContext, useState, ReactNode } from 'react';
+import { formatGotra as utilFormatGotra, formatVillage as utilFormatVillage, formatDistrict as utilFormatDistrict, formatNameWithGotra as utilFormatNameWithGotra } from '../data/locationGotraData';
 
 export type Language = 'hi' | 'en';
 
@@ -8,6 +9,10 @@ interface LanguageContextType {
   setLanguage: (lang: Language) => void;
   toggleLanguage: () => void;
   t: (key: string) => string;
+  formatGotra: (gotra?: string | null) => string;
+  formatVillage: (village?: string | null) => string;
+  formatDistrict: (district?: string | null) => string;
+  formatNameWithGotra: (name?: string | null, gotra?: string | null) => string;
 }
 
 // [GSA-SHR-F-CT-01: Translations Dictionary Definition]
@@ -48,14 +53,14 @@ const translations: Record<string, { hi: string; en: string }> = {
   // Upcoming Events
   eventsHeader: { hi: 'आगामी समाज कार्यक्रम एवं सूचनाएं', en: 'Upcoming Community Events & Notices' },
   viewAll: { hi: 'सभी देखें', en: 'View All' },
-  event1Category: { hi: 'वार्षिक बैठक', en: 'Annual Meeting' },
-  event1Title: { hi: 'श्री घाँची समाज महासमिति स्नेह मिलन समारोह', en: 'Shree Ghanchi Samaj Mahasamiti Sneh Milan' },
-  event1Date: { hi: '15 अक्टूबर', en: '15 October' },
+  event1Category: { hi: 'वार्षिक स्नेह मिलन', en: 'Annual Meet' },
+  event1Title: { hi: 'श्री घाँची समाज महासमिति स्नेह मिलन एवं आमसभा', en: 'Shree Ghanchi Samaj Mahasamiti Sneh Milan & General Meeting' },
+  event1Date: { hi: '15 दिसंबर', en: '15 December' },
   event1Location: { hi: 'घाँची समाज भवन, जोधपुर (राजस्थान)', en: 'Ghanchi Samaj Bhavan, Jodhpur (Raj)' },
-  event2Category: { hi: 'युवक-युवती सम्मेलन', en: 'Matchmaking Summit' },
-  event2Title: { hi: 'निःशुल्क घाँची समाज वैवाहिक परिचय सम्मेलन', en: 'Free Ghanchi Samaj Matrimonial Meet' },
-  event2Date: { hi: '02 नवंबर', en: '02 November' },
-  event2Location: { hi: 'समाज टाउन हॉल, पाली', en: 'Samaj Town Hall, Pali' },
+  event2Category: { hi: 'प्रतिभा सम्मान', en: 'Talent Felicitation' },
+  event2Title: { hi: 'श्री घाँची समाज मेधावी छात्र-छात्रा प्रतिभा सम्मान समारोह', en: 'Shree Ghanchi Samaj Meritorious Student Talent Award' },
+  event2Date: { hi: '28 दिसंबर', en: '28 December' },
+  event2Location: { hi: 'श्री घाँची समाज छात्रावास, सुमेरपुर (पाली)', en: 'Ghanchi Samaj Hostel, Sumerpur (Pali)' },
 
   // Family Tree Page
   familyTreeHeader: { hi: 'बोराणा परिवार वंशावली (Family Tree)', en: 'Borana Family Tree' },
@@ -96,7 +101,7 @@ const translations: Record<string, { hi: string; en: string }> = {
   gotraRuleDesc: { hi: 'अपने परिवार की मान्यता अनुसार 1-गोत्र या 2-गोत्र टालने का नियम चुनें।', en: 'Choose your preferred strictness for gotra matching based on family beliefs.' },
   level1Gotra: { hi: '1-गोत्र (केवल पिता का गोत्र टालें)', en: '1-Gotra (Exclude Paternal Only)' },
   level2Gotra: { hi: '2-गोत्र (पिता + माता का गोत्र टालें)', en: '2-Gotra (Exclude Paternal + Maternal)' },
-  mySelfGotra: { hi: 'मेरा स्व-गोत्र (Paternal Gotra)', en: 'My Paternal Gotra' },
+  mySelfGotra: { hi: 'निज गोत्र (Paternal Gotra)', en: 'My Paternal Gotra' },
   myMotherGotra: { hi: 'माता जी का ननिहाल गोत्र', en: 'Mother\'s Gotra (Nanihal)' },
   gotraCompatible: { hi: 'गोत्र अनुकूल', en: 'Gotra Compatible' },
   gotraExcluded: { hi: 'निषिद्ध गोत्र (Excluded)', en: 'Gotra Excluded' },
@@ -142,6 +147,21 @@ const translations: Record<string, { hi: string; en: string }> = {
   optHidden: { hi: 'छिपा हुआ (Hidden)', en: 'Hidden' },
   matrimonyInclusionTitle: { hi: 'विवाह खोज में शामिल रहें', en: 'Matrimony Search Inclusion' },
   matrimonyInclusionSub: { hi: 'विवाह खोज सूची में पारिवारिक प्रोफ़ाइल की अनुमति दें?', en: 'Allow family profiles in matrimony searches?' },
+
+  // Peer Vouching & Verification Translations
+  peerVouchTitle: { hi: 'त्वरित सत्यापन संदर्भ (1-सदस्य गारंटी)', en: '1-Member Peer Verification Vouch' },
+  peerVouchDesc: { hi: 'समाज के किसी भी 1 पहले से सत्यापित सदस्य का मोबाइल नंबर दर्ज करके तुरंत सत्यापन प्राप्त करें।', en: 'Get verified instantly by entering the mobile number of any 1 verified samaj member.' },
+  inviteMemberTitle: { hi: 'समाज बंधु को जोड़ें एवं सत्यापित करें (Invite & Verify)', en: 'Invite & Verify Community Member' },
+  inviteMemberDesc: { hi: 'आगे वाले सदस्य का मोबाइल नंबर डालकर सीधे WhatsApp पर सत्यापन आमंत्रण भेजें। यह सत्यापन उनके नंबर पर ही लॉक रहेगा।', en: 'Enter the mobile number to send a verification invite locked strictly to their number.' },
+  enterGuarantorPhone: { hi: 'सत्यापित सदस्य का 10-अंकों का मोबाइल नंबर दर्ज करें', en: 'Enter 10-digit Mobile of Verified Member' },
+  btnRequestVouch: { hi: 'सत्यापन अनुरोध भेजें', en: 'Send Verification Request' },
+  btnInviteVouch: { hi: 'WhatsApp पर आमंत्रण भेजें', en: 'Send WhatsApp Invite' },
+  guarantorLabel: { hi: 'सत्यापनकर्ता साक्ष्य', en: 'Verified By Guarantor' },
+  vouchPendingRequests: { hi: 'पुष्टि अनुरोध (Pending Approvals)', en: 'Pending Verification Requests' },
+  vouchDisclaimer: {
+    hi: '⚠️ सामाजिक व कानूनी घोषणा: मैं अपनी पूर्ण ज़िम्मेदारी पर प्रमाणित करता हूँ कि मैं इस व्यक्ति और इनके परिवार को घाँची समाज के सदस्य के रूप में भली-भांति जानता हूँ। यदि भविष्य में यह गैर-समाज का पाया गया, तो मेरी अपनी सदस्यता पर कार्रवाई की जा सकती है।',
+    en: '⚠️ Community Declaration: I certify on my full responsibility that I personally know this member and their family as a member of Shree Ghanchi Samaj. If found false, my own membership can be suspended.'
+  },
 
   // AI Assistant Modal
   aiAssistantTitle: { hi: 'AI समाज वॉइस सहायक', en: 'AI Samaj Voice Assistant' },
@@ -231,8 +251,24 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
     return key;
   };
 
+  const formatGotra = (gotra?: string | null): string => {
+    return utilFormatGotra(gotra, language);
+  };
+
+  const formatVillage = (village?: string | null): string => {
+    return utilFormatVillage(village, language);
+  };
+
+  const formatDistrict = (district?: string | null): string => {
+    return utilFormatDistrict(district, language);
+  };
+
+  const formatNameWithGotra = (name?: string | null, gotra?: string | null): string => {
+    return utilFormatNameWithGotra(name, gotra, language);
+  };
+
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, toggleLanguage, t }}>
+    <LanguageContext.Provider value={{ language, setLanguage, toggleLanguage, t, formatGotra, formatVillage, formatDistrict, formatNameWithGotra }}>
       {children}
     </LanguageContext.Provider>
   );

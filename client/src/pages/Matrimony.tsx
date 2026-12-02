@@ -1,30 +1,106 @@
 // [GSA-MAT-F-PG] - Matrimonial Bureau & Matchmaker Page Component
 import React, { useState, useEffect } from 'react';
-import { Heart, Search } from 'lucide-react';
+import { Heart, Search, Plus } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { BiodataModal, MatrimonyProfileItem } from '../components/matrimony/BiodataModal';
+import { AddBiodataModal } from '../components/matrimony/AddBiodataModal';
 import { GotraExclusionPanel } from '../components/matrimony/GotraExclusionPanel';
 import { MatrimonialProfileCard } from '../components/matrimony/MatrimonialProfileCard';
+import { getMemberAvatar } from '../utils/avatarHelper';
 
 export const Matrimony: React.FC = () => {
-  // [GSA-MAT-F-PG-01: State Management & Filters]
-  const { language } = useLanguage();
+  // [GSA-MAT-F-PG-01: State Management & Auto-synced User Gotra]
+  const { language, formatGotra } = useLanguage();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [shortlisted, setShortlisted] = useState<Record<string, boolean>>({});
   const [interestSent, setInterestSent] = useState<Record<string, boolean>>({});
   const [selectedProfileForBiodata, setSelectedProfileForBiodata] = useState<MatrimonyProfileItem | null>(null);
+  const [isAddBiodataModalOpen, setIsAddBiodataModalOpen] = useState(false);
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGotra, setSelectedGotra] = useState('');
   const [selectedAge, setSelectedAge] = useState('');
 
-  // Samaj Gotra Exclusion State
+  // Auto-resolve user paternal gotra from active session
+  const resolveUserPaternalGotra = (): string => {
+    // 1. From authenticated user session gotra
+    if (user?.gotra) {
+      const g = user.gotra.trim().toLowerCase();
+      if (g.includes('bhati') || g.includes('भाटी')) return 'भाटी';
+      if (g.includes('borana') || g.includes('बोराणा')) return 'बोराणा';
+      if (g.includes('solanki') || g.includes('सोलंकी')) return 'सोलंकी';
+      if (g.includes('panwar') || g.includes('पंवार')) return 'पंवार';
+      if (g.includes('rathore') || g.includes('राठौड़')) return 'राठौड़';
+      if (g.includes('chauhan') || g.includes('चौहान')) return 'चौहान';
+      if (g.includes('sisodia') || g.includes('सिसोदिया')) return 'सिसोदिया';
+      if (g.includes('parmar') || g.includes('परमार')) return 'परमार';
+      if (g.includes('gehlot') || g.includes('गहलोत')) return 'गहलोत';
+      return formatGotra(user.gotra) || 'भाटी';
+    }
+    // 2. From saved member profile
+    try {
+      const saved = localStorage.getItem('gsa_member_profile');
+      if (saved) {
+        const p = JSON.parse(saved);
+        if (p.gotra) {
+          const g = p.gotra.trim().toLowerCase();
+          if (g.includes('bhati') || g.includes('भाटी')) return 'भाटी';
+          if (g.includes('borana') || g.includes('बोराणा')) return 'बोराणा';
+          if (g.includes('solanki') || g.includes('सोलंकी')) return 'सोलंकी';
+          if (g.includes('panwar') || g.includes('पंवार')) return 'पंवार';
+          if (g.includes('rathore') || g.includes('राठौड़')) return 'राठौड़';
+          return p.gotra;
+        }
+      }
+    } catch (e) {}
+
+    // 3. Fallback from User's full name (e.g. "Babulal Bhati")
+    if (user?.name) {
+      const n = user.name.toLowerCase();
+      if (n.includes('bhati') || n.includes('भाटी')) return 'भाटी';
+      if (n.includes('borana') || n.includes('बोराणा')) return 'बोराणा';
+      if (n.includes('solanki') || n.includes('सोलंकी')) return 'सोलंकी';
+      if (n.includes('panwar') || n.includes('पंवार')) return 'पंवार';
+      if (n.includes('rathore') || n.includes('राठौड़')) return 'राठौड़';
+    }
+    return 'भाटी';
+  };
+
+  const resolveUserMotherGotra = (): string => {
+    try {
+      const saved = localStorage.getItem('gsa_member_profile');
+      if (saved) {
+        const p = JSON.parse(saved);
+        if (p.motherGotra) {
+          const g = p.motherGotra.trim().toLowerCase();
+          if (g.includes('solanki') || g.includes('सोलंकी')) return 'सोलंकी';
+          if (g.includes('borana') || g.includes('बोराणा')) return 'बोराणा';
+          if (g.includes('bhati') || g.includes('भाटी')) return 'भाटी';
+          if (g.includes('panwar') || g.includes('पंवार')) return 'पंवार';
+          if (g.includes('rathore') || g.includes('राठौड़')) return 'राठौड़';
+          return p.motherGotra;
+        }
+      }
+    } catch (e) {}
+    return 'सोलंकी';
+  };
+
+  // Samaj Gotra Exclusion State - Auto-synced to logged in user
   const [isGotraRuleActive, setIsGotraRuleActive] = useState(true);
   const [gotraExclusionLevel, setGotraExclusionLevel] = useState<'1' | '2'>('1');
-  const [userPaternalGotra, setUserPaternalGotra] = useState('बोराणा');
-  const [userMotherGotra, setUserMotherGotra] = useState('सोलंकी');
+  const [userPaternalGotra, setUserPaternalGotra] = useState<string>(resolveUserPaternalGotra);
+  const [userMotherGotra, setUserMotherGotra] = useState<string>(resolveUserMotherGotra);
+
+  useEffect(() => {
+    const detected = resolveUserPaternalGotra();
+    if (detected && detected !== userPaternalGotra) {
+      setUserPaternalGotra(detected);
+    }
+  }, [user?.gotra, user?.name]);
 
   const [profiles, setProfiles] = useState<MatrimonyProfileItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,7 +121,7 @@ export const Matrimony: React.FC = () => {
             city: p.city || 'Unknown',
             gotra: p.gotra || '',
             nanihal: p.nanihal || '',
-            photo: p.photo || 'https://images.unsplash.com/photo-1511367461989-f85a21fda167?w=400&q=80',
+            photo: getMemberAvatar(p.photo, p.gender, p.name),
             status: p.status || 'Available',
             verified: p.verified || false,
             fatherName: p.fatherName || '',
@@ -110,31 +186,49 @@ export const Matrimony: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 pb-20 max-w-7xl mx-auto px-4">
-      {/* Top Banner Header */}
-      <div className="ios-glass-card p-6 sm:p-8 bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-amber-500/10 border border-rose-200/50 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 bg-rose-100 text-rose-800 text-xs font-bold px-3 py-1 rounded-full mb-2">
-            <Heart className="w-3.5 h-3.5 fill-rose-600 text-rose-600" />
-            {language === 'hi' ? 'श्री घाँची समाज वैवाहिक मंच' : 'Ghanchi Samaj Matrimonial Portal'}
+    <div className="space-y-3 pb-20 max-w-7xl mx-auto">
+      {/* Smart Compact Micro-Header */}
+      <div className="ios-glass-card p-3 sm:p-3.5 bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-amber-500/10 border border-rose-200/60 shadow-xs flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200 shadow-2xs">
+            <Heart className="w-4 h-4 fill-rose-600" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-            {language === 'hi' ? 'सत्यापित विवाह संबंध एवं बायोडाटा' : 'Verified Community Matches & Biodatas'}
-          </h1>
-          <p className="text-xs text-slate-600 font-semibold mt-1">
-            {language === 'hi' ? '2-गोत्र परिहार नियम के तहत सुरक्षित एवं पवित्र संबंध खोजें' : 'Sacred & authentic matches powered by 2-Gotra exclusion rules'}
-          </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm sm:text-base font-black text-slate-900 tracking-tight truncate">
+                {language === 'hi' ? 'श्री घाँची समाज वैवाहिक मंच' : 'Ghanchi Samaj Matrimonial Portal'}
+              </h1>
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100/90 text-rose-800 border border-rose-200 shrink-0">
+                {filteredProfiles.length} {language === 'hi' ? 'रिश्ते' : 'Matches'}
+              </span>
+            </div>
+            <p className="text-[10px] sm:text-[11px] text-slate-500 font-semibold truncate">
+              {language === 'hi' ? '2-गोत्र परिहार नियम आधारित पवित्र संबंध' : '2-Gotra exclusion verified authentic matches'}
+            </p>
+          </div>
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={language === 'hi' ? 'नाम, गोत्र या शहर खोजें...' : 'Search by Name, Gotra, City...'}
-            className="w-full bg-white/90 border border-slate-200 rounded-2xl pl-9 pr-4 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-sm"
-          />
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="relative w-full sm:w-56">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={language === 'hi' ? 'नाम, गोत्र या शहर खोजें...' : 'Search by Name, Gotra, City...'}
+              className="w-full bg-white/95 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs placeholder:text-slate-400 font-medium"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsAddBiodataModalOpen(true)}
+            className="px-3 py-1.5 rounded-xl text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95 shrink-0"
+            title={language === 'hi' ? 'नया वैवाहिक बायोडाटा जोड़ें' : 'Add Matrimonial Biodata'}
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+            <span className="whitespace-nowrap">{language === 'hi' ? 'बायोडाटा जोड़ें' : 'Add Biodata'}</span>
+          </button>
         </div>
       </div>
 
@@ -187,6 +281,14 @@ export const Matrimony: React.FC = () => {
           onClose={() => setSelectedProfileForBiodata(null)}
         />
       )}
+
+      {/* Add Biodata Modal */}
+      <AddBiodataModal
+        isOpen={isAddBiodataModalOpen}
+        onClose={() => setIsAddBiodataModalOpen(false)}
+        onSuccess={(newProfile) => setProfiles((prev) => [newProfile, ...prev])}
+        defaultGotra={userPaternalGotra}
+      />
     </div>
   );
 };

@@ -1,0 +1,335 @@
+// [GSA-FAM-F-CM-03: Edit Member Modal Component]
+import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Edit3, X, CheckCircle2, Trash2, Camera, Heart, Lock } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
+import {
+  FamilyMember, MemberMaritalStatus, MARITAL_STATUS_OPTIONS, EDITABLE_ROLE_OPTIONS,
+  parseStatusFromMember, getStatusMeta, calculateAgeFromDob, isMarriageAgeEligible,
+} from '../../types/family';
+import { compressImageFile } from '../../utils/imageCompressor';
+import { getMemberAvatar } from '../../utils/avatarHelper';
+import { GOTRA_OPTIONS, toCanonicalGotra, formatGotra, formatVillage } from '../../data/locationGotraData';
+import { VillageInput } from '../common/LocationDatalists';
+import { getCascadeGotraIds } from '../../utils/familyTreeGraph';
+
+interface EditMemberModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  member: FamilyMember | null;
+  onUpdate: (updatedMember: FamilyMember, openBiodata?: boolean, cascadeGotraIds?: string[]) => void;
+  onDelete?: (memberId: string) => void;
+  isMukhiya?: boolean;
+  mukhiyaGotra?: string;
+  mukhiyaVillage?: string;
+  allMembers?: FamilyMember[];
+}
+
+export const EditMemberModal: React.FC<EditMemberModalProps> = ({
+  isOpen, onClose, member, onUpdate, onDelete, isMukhiya = false, mukhiyaGotra, mukhiyaVillage, allMembers = [],
+}) => {
+  // [GSA-FAM-F-CM-03.A: State & Member Sync]
+  const { language } = useLanguage();
+  const { showToast } = useToast();
+  const { confirmAction } = useConfirm();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [name, setName] = useState(member?.nameHi || member?.nameEn || '');
+  const [fatherName, setFatherName] = useState(member?.fatherName || '');
+  const [gotra, setGotra] = useState(() => toCanonicalGotra(member?.gotra));
+  const [isGotraUnlocked, setIsGotraUnlocked] = useState(() => !toCanonicalGotra(member?.gotra));
+  const [village, setVillage] = useState((member?.village || '').trim());
+  const [isVillageUnlocked, setIsVillageUnlocked] = useState(() => !(member?.village || '').trim());
+  const [mobile, setMobile] = useState(member?.phone || '');
+  const [dob, setDob] = useState(member?.dob || '');
+  const [age, setAge] = useState(() => {
+    const calc = calculateAgeFromDob(member?.dob);
+    return calc !== null ? String(calc) : (member?.age ? String(member.age) : '');
+  });
+  const [roleHi, setRoleHi] = useState(member?.roleHi || 'सदस्य');
+  const [roleEn, setRoleEn] = useState(member?.roleEn || 'Member');
+  const [status, setStatus] = useState<MemberMaritalStatus>(() => parseStatusFromMember(member));
+  const [photoUrl, setPhotoUrl] = useState(member?.avatarUrl || '');
+  const [addToMatrimony, setAddToMatrimony] = useState(() => parseStatusFromMember(member) === 'unmarried');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  React.useEffect(() => {
+    if (!member) return;
+    const parsedStatus = parseStatusFromMember(member);
+    const calcAge = calculateAgeFromDob(member.dob);
+    const canonical = toCanonicalGotra(member.gotra);
+    const savedV = (member.village || '').trim();
+    setName(member.nameHi || member.nameEn || '');
+    setFatherName(member.fatherName || '');
+    setGotra(canonical); setIsGotraUnlocked(!canonical);
+    setVillage(savedV); setIsVillageUnlocked(!savedV);
+    setMobile(member.phone || '');
+    setDob(member.dob || '');
+    setAge(calcAge !== null ? String(calcAge) : (member.age ? String(member.age) : ''));
+    setRoleHi(member.roleHi || 'सदस्य'); setRoleEn(member.roleEn || 'Member');
+    setPhotoUrl(member.avatarUrl || '');
+    setStatus(parsedStatus); setAddToMatrimony(parsedStatus === 'unmarried');
+  }, [member]);
+
+  if (!isOpen || !member) return null;
+
+  const isHi = language === 'hi';
+  const inputCls = 'w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-2xs font-bold';
+  const memberCanonical = toCanonicalGotra(member.gotra);
+  const mukhiyaCanonical = toCanonicalGotra(mukhiyaGotra);
+  const savedVillage = (member.village || '').trim();
+  const isSpouseOrPiharHead =
+    ['पत्नी', 'पति'].includes(member.roleHi || '') ||
+    (!member.parentId && Boolean(memberCanonical) && Boolean(mukhiyaCanonical) && memberCanonical !== mukhiyaCanonical);
+  const showGotraControl = Boolean(isMukhiya || isSpouseOrPiharHead || !memberCanonical);
+  const showVillageControl = Boolean(
+    isMukhiya || isSpouseOrPiharHead || !savedVillage ||
+    (mukhiyaVillage && memberCanonical && mukhiyaCanonical && memberCanonical !== mukhiyaCanonical && savedVillage.toLowerCase() === mukhiyaVillage.trim().toLowerCase())
+  );
+
+  // [GSA-FAM-F-CM-03.B: Photo Upload Handler]
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      showToast(isHi ? 'फ़ोटो कंप्रेस हो रही है...' : 'Compressing photo...', 'info');
+      setPhotoUrl(await compressImageFile(file, 400, 0.85));
+      showToast(isHi ? 'फ़ोटो तैयार है' : 'Photo ready', 'success');
+    } catch {
+      showToast(isHi ? 'फ़ोटो प्रोसेस नहीं हो सकी' : 'Failed to process photo', 'error');
+    }
+  };
+
+  // [GSA-FAM-F-CM-03.C: Save & Delete Handlers]
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return showToast(isHi ? 'कृपया सदस्य का नाम भरें' : 'Please enter member name', 'error');
+
+    const confirmed = await confirmAction({
+      variant: 'save',
+      title: isHi ? 'सदस्य विवरण सुरक्षित करें?' : 'Save Member Details?',
+      message: isHi ? `क्या आप "${name.trim()}" की जानकारी को वंशावली और डेटाबेस में सुरक्षित करना चाहते हैं?` : `Save updated details for "${name.trim()}" to Family Tree & Database?`,
+      confirmText: isHi ? 'हाँ, सुरक्षित करें' : 'Yes, Save',
+    });
+    if (!confirmed) return;
+
+    setIsSubmitting(true);
+    const meta = getStatusMeta(status);
+    const effectiveAge = calculateAgeFromDob(dob) ?? (age ? parseInt(age, 10) : undefined);
+    const roleMeta = EDITABLE_ROLE_OPTIONS.find((r) => r.roleHi === roleHi);
+    const inferredGender: 'M' | 'F' = roleMeta?.gender ?? member.gender;
+    const nextVillage = village.trim();
+
+    const updated: FamilyMember = {
+      ...member, gender: inferredGender, nameHi: name, nameEn: name, fatherName: fatherName || undefined,
+      gotra: gotra || member.gotra, village: nextVillage || undefined, phone: mobile || undefined,
+      dob: dob || undefined, age: effectiveAge, roleHi, roleEn: roleMeta?.roleEn || roleEn,
+      statusHi: meta.hi, statusEn: meta.en, statusColor: meta.color, avatarUrl: photoUrl || member.avatarUrl,
+      detailsHi: mobile ? `📞 ${mobile}` : undefined, detailsEn: mobile ? `📞 ${mobile}` : undefined,
+    };
+
+    const gotraChanged = Boolean(gotra && gotra !== toCanonicalGotra(member.gotra));
+    const villageChanged = nextVillage !== savedVillage;
+    const cascadeMemberIds = (gotraChanged || villageChanged) && (isMukhiya || isSpouseOrPiharHead) && allMembers.length > 0
+      ? getCascadeGotraIds(allMembers, member.id, member.gotra)
+      : undefined;
+
+    try {
+      await fetch(`/api/family-tree/${member.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name, gender: inferredGender, fatherName, gotra: gotra || undefined, village: nextVillage || undefined,
+          cascadeMemberIds, cascadeGotra: gotraChanged, cascadeVillage: villageChanged,
+          phone: mobile, dob: dob || null, age: effectiveAge ?? null, avatarUrl: photoUrl, maritalStatus: status,
+        }),
+      });
+      const shouldOpenBiodata = ['unmarried', 'divorced', 'widowed'].includes(status) && isMarriageAgeEligible(dob, age) && addToMatrimony;
+      onUpdate(updated, shouldOpenBiodata, cascadeMemberIds);
+      showToast(isHi ? '✨ सदस्य का विवरण सफलतापूर्वक अपडेट हो गया!' : '✨ Member details updated successfully!', 'success');
+      onClose();
+    } catch {
+      showToast(isHi ? 'अपडेट नहीं हो सका' : 'Failed to update', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!onDelete) return;
+    const ok = await confirmAction({
+      variant: 'delete',
+      title: isHi ? 'सदस्य को हटाएं?' : 'Remove Member?',
+      message: isHi ? `क्या आप वाकई "${name || member.nameHi}" को वंशावली से हटाना चाहते हैं?` : `Are you sure you want to remove "${name || member.nameEn}" from the family tree?`,
+      confirmText: isHi ? 'हाँ, हटाएं' : 'Yes, Remove',
+    });
+    if (!ok) return;
+    try {
+      await fetch(`/api/family-tree/${member.id}`, { method: 'DELETE' });
+      onDelete(member.id);
+      showToast(isHi ? 'सदस्य को वंशावली से हटा दिया गया' : 'Member removed from Family Tree', 'info');
+      onClose();
+    } catch {
+      showToast(isHi ? 'हटाने में समस्या आई' : 'Failed to delete member', 'error');
+    }
+  };
+
+  // [GSA-FAM-F-CM-03.D: Locked Lineage Controls Config]
+  const lockedControls = [
+    showGotraControl && {
+      key: 'gotra',
+      label: isMukhiya ? (isHi ? 'परिवार का गोत्र' : 'Family Gotra') : (isHi ? 'पीहर / निज गोत्र' : 'Pihar / Gotra'),
+      unlocked: isGotraUnlocked,
+      unlock: () => setIsGotraUnlocked(true),
+      lockedText: isHi ? `${formatGotra(gotra, 'hi')} (${gotra})` : gotra,
+      editor: (
+        <select value={gotra} onChange={(e) => setGotra(e.target.value)} className={inputCls.replace('border-slate-200', 'border-amber-300')}>
+          <option value="">{isHi ? '-- गोत्र चुनें --' : '-- Select Gotra --'}</option>
+          {GOTRA_OPTIONS.map((g) => <option key={g.value} value={g.value}>{isHi ? `${g.hi} (${g.en})` : g.en}</option>)}
+        </select>
+      ),
+    },
+    showVillageControl && {
+      key: 'village',
+      label: isMukhiya ? (isHi ? 'परिवार का मूल गाँव' : 'Family Village') : (isHi ? 'पीहर / मूल गाँव' : 'Pihar Village'),
+      unlocked: isVillageUnlocked,
+      unlock: () => setIsVillageUnlocked(true),
+      lockedText: formatVillage(village, language),
+      editor: (
+        <VillageInput value={village} onChange={setVillage} language={language} placeholder={isHi ? 'गाँव चुनें या लिखें...' : 'Select or type village...'} className={inputCls.replace('border-slate-200', 'border-amber-300')} />
+      ),
+    },
+  ].filter(Boolean) as { key: string; label: string; unlocked: boolean; unlock: () => void; lockedText: string; editor: React.ReactNode }[];
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4 overflow-y-auto">
+      <div className="ios-glass-card w-full max-w-md bg-white p-5 sm:p-6 shadow-2xl rounded-3xl border border-amber-200/90 space-y-4 my-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center"><Edit3 className="w-4 h-4" /></div>
+            <div>
+              <h3 className="font-extrabold text-base text-slate-900 leading-tight">{isHi ? 'सदस्य विवरण संपादित करें' : 'Edit Member Details'}</h3>
+              <p className="text-[10px] text-slate-500 font-semibold">{isHi ? 'ज़रूरी फ़ील्ड्स में सुधार करें' : 'Update essential member details'}</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-4 h-4" /></button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-3 text-xs font-medium text-slate-700">
+          <div className="flex items-center gap-3.5 bg-amber-50/60 p-3 rounded-2xl border border-amber-200/70">
+            <div className="relative shrink-0">
+              <img src={getMemberAvatar(photoUrl, member.gender, roleHi || roleEn)} alt={name} className="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow-xs" />
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute -bottom-1 -right-1 w-6 h-6 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-full border border-white flex items-center justify-center shadow-xs" title={isHi ? 'फ़ोटो बदलें' : 'Change Photo'}>
+                <Camera className="w-3 h-3" />
+              </button>
+              <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] uppercase tracking-wider font-extrabold text-amber-800">{isHi ? 'प्रोफ़ाइल फ़ोटो' : 'Member Photo'}</span>
+              <p className="text-[11px] text-slate-500 truncate">{isHi ? 'कैमरा आइकन दबाकर नई फ़ोटो लगाएं' : 'Tap camera icon to update photo'}</p>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-900 mb-1">{isHi ? 'पूरा नाम *' : 'Full Name *'}</label>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} required className={inputCls} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block font-bold text-slate-900 mb-1">{isHi ? 'रिश्ता / पदवी' : 'Relation Role'}</label>
+              <select value={roleHi} onChange={(e) => { setRoleHi(e.target.value); setRoleEn(EDITABLE_ROLE_OPTIONS.find((r) => r.roleHi === e.target.value)?.roleEn || e.target.value); }} className={inputCls}>
+                {EDITABLE_ROLE_OPTIONS.map((r) => <option key={r.roleHi} value={r.roleHi}>{r.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-900 mb-1">{isHi ? 'वैवाहिक स्थिति' : 'Marital Status'}</label>
+              <select value={status} onChange={(e) => { const n = e.target.value as MemberMaritalStatus; setStatus(n); setAddToMatrimony(n === 'unmarried'); }} className={inputCls}>
+                {MARITAL_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{isHi ? o.optionHi : o.optionEn}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-900 mb-1">{isHi ? '📅 जन्म तिथि (DOB)' : '📅 Date of Birth'}</label>
+              <input type="date" value={dob} max={new Date().toISOString().split('T')[0]} onChange={(e) => { setDob(e.target.value); const c = calculateAgeFromDob(e.target.value); if (c !== null) setAge(String(c)); }} className={inputCls} />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-900 mb-1">{isHi ? '🎂 आयु (वर्ष)' : '🎂 Age (Years)'}</label>
+              <input type="number" value={age} onChange={(e) => setAge(e.target.value)} min="0" max="110" placeholder={isHi ? 'उदा. 24' : 'e.g. 24'} className={inputCls} />
+            </div>
+          </div>
+
+          {['unmarried', 'divorced', 'widowed'].includes(status) && (!isMarriageAgeEligible(dob, age) ? (
+            <div className="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl text-[11px] font-bold text-amber-900 flex items-center gap-2">
+              <span>🔒</span><span>{isHi ? 'आयु 18 वर्ष से कम है — बाल विवाह रोकथाम हेतु वैवाहिक मंच 18+ उम्र पर खुलेगा।' : 'Age under 18 — Matrimony listing unlocks automatically at 18+.'}</span>
+            </div>
+          ) : (
+            <div className="p-2.5 bg-gradient-to-r from-rose-50/90 via-amber-50/80 to-rose-50/90 rounded-2xl border border-rose-200/90 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Heart className="w-4 h-4 text-rose-600 fill-rose-500 shrink-0" />
+                <div className="min-w-0">
+                  <span className="font-black text-xs text-rose-950 truncate block">{status === 'unmarried' ? (isHi ? 'वैवाहिक बायोडाटा भरें' : 'Fill Matrimony Biodata') : (isHi ? 'पुनर्विवाह बायोडाटा भरें' : 'Fill Remarriage Biodata')}</span>
+                  <span className="text-[10px] text-slate-500 truncate block">{isHi ? 'सेव करते ही Auto-Fill फ़ॉर्म खुलेगा' : 'Opens auto-filled biodata after save'}</span>
+                </div>
+              </div>
+              <button type="button" onClick={() => setAddToMatrimony(!addToMatrimony)} className={`text-[10px] font-black px-2.5 py-1 rounded-xl border shrink-0 ${addToMatrimony ? 'bg-rose-500 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'}`}>
+                {addToMatrimony ? (isHi ? 'चालू (ON)' : 'ON') : (isHi ? 'बंद (OFF)' : 'OFF')}
+              </button>
+            </div>
+          ))}
+
+          <div>
+            <label className="block font-bold text-slate-900 mb-1">{isHi ? 'पिता का नाम' : "Father's Name"}</label>
+            <input type="text" value={fatherName} onChange={(e) => setFatherName(e.target.value)} placeholder={isHi ? 'पिता का नाम' : "Father's name"} className={inputCls} />
+          </div>
+
+          {lockedControls.length > 0 && (
+            <div className={lockedControls.length > 1 ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : ''}>
+              {lockedControls.map((f) => (
+                <div key={f.key}>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-900">{f.label}</label>
+                    {!f.unlocked && <button type="button" onClick={f.unlock} className="text-[10px] font-extrabold text-amber-800 hover:text-amber-950 underline">{isHi ? 'बदलें' : 'Change'}</button>}
+                  </div>
+                  {!f.unlocked ? (
+                    <div className="w-full bg-amber-50/70 border border-amber-200/90 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-bold flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      <span className="truncate">{f.lockedText}</span>
+                    </div>
+                  ) : f.editor}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {lockedControls.some((f) => f.unlocked) && (isMukhiya || isSpouseOrPiharHead) && (
+            <p className="text-[10px] font-bold text-amber-800 bg-amber-50/90 border border-amber-200 rounded-xl px-2.5 py-1">
+              {isHi ? 'ℹ️ यहाँ गोत्र या गाँव बदलने पर इसी वंश/पीहर के सभी सदस्यों में अपने-आप अपडेट होगा (अन्य पक्ष सुरक्षित रहेंगे)।' : 'ℹ️ Updating Gotra or Village cascades across this blood/Pihar branch automatically (other branch stays intact).'}
+            </p>
+          )}
+
+          <div>
+            <label className="block font-bold text-slate-900 mb-1">{isHi ? 'मोबाइल नंबर' : 'Mobile Number'}</label>
+            <input type="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="98765XXXXX" maxLength={10} className={inputCls} />
+          </div>
+
+          <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
+            {onDelete && (
+              <button type="button" onClick={handleDelete} className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-1">
+                <Trash2 className="w-3.5 h-3.5" /><span>{isHi ? 'हटाएं' : 'Remove'}</span>
+              </button>
+            )}
+            <div className="flex items-center gap-2 ml-auto">
+              <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">{isHi ? 'रद्द करें' : 'Cancel'}</button>
+              <button type="submit" disabled={isSubmitting} className="px-4 py-1.5 rounded-xl text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1.5 disabled:opacity-50">
+                <CheckCircle2 className="w-4 h-4 text-emerald-800" /><span>{isSubmitting ? (isHi ? 'सेव हो रहा है...' : 'Saving...') : (isHi ? 'सुरक्षित करें' : 'Save Changes')}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+};

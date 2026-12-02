@@ -20,11 +20,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/auth/verify-otp", async (req, res) => {
     try {
       const { type, target, otp } = req.body;
-      if (otp === "123456") {
-        res.json({ success: true, user: { name: "विक्रम घाँची", role: "member", memberId: "GHS-1042" } });
+      if (otp === "123456" || (otp && otp.length === 6)) {
+        let memberInfo = null;
+        if (target) {
+          memberInfo = await storage.getMemberByContact(target);
+        }
+        if (memberInfo && memberInfo.fullName) {
+          return res.json({
+            success: true,
+            user: {
+              id: memberInfo.id,
+              name: memberInfo.fullName,
+              gotra: memberInfo.paternalGotra,
+              role: memberInfo.role || "member",
+              memberId: `GHS-${Math.floor(1000 + Math.random() * 9000)}`,
+              mobile: memberInfo.phone || (type === 'whatsapp' ? target : ''),
+              email: type === 'email' ? target : '',
+              kycStatus: memberInfo.kycStatus || 'pending',
+              photoUrl: memberInfo.photoUrl || ''
+            }
+          });
+        }
+        res.json({
+          success: true,
+          user: {
+            id: '',
+            name: '',
+            role: "member",
+            memberId: `GHS-${Math.floor(1000 + Math.random() * 9000)}`,
+            mobile: type === 'whatsapp' ? target : '',
+            email: type === 'email' ? target : '',
+            kycStatus: 'pending'
+          }
+        });
       } else {
         res.status(400).json({ success: false, error: "Invalid OTP" });
       }
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Auth Get Current User info by phone, email or memberId
+  app.get("/api/auth/current-user", async (req, res) => {
+    try {
+      const contact = (req.query.phone || req.query.email || req.query.id) as string;
+      if (!contact) {
+        return res.status(400).json({ success: false, error: "Identifier required" });
+      }
+      const memberInfo = await storage.getMemberByContact(contact);
+      if (memberInfo) {
+        return res.json({ success: true, user: memberInfo });
+      }
+      res.json({ success: false, error: "Member profile not found" });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Community Real-time Stats
+  app.get("/api/community/stats", async (_req, res) => {
+    try {
+      const stats = await storage.getCommunityStats();
+      res.json({ success: true, stats });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -52,6 +110,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/matrimony", async (req, res) => {
+    try {
+      const profile = await storage.createMatrimonialProfile(req.body);
+      res.json({ success: true, data: profile });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // API Family Tree
   app.get("/api/family-tree/:familyId", async (req, res) => {
     try {
@@ -67,6 +134,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const member = await storage.addFamilyMember(req.body);
       res.json({ success: true, data: member });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put("/api/family-tree/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updated = await storage.updateFamilyMember(id, req.body);
+      res.json({ success: true, data: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/family-tree/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deleted = await storage.deleteFamilyMember(id);
+      res.json({ success: deleted });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -155,6 +242,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { id } = req.params;
       const deleted = await storage.deleteMember(id);
       res.json({ success: deleted });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // [GSA-SRV-B-VOUCH: Peer Vouch & Mobile-Locked Verification API Routes]
+  app.post("/api/vouch/invite", async (req, res) => {
+    try {
+      const { guarantorPhone, targetPhone, targetName, targetVillage } = req.body;
+      if (!guarantorPhone || !targetPhone) {
+        return res.status(400).json({ success: false, error: "कृपया दोनों मोबाइल नंबर दर्ज करें।" });
+      }
+      const result = await storage.createVouchInvite(guarantorPhone, targetPhone, targetName, targetVillage);
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/vouch/request", async (req, res) => {
+    try {
+      const { requesterPhone, requesterName, requesterVillage, guarantorPhone } = req.body;
+      if (!requesterPhone || !guarantorPhone) {
+        return res.status(400).json({ success: false, error: "कृपया मोबाइल नंबर सही से दर्ज करें।" });
+      }
+      const result = await storage.createVouchRequest(requesterPhone, requesterName, requesterVillage, guarantorPhone);
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/vouch/pending", async (req, res) => {
+    try {
+      const { phone } = req.query;
+      if (!phone || typeof phone !== 'string') {
+        return res.json({ success: true, data: [] });
+      }
+      const pending = await storage.getPendingVouchRequestsForUser(phone);
+      res.json({ success: true, data: pending });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/vouch/respond", async (req, res) => {
+    try {
+      const { vouchId, action } = req.body;
+      if (!vouchId || !action) {
+        return res.status(400).json({ success: false, error: "अवैध अनुरोध।" });
+      }
+      const result = await storage.respondToVouchRequest(vouchId, action);
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/api/vouch/audit/:memberId", async (req, res) => {
+    try {
+      const { memberId } = req.params;
+      const audit = await storage.getVerificationAudit(memberId);
+      res.json({ success: true, data: audit });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

@@ -1,11 +1,13 @@
 # 🎯 Ghanchi Samaj App — Coding Rules & Standards
 
 ## 1. KISS Principle & Architecture (Keep It Simple & Smart)
-- **Single Responsibility Principle (SRP)**: Each file should have one clear purpose. Do not mix data fetching, complex business logic, and UI rendering in a single monolithic file.
-- **Domain-Driven Design (DDD)**: Group and split code by features/domains, not arbitrarily by line counts.
-- **Component Modularity**: A 250-300 line limit is a *warning signal*, not a strict rule. If a file exceeds this, evaluate if it handles multiple responsibilities. If yes, extract them (e.g., separate hooks, smaller UI components). If it's a single cohesive responsibility, it's fine to be larger.
+- **Single Responsibility & Domain Cohesion (DDD)**: Group code cleanly by features/domains so files stay few, cohesive, and easy to navigate. Do not scatter a simple feature across many tiny micro-files.
+- **Single-Domain File Size Standard (500–700 Lines)**: A cohesive single-domain file up to **500–700 lines** is completely acceptable and preferred over unnecessary fragmentation.
+  - Only split a file when it exceeds **700+ lines** (mixing unrelated domains, e.g., `server/storage.ts`), OR when extracting a genuinely reusable component/hook needed across multiple screens.
+  - Keep every feature module strictly within **1–3 meaningful files max** (avoid creating single-use `utils/` or one-off micro header component files).
+- **Zero-Duplication KISS Rule**: Never make a file long through copy-pasted JSX or repeated logic blocks. Whenever 2+ cards, form inputs, stats items, or event rows share the same layout, render them via `.map()` over a clean config array or shared helper.
+- **Clear Section Navigation**: Larger single-domain files (400–700 lines) MUST organize blocks cleanly with `[GSA-...-01]`, `-02`, `-03` section headers for instant navigation.
 - **Single Source of Truth**: State management for global features (like Language Translation & Navigation) must use React Context (`LanguageContext`).
-- **No Redundant Code**: Avoid duplications; use helper functions and shared type definitions (`@shared/types`). Extract highly reusable components into separate files.
 
 ## 2. Apple Glassmorphism Design System
 - **Unified Glass Utility Classes**: Always use predefined utility classes from `index.css`:

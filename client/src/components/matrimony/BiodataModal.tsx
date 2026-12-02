@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, Download, ShieldCheck, Heart, MapPin, GraduationCap, Briefcase, User, Calendar } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { formatGotra } from '../../data/locationGotraData';
 
 export interface MatrimonyProfileItem {
   id: string;
@@ -98,9 +99,9 @@ export const BiodataModal: React.FC<BiodataModalProps> = ({ profile, onClose }) 
               </h2>
               <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-slate-700 pt-1">
                 <div><strong>{language === 'hi' ? 'उम्र:' : 'Age:'}</strong> {profile.age} Yrs</div>
-                <div><strong>{language === 'hi' ? 'कद:' : 'Height:'}</strong> {profile.height}</div>
-                <div><strong>{language === 'hi' ? 'गोत्र:' : 'Gotra:'}</strong> {profile.gotra}</div>
-                <div><strong>{language === 'hi' ? 'ननिहाल:' : 'Nanihal:'}</strong> {profile.nanihal}</div>
+                <div><strong>{language === 'hi' ? 'कद:' : 'Height:'}</strong> {profile.height || '—'}</div>
+                <div><strong>{language === 'hi' ? 'गोत्र:' : 'Gotra:'}</strong> {profile.gotra ? formatGotra(profile.gotra, language) : '—'}</div>
+                <div><strong>{language === 'hi' ? 'ननिहाल:' : 'Nanihal:'}</strong> {profile.nanihal ? formatGotra(profile.nanihal, language) : '—'}</div>
               </div>
             </div>
           </div>
@@ -114,10 +115,10 @@ export const BiodataModal: React.FC<BiodataModalProps> = ({ profile, onClose }) 
                 <GraduationCap className="w-4 h-4" /> {language === 'hi' ? 'शैक्षणिक एवं व्यावसायिक विवरण' : 'Education & Career Details'}
               </h3>
               <div className="space-y-2 font-medium">
-                <p><strong>{language === 'hi' ? 'उच्चतम शिक्षा:' : 'Education:'}</strong> {profile.education}</p>
-                <p><strong>{language === 'hi' ? 'व्यवसाय:' : 'Profession:'}</strong> {profile.profession}</p>
-                <p><strong>{language === 'hi' ? 'कंपनी / संस्थान:' : 'Workplace:'}</strong> {profile.company}</p>
-                <p><strong>{language === 'hi' ? 'वर्तमान स्थान:' : 'Current City:'}</strong> {profile.city}</p>
+                <p><strong>{language === 'hi' ? 'उच्चतम शिक्षा:' : 'Education:'}</strong> {profile.education || '—'}</p>
+                <p><strong>{language === 'hi' ? 'व्यवसाय:' : 'Profession:'}</strong> {profile.profession || '—'}</p>
+                <p><strong>{language === 'hi' ? 'कंपनी / संस्थान:' : 'Workplace:'}</strong> {profile.company || '—'}</p>
+                <p><strong>{language === 'hi' ? 'वर्तमान स्थान:' : 'Current City:'}</strong> {profile.city || '—'}</p>
               </div>
             </div>
 
@@ -127,9 +128,9 @@ export const BiodataModal: React.FC<BiodataModalProps> = ({ profile, onClose }) 
                 <User className="w-4 h-4" /> {language === 'hi' ? 'पारिवारिक पृष्ठभूमि' : 'Family Background'}
               </h3>
               <div className="space-y-2 font-medium">
-                <p><strong>{language === 'hi' ? 'पिता:' : 'Father:'}</strong> {profile.fatherName || (language === 'hi' ? 'श्री रमेश कुमार बोराणा' : 'Shree Ramesh Kumar Borana')}</p>
-                <p><strong>{language === 'hi' ? 'माता:' : 'Mother:'}</strong> {profile.motherName || (language === 'hi' ? 'श्रीमती सुनिता देवी' : 'Smt. Sunita Devi')}</p>
-                <p><strong>{language === 'hi' ? 'मूल निवास:' : 'Native District:'}</strong> {profile.city}</p>
+                <p><strong>{language === 'hi' ? 'पिता:' : 'Father:'}</strong> {profile.fatherName || '—'}</p>
+                <p><strong>{language === 'hi' ? 'माता:' : 'Mother:'}</strong> {profile.motherName || '—'}</p>
+                <p><strong>{language === 'hi' ? 'मूल निवास:' : 'Native District:'}</strong> {profile.city || '—'}</p>
                 <p><strong>{language === 'hi' ? 'पारिवारिक स्थिति:' : 'Family Status:'}</strong> {language === 'hi' ? 'सुखी एवं प्रतिष्ठित घाँची समाज परिवार' : 'Reputed Ghanchi Samaj Family'}</p>
               </div>
             </div>

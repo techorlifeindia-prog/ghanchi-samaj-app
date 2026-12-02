@@ -14,12 +14,17 @@ export const GOTRA_OPTIONS: OptionItem[] = [
   { value: 'Bhati', hi: 'भाटी', en: 'Bhati' },
   { value: 'Chauhan', hi: 'चौहान', en: 'Chauhan' },
   { value: 'Parmar', hi: 'परमार', en: 'Parmar' },
-  { value: 'Gehlot', hi: 'गहलोत', en: 'Gehlot' }
+  { value: 'Gehlot', hi: 'गहलोत', en: 'Gehlot' },
+  { value: 'Deora', hi: 'देवड़ा', en: 'Deora' },
+  { value: 'Sankhla', hi: 'सांखला', en: 'Sankhla' },
+  { value: 'Parihar', hi: 'परिहार', en: 'Parihar' },
+  { value: 'Taak', hi: 'टाक', en: 'Taak' },
+  { value: 'Dayma', hi: 'दायमा', en: 'Dayma' }
 ];
 
 export const VILLAGE_OPTIONS = {
   hi: ['आकोली', 'बागरा', 'सियाणा', 'धानपुर', 'रायपुरिया', 'बिबलसर', 'डूडसी', 'नागणी', 'मायलावास', 'मोक', 'रेवतड़ा', 'साँथू', 'चूरा', 'धाणसा', 'बाकरा', 'सेरणा', 'आहोर', 'भीनमाल', 'सांचौर', 'सुमेरपुर'],
-  en: ['Aakoli', 'Bagra', 'Siyana', 'Dhanpur', 'Raipuriya', 'Bibalsar', 'Dudsi', 'Nagani', 'Maylawas', 'Mok', 'Revatda', 'Santhu', 'Chura', 'Dhansa', 'Bakra', 'Serna', 'Ahore', 'Bhinmal', 'Sanchore', 'Sumerpur']
+  en: ['Akoli', 'Bagra', 'Siyana', 'Dhanpur', 'Raipuriya', 'Bibalsar', 'Dudsi', 'Nagani', 'Maylawas', 'Mok', 'Revatda', 'Santhu', 'Chura', 'Dhansa', 'Bakra', 'Serna', 'Ahore', 'Bhinmal', 'Sanchore', 'Sumerpur']
 };
 
 export const DISTRICT_OPTIONS = {
@@ -37,6 +42,170 @@ export const CITY_OPTIONS = {
   en: ['Jodhpur', 'Jalore', 'Pali', 'Ahmedabad', 'Surat', 'Mumbai', 'Bengaluru', 'Pune', 'Hyderabad']
 };
 
+// [GSA-LOC-S-UT-02: Bi-directional Bilingual Mapping Dictionaries]
+const GOTRA_MAP: Record<string, { hi: string; en: string }> = {
+  'borana': { hi: 'बोराणा', en: 'Borana' },
+  'बोराणा': { hi: 'बोराणा', en: 'Borana' },
+  'solanki': { hi: 'सोलंकी', en: 'Solanki' },
+  'सोलंकी': { hi: 'सोलंकी', en: 'Solanki' },
+  'panwar': { hi: 'पंवार', en: 'Panwar' },
+  'पंवार': { hi: 'पंवार', en: 'Panwar' },
+  'rathore': { hi: 'राठौड़', en: 'Rathore' },
+  'राठौड़': { hi: 'राठौड़', en: 'Rathore' },
+  'bhati': { hi: 'भाटी', en: 'Bhati' },
+  'भाटी': { hi: 'भाटी', en: 'Bhati' },
+  'chauhan': { hi: 'चौहान', en: 'Chauhan' },
+  'चौहान': { hi: 'चौहान', en: 'Chauhan' },
+  'parmar': { hi: 'परमार', en: 'Parmar' },
+  'परमार': { hi: 'परमार', en: 'Parmar' },
+  'gehlot': { hi: 'गहलोत', en: 'Gehlot' },
+  'गहलोत': { hi: 'गहलोत', en: 'Gehlot' },
+  'deora': { hi: 'देवड़ा', en: 'Deora' },
+  'देवड़ा': { hi: 'देवड़ा', en: 'Deora' },
+  'sankhla': { hi: 'सांखला', en: 'Sankhla' },
+  'सांखला': { hi: 'सांखला', en: 'Sankhla' },
+  'parihar': { hi: 'परिहार', en: 'Parihar' },
+  'परिहार': { hi: 'परिहार', en: 'Parihar' },
+  'taak': { hi: 'टाक', en: 'Taak' },
+  'टाक': { hi: 'टाक', en: 'Taak' },
+  'dayma': { hi: 'दायमा', en: 'Dayma' },
+  'दायमा': { hi: 'दायमा', en: 'Dayma' }
+};
+
+const VILLAGE_MAP: Record<string, { hi: string; en: string }> = {
+  'aakoli': { hi: 'आकोली', en: 'Akoli' },
+  'akoli': { hi: 'आकोली', en: 'Akoli' },
+  'आकोली': { hi: 'आकोली', en: 'Akoli' },
+  'bagra': { hi: 'बागरा', en: 'Bagra' },
+  'बागरा': { hi: 'बागरा', en: 'Bagra' },
+  'siyana': { hi: 'सियाणा', en: 'Siyana' },
+  'सियाणा': { hi: 'सियाणा', en: 'Siyana' },
+  'dhanpur': { hi: 'धानपुर', en: 'Dhanpur' },
+  'धानपुर': { hi: 'धानपुर', en: 'Dhanpur' },
+  'raipuriya': { hi: 'रायपुरिया', en: 'Raipuriya' },
+  'रायपुरिया': { hi: 'रायपुरिया', en: 'Raipuriya' },
+  'bibalsar': { hi: 'बिबलसर', en: 'Bibalsar' },
+  'बिबलसर': { hi: 'बिबलसर', en: 'Bibalsar' },
+  'dudsi': { hi: 'डूडसी', en: 'Dudsi' },
+  'डूडसी': { hi: 'डूडसी', en: 'Dudsi' },
+  'nagani': { hi: 'नागणी', en: 'Nagani' },
+  'नागणी': { hi: 'नागणी', en: 'Nagani' },
+  'maylawas': { hi: 'मायलावास', en: 'Maylawas' },
+  'मायलावास': { hi: 'मायलावास', en: 'Maylawas' },
+  'mok': { hi: 'मोक', en: 'Mok' },
+  'मोक': { hi: 'मोक', en: 'Mok' },
+  'revatda': { hi: 'रेवतड़ा', en: 'Revatda' },
+  'रेवतड़ा': { hi: 'रेवतड़ा', en: 'Revatda' },
+  'santhu': { hi: 'साँथू', en: 'Santhu' },
+  'साँथू': { hi: 'साँथू', en: 'Santhu' },
+  'chura': { hi: 'चूरा', en: 'Chura' },
+  'चूरा': { hi: 'चूरा', en: 'Chura' },
+  'dhansa': { hi: 'धाणसा', en: 'Dhansa' },
+  'धाणसा': { hi: 'धाणसा', en: 'Dhansa' },
+  'bakra': { hi: 'बाकरा', en: 'Bakra' },
+  'बाकरा': { hi: 'बाकरा', en: 'Bakra' },
+  'serna': { hi: 'सेरणा', en: 'Serna' },
+  'सेरणा': { hi: 'सेरणा', en: 'Serna' },
+  'ahore': { hi: 'आहोर', en: 'Ahore' },
+  'आहोर': { hi: 'आहोर', en: 'Ahore' },
+  'bhinmal': { hi: 'भीनमाल', en: 'Bhinmal' },
+  'भीनमाल': { hi: 'भीनमाल', en: 'Bhinmal' },
+  'sanchore': { hi: 'सांचौर', en: 'Sanchore' },
+  'सांचौर': { hi: 'सांचौर', en: 'Sanchore' },
+  'sumerpur': { hi: 'सुमेरपुर', en: 'Sumerpur' },
+  'सुमेरपुर': { hi: 'सुमेरपुर', en: 'Sumerpur' }
+};
+
+const DISTRICT_MAP: Record<string, { hi: string; en: string }> = {
+  'jalore': { hi: 'जालोर', en: 'Jalore' },
+  'जालोर': { hi: 'जालोर', en: 'Jalore' },
+  'jodhpur': { hi: 'जोधपुर', en: 'Jodhpur' },
+  'जोधपुर': { hi: 'जोधपुर', en: 'Jodhpur' },
+  'pali': { hi: 'पाली', en: 'Pali' },
+  'पाली': { hi: 'पाली', en: 'Pali' },
+  'sirohi': { hi: 'सिरोही', en: 'Sirohi' },
+  'सिरोही': { hi: 'सिरोही', en: 'Sirohi' },
+  'barmer': { hi: 'बाड़मेर', en: 'Barmer' },
+  'बाड़मेर': { hi: 'बाड़मेर', en: 'Barmer' },
+  'balotra': { hi: 'बालोतरा', en: 'Balotra' },
+  'बालोतरा': { hi: 'बालोतरा', en: 'Balotra' },
+  'ahmedabad': { hi: 'अहमदाबाद', en: 'Ahmedabad' },
+  'अहमदाबाद': { hi: 'अहमदाबाद', en: 'Ahmedabad' },
+  'surat': { hi: 'सूरत', en: 'Surat' },
+  'सूरत': { hi: 'सूरत', en: 'Surat' },
+  'mumbai': { hi: 'मुंबई', en: 'Mumbai' },
+  'मुंबई': { hi: 'मुंबई', en: 'Mumbai' },
+  'delhi': { hi: 'दिल्ली', en: 'Delhi' },
+  'दिल्ली': { hi: 'दिल्ली', en: 'Delhi' },
+  'hyderabad': { hi: 'हैदराबाद', en: 'Hyderabad' },
+  'हैदराबाद': { hi: 'हैदराबाद', en: 'Hyderabad' },
+  'bengaluru': { hi: 'बेंगलुरु', en: 'Bengaluru' },
+  'बेंगलुरु': { hi: 'बेंगलुरु', en: 'Bengaluru' },
+  'bangalore': { hi: 'बेंगलुरु', en: 'Bengaluru' },
+  'pune': { hi: 'पुणे', en: 'Pune' },
+  'पुणे': { hi: 'पुणे', en: 'Pune' }
+};
+
+// [GSA-LOC-S-UT-03: Dynamic Bilingual Formatters]
+export const formatGotra = (gotra?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
+  if (!gotra) return '';
+  const key = gotra.trim().toLowerCase();
+  const match = GOTRA_MAP[key] || GOTRA_MAP[gotra.trim()];
+  if (match) return match[lang];
+  return gotra.trim();
+};
+
+export const formatVillage = (village?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
+  if (!village) return '';
+  const key = village.trim().toLowerCase();
+  const match = VILLAGE_MAP[key] || VILLAGE_MAP[village.trim()];
+  if (match) return match[lang];
+  return village.trim();
+};
+
+export const formatDistrict = (district?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
+  if (!district) return '';
+  const key = district.trim().toLowerCase();
+  const match = DISTRICT_MAP[key] || DISTRICT_MAP[district.trim()];
+  if (match) return match[lang];
+  return district.trim();
+};
+
+export const formatCity = (city?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
+  if (!city) return '';
+  const clean = city.trim();
+  const key = clean.toLowerCase();
+  const enIdx = CITY_OPTIONS.en.findIndex((c) => c.toLowerCase() === key);
+  if (enIdx !== -1) return CITY_OPTIONS[lang][enIdx];
+  const hiIdx = CITY_OPTIONS.hi.findIndex((c) => c === clean);
+  if (hiIdx !== -1) return CITY_OPTIONS[lang][hiIdx];
+  return clean;
+};
+
 export const capitalizeWords = (str: string): string => {
-  return str.replace(/\b[a-z]/g, c => c.toUpperCase());
+  if (!str) return '';
+  return str.replace(/\w\S*/g, txt => txt.charAt(0).toUpperCase() + txt.substring(1).toLowerCase());
+};
+
+export const formatNameWithGotra = (name?: string | null, gotra?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
+  if (!name) return '';
+  const cleanName = name.trim();
+  if (!gotra) return cleanName;
+
+  const gEn = formatGotra(gotra, 'en');
+  const gHi = formatGotra(gotra, 'hi');
+
+  const lowerName = cleanName.toLowerCase();
+  if (lowerName.includes(gEn.toLowerCase()) || cleanName.includes(gHi)) {
+    return cleanName;
+  }
+
+  const suffix = lang === 'hi' ? gHi : gEn;
+  return `${cleanName} ${suffix}`;
+};
+
+export const toCanonicalGotra = (val?: string | null): string => {
+  if (!val || val === 'Not Specified') return '';
+  const en = formatGotra(val, 'en');
+  return GOTRA_OPTIONS.some((g) => g.value === en) ? en : '';
 };

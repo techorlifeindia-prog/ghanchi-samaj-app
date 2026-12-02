@@ -1,7 +1,7 @@
 "use strict";
 // [GSA-SHR-B-SCH-01: Drizzle ORM Database Schema]
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
+exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.users = (0, pg_core_1.pgTable)('users', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
@@ -41,6 +41,11 @@ exports.memberProfiles = (0, pg_core_1.pgTable)('member_profiles', {
     professionDetails: (0, pg_core_1.text)('profession_details'),
     companyName: (0, pg_core_1.varchar)('company_name', { length: 150 }),
     photoUrl: (0, pg_core_1.text)('photo_url'),
+    verifiedByMemberId: (0, pg_core_1.uuid)('verified_by_member_id'),
+    verifiedAt: (0, pg_core_1.timestamp)('verified_at'),
+    verificationMethod: (0, pg_core_1.varchar)('verification_method', { length: 50 }).default('peer_vouch'),
+    guarantorPhone: (0, pg_core_1.varchar)('guarantor_phone', { length: 20 }),
+    guarantorName: (0, pg_core_1.varchar)('guarantor_name', { length: 100 }),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull()
 });
 exports.families = (0, pg_core_1.pgTable)('families', {
@@ -83,4 +88,18 @@ exports.kycVerifications = (0, pg_core_1.pgTable)('kyc_verifications', {
     aadhaarHash: (0, pg_core_1.varchar)('aadhaar_hash', { length: 256 }).notNull(),
     fullNameOnAadhaar: (0, pg_core_1.varchar)('full_name_on_aadhaar', { length: 100 }),
     verifiedAt: (0, pg_core_1.timestamp)('verified_at').defaultNow().notNull()
+});
+exports.verificationVouches = (0, pg_core_1.pgTable)('verification_vouches', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    targetPhone: (0, pg_core_1.varchar)('target_phone', { length: 20 }).notNull(),
+    targetName: (0, pg_core_1.varchar)('target_name', { length: 100 }),
+    targetVillage: (0, pg_core_1.varchar)('target_village', { length: 100 }),
+    guarantorId: (0, pg_core_1.uuid)('guarantor_id'),
+    guarantorPhone: (0, pg_core_1.varchar)('guarantor_phone', { length: 20 }).notNull(),
+    guarantorName: (0, pg_core_1.varchar)('guarantor_name', { length: 100 }).notNull(),
+    direction: (0, pg_core_1.varchar)('direction', { length: 20 }).default('invite').notNull(), // 'invite' | 'request'
+    status: (0, pg_core_1.varchar)('status', { length: 20 }).default('pending').notNull(), // 'pending' | 'approved' | 'rejected'
+    inviteToken: (0, pg_core_1.varchar)('invite_token', { length: 100 }).unique(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
+    approvedAt: (0, pg_core_1.timestamp)('approved_at')
 });

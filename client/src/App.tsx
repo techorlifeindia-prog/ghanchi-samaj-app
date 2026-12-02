@@ -1,6 +1,7 @@
 // [GSA-APP-F-PG] - Root Application Shell & Tab Router Component
 import React, { useState } from 'react';
 import { Navbar } from './components/layout/Navbar';
+import { FloatingAIBot } from './components/layout/FloatingAIBot';
 import { AIAssistantModal } from './components/layout/AIAssistantModal';
 import { LoginModal } from './components/auth/LoginModal';
 import { LoginPage } from './pages/LoginPage';
@@ -13,6 +14,7 @@ import { ProfileKYC } from './pages/ProfileKYC';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider, useToast } from './context/ToastContext';
+import { ConfirmProvider } from './context/ConfirmContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 export function MainAppContent() {
@@ -95,7 +97,7 @@ export function MainAppContent() {
         openLoginModal={handleOpenLoginModal}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-28 lg:pb-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-[2px] py-2 pb-28 lg:pb-10">
         {activeTab === 'home' && <Home setActiveTab={setActiveTab} openAIBot={() => setIsAIOpen(true)} />}
         {activeTab === 'family' && <FamilyTree />}
         {activeTab === 'directory' && <Directory />}
@@ -125,6 +127,9 @@ export function MainAppContent() {
         )}
       </main>
 
+      {/* Floating Smart AI Bot (WhatsApp Engine Style) */}
+      <FloatingAIBot onClick={() => setIsAIOpen(true)} />
+
       <AIAssistantModal 
         isOpen={isAIOpen} 
         onClose={() => setIsAIOpen(false)} 
@@ -144,9 +149,11 @@ export function App() {
   return (
     <ToastProvider>
       <LanguageProvider>
-        <AuthProvider>
-          <MainAppContent />
-        </AuthProvider>
+        <ConfirmProvider>
+          <AuthProvider>
+            <MainAppContent />
+          </AuthProvider>
+        </ConfirmProvider>
       </LanguageProvider>
     </ToastProvider>
   );

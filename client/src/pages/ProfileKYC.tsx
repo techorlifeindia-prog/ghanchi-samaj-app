@@ -1,21 +1,31 @@
-// [GSA-PRO-F-PG] - Member Profile, KYC & Information Feed Component
-import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Lock, CheckCircle2, Clock, AlertCircle, Globe, Edit3, User, MapPin, Briefcase, Phone, Award, PlusCircle, LogOut } from 'lucide-react';
+// [GSA-PRO-F-PG-01: Member Profile, KYC & Digital Identity Card Master Orchestrator]
+import React, { useState, useEffect, useRef } from 'react';
+import { CheckCircle2, Clock, AlertCircle, Globe, Edit3, User, LogOut, Camera, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { MemberProfileModal, MemberFormData } from '../components/directory/MemberProfileModal';
+import { capitalizeWords } from '../data/locationGotraData';
+import { compressImageFile } from '../utils/imageCompressor';
+import { AadhaarKycCard } from '../components/profile/AadhaarKycCard';
+import { PeerVouchSection } from '../components/profile/PeerVouchSection';
+import { APP_ASSETS } from '../constants/assets';
+import { getMemberAvatar } from '../utils/avatarHelper';
 
 export const ProfileKYC: React.FC = () => {
-  // [GSA-PRO-F-PG-01: Language & User Auth Context]
-  const { t, language, setLanguage } = useLanguage();
+  // [GSA-PRO-F-PG-01.A: Language & User Auth Context]
+  const { t, language, setLanguage, formatGotra, formatVillage, formatDistrict, formatNameWithGotra } = useLanguage();
   const { user, loginUser, logout } = useAuth();
   const { showToast } = useToast();
 
-  // Profile Feed State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
-  // Initial Member Data (Starts Empty or loaded from localStorage / User Session Data)
+  const [pendingRequests, setPendingRequests] = useState<any[]>([]);
+  const [auditInfo, setAuditInfo] = useState<any>(null);
+
+  // [GSA-PRO-F-PG-01.B: Member Profile State & Auto-hydration]
   const [memberData, setMemberData] = useState<MemberFormData>(() => {
     const saved = localStorage.getItem('gsa_member_profile');
     if (saved) {
@@ -38,25 +48,90 @@ export const ProfileKYC: React.FC = () => {
       district: '',
       state: language === 'hi' ? 'राजस्थान' : 'Rajasthan',
       city: '',
+      businessAddress: '',
       occupation: '',
       phone: user?.mobile || '',
       email: user?.email || '',
+      photoUrl: user?.photoUrl || '',
       status: 'pending'
     };
   });
 
   const isProfileEmpty = !memberData.name || !memberData.guardianName || !memberData.village || !memberData.gotra;
 
-  const kycState: 'incomplete' | 'pending' | 'verified' = isProfileEmpty
-    ? 'incomplete'
-    : (memberData.status === 'verified' ? 'verified' : 'pending');
+  const kycState: 'incomplete' | 'pending' | 'verified' = 
+    (memberData.status === 'verified' || user?.kycStatus === 'verified')
+      ? 'verified'
+      : (isProfileEmpty ? 'incomplete' : 'pending');
 
-  const handleSaveMemberData = async (updated: MemberFormData) => {
+  // Auto-fetch profile from backend
+  useEffect(() => {
+    const contact = user?.mobile || memberData.phone || user?.id;
+    if (!contact) return;
+    fetch(`/api/auth/current-user?phone=${encodeURIComponent(user?.mobile || memberData.phone || '')}&id=${encodeURIComponent(user?.id || memberData.id || '')}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.user) {
+          const u = data.user;
+          setMemberData(prev => ({
+            ...prev,
+            id: u.id || prev.id,
+            name: u.fullName || prev.name,
+            guardianName: u.fatherName || prev.guardianName,
+            gotra: u.paternalGotra || prev.gotra,
+            motherGotra: u.nanihalGotra || prev.motherGotra,
+            village: u.nativeVillage || prev.village,
+            district: u.nativeDistrict || prev.district,
+            city: u.currentCity || prev.city,
+            businessAddress: u.currentAddress !== undefined ? u.currentAddress : prev.businessAddress,
+            occupation: u.professionType || prev.occupation,
+            phone: u.phone || prev.phone,
+            photoUrl: u.photoUrl || prev.photoUrl,
+            status: u.kycStatus === 'verified' ? 'verified' : (prev.status || 'pending')
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [user?.mobile, user?.id]);
+
+  // Fetch audit trail and pending vouches
+  const fetchAuditInfo = async () => {
+    if (!memberData.id) return;
+    try {
+      const res = await fetch(`/api/vouch/audit/${memberData.id}`);
+      const data = await res.json();
+      if (data.success && data.data) {
+        setAuditInfo(data.data);
+      }
+    } catch (e) {}
+  };
+
+  const fetchPendingRequests = async () => {
+    const userPhone = user?.mobile || memberData.phone;
+    if (!userPhone) return;
+    try {
+      const res = await fetch(`/api/vouch/pending?phone=${userPhone}`);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        setPendingRequests(data.data);
+      }
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    fetchAuditInfo();
+    fetchPendingRequests();
+  }, [memberData.id, user?.mobile, memberData.phone]);
+
+  // [GSA-PRO-F-PG-01.C: Persistence & Save Handlers]
+  const handleSaveMemberData = async (updated: MemberFormData, customSuccessMsg?: string) => {
     try {
       const targetId = updated.id || user?.id;
       const isUUID = targetId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId);
       const url = isUUID ? `/api/admin/members/${targetId}` : '/api/admin/members';
       const method = isUUID ? 'PUT' : 'POST';
+
+      const currentStatus = (memberData.status === 'verified' || user?.kycStatus === 'verified') ? 'verified' : 'pending';
 
       const response = await fetch(url, {
         method,
@@ -64,7 +139,7 @@ export const ProfileKYC: React.FC = () => {
         body: JSON.stringify({
           ...updated,
           role: 'Member',
-          status: 'pending'
+          status: currentStatus
         })
       });
       
@@ -74,7 +149,19 @@ export const ProfileKYC: React.FC = () => {
         const newMemberData: MemberFormData = {
           ...updated,
           id: savedMember.id || updated.id,
-          status: savedMember.status || 'pending'
+          name: savedMember.name || updated.name,
+          guardianName: savedMember.guardianName || updated.guardianName,
+          gotra: savedMember.gotra || updated.gotra,
+          motherGotra: savedMember.motherGotra !== undefined ? savedMember.motherGotra : updated.motherGotra,
+          village: savedMember.village || updated.village,
+          district: savedMember.district || updated.district,
+          state: savedMember.state || updated.state,
+          city: savedMember.city !== undefined ? savedMember.city : updated.city,
+          businessAddress: savedMember.businessAddress !== undefined ? savedMember.businessAddress : updated.businessAddress,
+          occupation: savedMember.occupation !== undefined ? savedMember.occupation : updated.occupation,
+          phone: savedMember.phone || updated.phone,
+          photoUrl: savedMember.photoUrl !== undefined ? savedMember.photoUrl : updated.photoUrl,
+          status: currentStatus
         };
         setMemberData(newMemberData);
         localStorage.removeItem('gsa_member_profile');
@@ -82,15 +169,19 @@ export const ProfileKYC: React.FC = () => {
           loginUser({
             ...user,
             id: savedMember.id || user.id,
-            name: updated.name || user.name,
-            gotra: updated.gotra || user.gotra,
-            mobile: updated.phone || user.mobile
+            name: newMemberData.name || user.name,
+            gotra: newMemberData.gotra || user.gotra,
+            mobile: newMemberData.phone || user.mobile,
+            photoUrl: newMemberData.photoUrl || user.photoUrl,
+            kycStatus: currentStatus
           });
         }
         showToast(
-          language === 'hi' 
-            ? '✨ आपकी जानकारी सुरक्षित रूप से सहेजी गई!' 
-            : '✨ Your information has been saved safely!',
+          customSuccessMsg || (
+            language === 'hi' 
+              ? '✨ आपकी जानकारी सुरक्षित रूप से सहेजी गई!' 
+              : '✨ Your information has been saved safely!'
+          ),
           'success'
         );
         setIsEditModalOpen(false);
@@ -112,213 +203,233 @@ export const ProfileKYC: React.FC = () => {
     }
   };
 
-  // Auto-open Member Profile Form if required profile details are missing
-  useEffect(() => {
-    if (isProfileEmpty) {
-      setIsEditModalOpen(true);
+  // Direct Avatar Photo Selection Handler
+  const handleAvatarFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast(language === 'hi' ? 'कृपया सही इमेज फ़ाइल चुनें' : 'Please select an image file', 'error');
+      return;
     }
-  }, []);
+
+    setIsUploadingAvatar(true);
+    try {
+      const compressedDataUrl = await compressImageFile(file);
+      await handleSaveMemberData(
+        {
+          ...memberData,
+          photoUrl: compressedDataUrl
+        },
+        language === 'hi' ? '✨ प्रोफ़ाइल फ़ोटो सफलतापूर्वक अपडेट हो गई!' : '✨ Profile photo updated successfully!'
+      );
+    } catch (err) {
+      showToast(
+        language === 'hi' ? 'फ़ोटो अपलोड करने में विफल।' : 'Failed to upload photo.',
+        'error'
+      );
+    } finally {
+      setIsUploadingAvatar(false);
+      if (avatarInputRef.current) {
+        avatarInputRef.current.value = '';
+      }
+    }
+  };
 
   return (
-    // [GSA-PRO-F-PG-02: Compact iOS 18 Glass Profile & Member Feed]
-    <div className="space-y-4 max-w-3xl mx-auto pb-8">
+    // [GSA-PRO-F-PG-02: Unified Master Apple Glass Profile Layout]
+    <div className="space-y-3.5 max-w-2xl mx-auto pb-8">
       
-      {/* 1. Ultra-Compact Profile Header Card */}
-      <div className="ios-glass-card p-4 sm:p-5 space-y-4 bg-white/95">
-        
-        {/* Top Header Row: User Info & Integrated Compact Language Switcher */}
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          
-          <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl ios-btn-gold flex items-center justify-center text-2xl font-extrabold border border-amber-300 shadow-md shrink-0">
-              👤
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
-                  {memberData.name || (language === 'hi' ? 'सदस्य का नाम दर्ज करें' : 'Enter Member Name')}
-                </h2>
-                {kycState === 'verified' && (
-                  <span className="inline-flex items-center gap-1 ios-badge-verified text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {t('kycStatusVerified')}
-                  </span>
-                )}
-                {kycState === 'pending' && (
-                  <span className="inline-flex items-center gap-1 ios-badge-pending text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                    <Clock className="w-3 h-3 text-amber-600" /> {t('kycStatusPending')}
-                  </span>
-                )}
-                {kycState === 'incomplete' && (
-                  <span className="inline-flex items-center gap-1 ios-badge-incomplete text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                    <AlertCircle className="w-3 h-3 text-red-600" /> {t('kycStatusIncomplete')}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                {memberData.guardianName ? `पिता: ${memberData.guardianName}` : (language === 'hi' ? 'पिता का नाम फ़ीड करें' : 'Feed Father Name')} | {t('memberId')}: {user?.memberId || 'GHS-1042'}
-              </p>
-            </div>
+      {/* 1. Official Shree Ghanchi Samaj Digital Identity Card */}
+      <div className="ios-glass-card p-4 sm:p-5 bg-white/95 border-amber-200/80 shadow-md space-y-4 relative overflow-hidden">
+        {/* Soft Background Watermark Emblem */}
+        <div className="absolute -right-4 -bottom-4 w-40 h-40 opacity-10 pointer-events-none overflow-hidden rounded-2xl">
+          <img src={APP_ASSETS.GHANI_HERITAGE} alt="" className="w-full h-full object-cover" />
+        </div>
+
+        {/* Top Micro-Toolbar: Samaj Pass Header + Controls */}
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-sm">🚩</span>
+            <span className="text-[11px] font-black text-amber-900 tracking-tight truncate">
+              {language === 'hi' ? 'श्री घाँची समाज • डिजिटल पहचान पत्र' : 'Shree Ghanchi Samaj • Digital ID Pass'}
+            </span>
           </div>
 
-          {/* Integrated Micro Language Toggle & Logout */}
-          <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')}
-              className="ios-glass-card px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-slate-900 border border-slate-200 transition-all shadow-sm flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100"
-              title="Toggle Language"
+              className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold text-slate-700 bg-slate-100/90 hover:bg-slate-200 border border-slate-200/80 transition-all flex items-center gap-1 shadow-2xs"
             >
-              <Globe className="w-3.5 h-3.5 text-blue-600" />
-              <span>{language === 'hi' ? 'हिन्दी (Hindi)' : 'English'}</span>
+              <Globe className="w-3 h-3 text-blue-600" />
+              <span>{language === 'hi' ? 'EN' : 'हिन्दी'}</span>
             </button>
-            
+
+            <button
+              onClick={() => setIsEditModalOpen(true)}
+              className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 transition-all flex items-center gap-1 shadow-2xs"
+            >
+              <Edit3 className="w-3 h-3 text-blue-600" />
+              <span>{language === 'hi' ? 'संपादित करें' : 'Edit'}</span>
+            </button>
+
             <button
               onClick={logout}
-              className="ios-glass-card px-3 py-1.5 rounded-xl text-xs font-bold text-red-600 hover:text-red-700 border border-red-100 transition-all shadow-sm flex items-center gap-1.5 bg-red-50 hover:bg-red-100"
-              title="Logout"
+              className="p-1.5 rounded-xl text-red-600 bg-red-50 hover:bg-red-100 border border-red-200/60 transition-all shadow-2xs"
+              title={language === 'hi' ? 'लॉगआउट' : 'Logout'}
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>{language === 'hi' ? 'लॉगआउट' : 'Logout'}</span>
+              <LogOut className="w-3 h-3" />
             </button>
           </div>
-
         </div>
 
-        {/* Compact Badges & Quick Action Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-slate-100">
-          <div className="flex items-center gap-2 text-xs text-slate-700 font-bold flex-wrap">
-            <span className="bg-amber-50 text-amber-900 px-2.5 py-1 rounded-xl border border-amber-200/70 text-[11px]">🚩 {memberData.gotra}</span>
-            <span className="bg-blue-50 text-blue-900 px-2.5 py-1 rounded-xl border border-blue-200/70 text-[11px]">
-              📍 {memberData.village || (language === 'hi' ? 'मूल गाँव दर्ज करें' : 'Enter Village')}
-            </span>
-          </div>
-
-          <button
-            onClick={() => setIsEditModalOpen(true)}
-            className="ios-btn-primary px-4 py-2 rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5 hover:scale-102 active:scale-95 transition-all justify-center"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>{isProfileEmpty ? (language === 'hi' ? 'अपनी जानकारी दर्ज करें (Feed Form)' : 'Feed Profile Info') : (language === 'hi' ? 'जानकारी अपडेट करें' : 'Edit Profile Info')}</span>
-          </button>
-        </div>
-
-      </div>
-
-      {/* 2. Compact Member Summary Grid Card */}
-      <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-white/90">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-          <h3 className="font-black text-sm text-slate-900 flex items-center gap-2">
-            <User className="w-4 h-4 text-blue-600" />
-            {language === 'hi' ? 'सदस्यता विवरण (Member Summary)' : 'Member Profile Summary'}
-          </h3>
-
-          {isProfileEmpty && (
+        {/* Core Member Hero Identity */}
+        <div className="flex items-center gap-3.5 sm:gap-4">
+          <div className="relative shrink-0 group">
+            <input
+              type="file"
+              ref={avatarInputRef}
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarFileSelect}
+            />
             <button
-              onClick={() => setIsEditModalOpen(true)}
-              className="text-xs text-blue-600 font-extrabold flex items-center gap-1 hover:underline"
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-amber-400 to-amber-200 text-slate-950 flex items-center justify-center font-black text-xl sm:text-2xl shadow-md border-2 border-white overflow-hidden relative focus:outline-hidden hover:opacity-95 transition-opacity"
+              title={language === 'hi' ? 'फ़ोटो अपलोड करने के लिए क्लिक करें' : 'Click to upload photo'}
             >
-              <PlusCircle className="w-3.5 h-3.5 text-blue-600" />
-              {language === 'hi' ? 'फ़ॉर्म भरें (Fill Form)' : 'Fill Form'}
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-          <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70">
-            <span className="text-slate-400 block font-semibold text-[10.5px]">{language === 'hi' ? 'पूरा नाम' : 'Full Name'}</span>
-            <span className="text-slate-900 font-extrabold text-xs block mt-0.5 truncate">
-              {memberData.name || <span className="text-amber-600 italic">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-            </span>
-          </div>
-
-          <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70">
-            <span className="text-slate-400 block font-semibold text-[10.5px]">{language === 'hi' ? 'पिता / संरक्षक' : 'Father / Guardian'}</span>
-            <span className="text-slate-900 font-extrabold text-xs block mt-0.5 truncate">
-              {memberData.guardianName || <span className="text-amber-600 italic">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-            </span>
-          </div>
-
-          <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70">
-            <span className="text-slate-400 block font-semibold text-[10.5px]">{language === 'hi' ? 'निज गोत्र' : 'Paternal Gotra'}</span>
-            <span className="text-amber-800 font-extrabold text-xs block mt-0.5 truncate">
-              {memberData.gotra || <span className="text-amber-600 italic font-semibold">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-            </span>
-          </div>
-
-          <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70">
-            <span className="text-slate-400 block font-semibold text-[10.5px]">{language === 'hi' ? 'माता का गोत्र' : "Mother's Gotra"}</span>
-            <span className="text-amber-800 font-extrabold text-xs block mt-0.5 truncate">
-              {memberData.motherGotra || <span className="text-amber-600 italic font-semibold">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-            </span>
-          </div>
-
-          <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70">
-            <span className="text-slate-400 block font-semibold text-[10.5px]">{language === 'hi' ? 'मूल गाँव' : 'Native Village'}</span>
-            <span className="text-slate-900 font-extrabold text-xs block mt-0.5 truncate">
-              {memberData.village || <span className="text-amber-600 italic">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-            </span>
-          </div>
-
-          <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70">
-            <span className="text-slate-400 block font-semibold text-[10.5px]">{language === 'hi' ? 'व्यवसाय' : 'Occupation'}</span>
-            <span className="text-slate-900 font-extrabold text-xs block mt-0.5 truncate">
-              {memberData.occupation || <span className="text-amber-600 italic">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Compact Aadhaar KYC Verification Card */}
-      <div className="ios-glass-card p-4 space-y-2 bg-white/90">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 font-black text-xs text-amber-700">
-            <ShieldCheck className="w-4 h-4 text-amber-600" />
-            {t('aadhaarKycStatus')}
-          </div>
-          {kycState === 'verified' && (
-            <span className="ios-badge-verified text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> {t('aadhaarStatusVerified')}
-            </span>
-          )}
-          {kycState === 'pending' && (
-            <span className="ios-badge-pending text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-amber-600" /> {t('aadhaarStatusPending')}
-            </span>
-          )}
-          {kycState === 'incomplete' && (
-            <span className="ios-badge-incomplete text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-              <AlertCircle className="w-3.5 h-3.5 text-red-600" /> {t('aadhaarStatusNotSubmitted')}
-            </span>
-          )}
-        </div>
-        
-        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70 flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <p className="text-[10px] font-semibold text-slate-500">{t('maskedAadhaar')}</p>
-            <p className="text-xs font-mono font-black text-slate-900 mt-0.5">
-              {kycState === 'verified' && (memberData.aadhaar ? `XXXX - XXXX - ${memberData.aadhaar.slice(-4)}` : 'XXXX - XXXX - 1042')}
-              {kycState === 'pending' && (memberData.aadhaar ? `XXXX - XXXX - ${memberData.aadhaar.slice(-4)} (समीक्षाधीन)` : 'XXXX - XXXX - **** (समीक्षाधीन)')}
-              {kycState === 'incomplete' && (
-                <span className="text-red-600 font-bold text-xs flex items-center gap-1 font-sans">
-                  ⚠️ {language === 'hi' ? 'कोई आधार कार्ड लिंक नहीं है (अपूर्ण)' : 'No Aadhaar Linked (Incomplete)'}
-                </span>
+              {memberData.photoUrl ? (
+                <img src={memberData.photoUrl} alt={memberData.name} className="w-full h-full object-cover" />
+              ) : (
+                <img 
+                  src={getMemberAvatar(null, memberData.gender || 'M')} 
+                  alt={memberData.name} 
+                  className="w-full h-full object-cover" 
+                />
               )}
-            </p>
-          </div>
-          {kycState === 'incomplete' ? (
-            <button
-              onClick={() => setIsEditModalOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[11px] shadow-sm flex items-center gap-1 transition-all"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>{language === 'hi' ? 'आधार KYC जोड़ें' : 'Add Aadhaar KYC'}</span>
+
+              <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                <Camera className="w-5 h-5 text-white" />
+              </div>
             </button>
-          ) : (
-            <span className="text-[10px] text-slate-500 font-medium">100% Privacy Encrypted</span>
-          )}
+
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={isUploadingAvatar}
+              className="absolute -bottom-1 -right-1 p-1 rounded-full bg-slate-900 text-white shadow-md hover:bg-slate-800 transition-all border-2 border-white"
+              title={language === 'hi' ? 'फ़ोटो बदलें' : 'Change Photo'}
+            >
+              <Camera className="w-3 h-3 text-amber-300" />
+            </button>
+
+            {kycState === 'verified' && (
+              <div className="absolute -top-1 -right-1 bg-emerald-500 text-white rounded-full p-0.5 border-2 border-white shadow-xs" title="KYC Verified">
+                <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base sm:text-xl font-black text-slate-900 leading-snug truncate">
+                {formatNameWithGotra(memberData.name, memberData.gotra) || (language === 'hi' ? 'सदस्य नाम दर्ज करें' : 'Enter Name')}
+              </h2>
+              {(() => {
+                const badge = {
+                  verified: { Icon: CheckCircle2, cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', iconCls: 'text-emerald-600', hi: 'सत्यापित सदस्य', en: 'KYC Verified' },
+                  pending: { Icon: Clock, cls: 'bg-amber-100 text-amber-800 border-amber-300', iconCls: 'text-amber-600', hi: 'सत्यापन लंबित', en: 'KYC Pending' },
+                  incomplete: { Icon: AlertCircle, cls: 'bg-rose-100 text-rose-800 border-rose-300', iconCls: 'text-rose-600', hi: 'अपूर्ण', en: 'Incomplete' },
+                }[kycState];
+                const Icon = badge.Icon;
+                return (
+                  <span className={`inline-flex items-center gap-1 text-[10.5px] font-black px-2 py-0.5 rounded-full border ${badge.cls}`}>
+                    <Icon className={`w-3 h-3 ${badge.iconCls}`} />
+                    {language === 'hi' ? badge.hi : badge.en}
+                  </span>
+                );
+              })()}
+            </div>
+
+            <p className="text-xs text-slate-600 font-bold mt-0.5 truncate">
+              {memberData.guardianName 
+                ? `${language === 'hi' ? 'पिता: श्री' : 'Father: Shri'} ${memberData.guardianName.replace(/^(श्री|shri|shree)\s*/i, '')}` 
+                : (language === 'hi' ? 'पिता का नाम दर्ज करें' : 'Enter Father Name')}
+            </p>
+
+            <div className="flex items-center gap-2 mt-1.5 text-[11px] font-semibold text-slate-500">
+              <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg border border-slate-200/80 font-mono text-[10.5px]">
+                ID: {user?.memberId || 'GHS-4372'}
+              </span>
+            </div>
+          </div>
         </div>
+
+        {/* Clean Hairline Divider & Community Parameters */}
+        <div className="border-t border-slate-100/90 pt-3">
+          <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider pb-2 flex items-center gap-1.5">
+            <User className="w-3.5 h-3.5 text-blue-600" />
+            <span>{language === 'hi' ? 'सामाजिक एवं पारिवारिक विवरण' : 'Community & Family Details'}</span>
+          </div>
+
+          <div className="divide-y divide-slate-100/80 text-xs">
+            {[
+              { icon: '🚩', hi: 'निज गोत्र', en: 'Paternal Gotra', val: formatGotra(memberData.gotra), valCls: 'text-amber-950 font-black text-xs sm:text-sm' },
+              { icon: '🪷', hi: 'माता का गोत्र (ननिहाल)', en: "Mother's Gotra", val: formatGotra(memberData.motherGotra), valCls: 'text-amber-950 font-black text-xs sm:text-sm' },
+              { icon: '📍', hi: 'मूल गाँव', en: 'Native Village', val: formatVillage(memberData.village), valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
+              { icon: '🏛️', hi: 'मूल ज़िला', en: 'Native District', val: formatDistrict(memberData.district) || 'जालोर (Jalore)', valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
+              { icon: '🏙️', hi: 'हाल (वर्तमान शहर)', en: 'Current City / Residence', val: capitalizeWords(memberData.city), valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
+              { icon: '💼', hi: 'व्यवसाय', en: 'Occupation', val: capitalizeWords(memberData.occupation), valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
+              { icon: '🏢', hi: 'व्यवसाय का पता', en: 'Business Address', val: memberData.businessAddress, valCls: 'text-slate-900 font-bold text-xs' },
+            ].map((row) => (
+              <div key={row.en} className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-slate-500 font-semibold flex items-center gap-1.5 shrink-0">
+                  <span>{row.icon}</span>
+                  <span>{language === 'hi' ? row.hi : row.en}</span>
+                </span>
+                <span className={`${row.valCls} text-right`}>
+                  {row.val || <span className="text-amber-600 italic font-medium">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Audit Proof: Who verified this member */}
+        {auditInfo?.guarantorName && (
+          <div className="bg-emerald-50/90 p-2.5 rounded-xl border border-emerald-200/80 text-xs flex items-center justify-between flex-wrap gap-2 mt-1">
+            <div className="flex items-center gap-1.5 text-emerald-900 font-bold">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                {t('guarantorLabel')}: {auditInfo.guarantorName} ({auditInfo.guarantorPhone})
+              </span>
+            </div>
+            <span className="text-[10px] text-emerald-700 font-semibold">
+              {auditInfo.verifiedAt ? new Date(auditInfo.verifiedAt).toLocaleDateString() : 'सत्यापित'}
+            </span>
+          </div>
+        )}
+
       </div>
 
-      {/* Common Reusable Member Profile Modal (Opens Clean/Empty for New Data) */}
+      {/* 2. Compact Aadhaar KYC Verification Card */}
+      <AadhaarKycCard
+        kycState={kycState}
+        aadhaar={memberData.aadhaar}
+        onOpenEditModal={() => setIsEditModalOpen(true)}
+      />
+
+      {/* 3. Peer Vouch & Member Guarantor Verification Section */}
+      <PeerVouchSection
+        kycState={kycState}
+        userPhone={memberData.phone || user?.mobile}
+        userName={memberData.name || user?.name}
+        userVillage={memberData.village}
+        pendingRequests={pendingRequests}
+        onRefreshRequests={fetchPendingRequests}
+      />
+
+      {/* 4. Common Reusable Member Profile Modal */}
       <MemberProfileModal
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}

@@ -1,0 +1,17 @@
+{
+  "short_name": "घाँची समाज",
+  "name": "श्री घाँची समाज डिजिटल मंच",
+  "icons": [
+    {
+      "src": "/ghani-heritage.jpg",
+      "type": "image/jpeg",
+      "sizes": "192x192 512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#ffffff",
+  "theme_color": "#d97706",
+  "display": "standalone",
+  "orientation": "portrait"
+}

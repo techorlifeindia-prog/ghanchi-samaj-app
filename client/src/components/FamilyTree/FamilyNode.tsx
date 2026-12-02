@@ -1,16 +1,19 @@
 // [GSA-FAM-F-CM-01: Family Node Component]
 import React from 'react';
-import { FamilyMember } from '../../types/family';
+import { Edit3 } from 'lucide-react';
+import { FamilyMember, calculateAgeFromDob } from '../../types/family';
 import { useLanguage } from '../../context/LanguageContext';
+import { getMemberAvatar } from '../../utils/avatarHelper';
 
 interface FamilyNodeProps {
   node: FamilyMember;
   isClickable?: boolean;
   isFocus?: boolean;
   onClick?: (id: string) => void;
+  onEdit?: (node: FamilyMember) => void;
 }
 
-export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true, isFocus = false, onClick }) => {
+export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true, isFocus = false, onClick, onEdit }) => {
   const { language } = useLanguage();
   const isFemale = node.gender === 'F';
   
@@ -21,45 +24,87 @@ export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true
   if (isFocus) {
     borderColor = 'border-amber-400 ring-4 ring-amber-400/40 bg-gradient-to-br from-amber-500/15 via-amber-100/40 to-white';
     tagBg = 'ios-btn-gold text-slate-900 font-black shadow-sm';
-    extraClasses = 'scale-105 z-10 shadow-lg';
+    extraClasses = 'scale-105 z-10 shadow-xl';
   } else if (isClickable) {
-    borderColor = 'border-amber-200 border-dashed hover:border-amber-400';
+    borderColor = 'border-amber-200 border-dashed hover:border-amber-400 hover:shadow-md';
   } else {
     borderColor = isFemale ? 'border-pink-300' : 'border-blue-300';
   }
 
-  const defaultAvatar = isFemale
-    ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80'
-    : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80';
-
-  const avatarSrc = node.avatarUrl || defaultAvatar;
+  const avatarSrc = getMemberAvatar(node.avatarUrl, node.gender, node.roleHi || node.roleEn);
+  const displayAge = calculateAgeFromDob(node.dob) ?? (node.age ? Number(node.age) : null);
+  const cleanDigits = (node.phone || '').replace(/[^0-9]/g, '').slice(-10);
+  const formattedPhone =
+    cleanDigits.length === 10
+      ? `📞 ${cleanDigits.slice(0, 5)}-${cleanDigits.slice(5)}`
+      : node.phone
+        ? `📞 ${node.phone}`
+        : null;
+  const fallbackDetail =
+    (language === 'hi' ? node.detailsHi : node.detailsEn)?.includes('वर्ष')
+      ? null
+      : (language === 'hi' ? node.detailsHi : node.detailsEn);
 
   return (
     <div 
       onClick={() => isClickable && onClick && onClick(node.id)}
-      className={`bg-white/95 backdrop-blur-md py-1.5 px-2 rounded-2xl border text-center flex flex-col items-center justify-center flex-1 max-w-[130px] sm:max-w-[155px] transition-all duration-300 ${isClickable ? 'cursor-pointer hover:scale-105 hover:shadow-lg' : ''} ${borderColor} ${extraClasses}`}
+      className={`relative bg-white/95 backdrop-blur-md ${isFocus ? 'py-3 px-3.5 min-w-[145px] max-w-[175px] sm:min-w-[165px] sm:max-w-[195px]' : 'py-2 px-2.5 min-w-[125px] max-w-[150px] sm:min-w-[140px] sm:max-w-[165px]'} rounded-2xl border text-center flex flex-col items-center justify-center flex-1 transition-all duration-300 ${isClickable ? 'cursor-pointer hover:scale-105 hover:shadow-lg' : ''} ${borderColor} ${extraClasses} group`}
     >
-      <div className="relative mb-0.5">
+      {/* Quick Edit Pencil Icon */}
+      {onEdit && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(node);
+          }}
+          className="absolute top-1.5 right-1.5 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-100 hover:bg-amber-100 text-slate-500 hover:text-amber-900 flex items-center justify-center transition-all opacity-80 group-hover:opacity-100 shadow-2xs z-20 border border-slate-200/80"
+          title={language === 'hi' ? 'विवरण बदलें' : 'Edit Member'}
+        >
+          <Edit3 className="w-3 h-3" />
+        </button>
+      )}
+
+      {/* Profile Avatar Container - Enhanced Size & Clarity */}
+      <div className="relative mb-1.5">
         <img 
           src={avatarSrc} 
           alt={node.nameEn} 
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover mx-auto border-2 border-white shadow-md ring-1 ring-amber-300/60" 
+          className={`${isFocus ? 'w-14 h-14 sm:w-16 sm:h-16 ring-3 ring-amber-400/80' : 'w-11 h-11 sm:w-12 sm:h-12 ring-2 ring-amber-200/90'} rounded-full object-cover mx-auto border-2 border-white shadow-md transition-transform duration-300 group-hover:scale-105`} 
         />
-        <span className={`absolute -bottom-1 left-1/2 -translate-x-1/2 text-[6.5px] sm:text-[7.5px] font-black px-1.5 py-0.2 rounded-full whitespace-nowrap shadow-sm leading-none ${tagBg}`}>
-          {language === 'hi' ? node.roleHi : node.roleEn}
-        </span>
+        <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 flex items-center gap-1 whitespace-nowrap z-10">
+          <span className={`${isFocus ? 'text-[8px] sm:text-[9px] px-2 py-0.5' : 'text-[7.5px] sm:text-[8px] px-1.5 py-0.5'} font-black rounded-full shadow-sm leading-none ${tagBg}`}>
+            {language === 'hi' ? node.roleHi : node.roleEn}
+          </span>
+          {displayAge !== null && displayAge > 0 && (
+            <span className="text-[7.5px] sm:text-[8px] font-black px-1.5 py-0.5 rounded-full bg-amber-100/95 text-amber-950 border border-amber-300 shadow-sm leading-none">
+              {displayAge} {language === 'hi' ? 'वर्ष' : 'Yr'}
+            </span>
+          )}
+        </div>
       </div>
 
-      <h4 className="font-black text-[10px] sm:text-[11px] text-slate-900 mt-1 leading-tight truncate w-full">
+      <h4 className={`font-black ${isFocus ? 'text-xs sm:text-sm' : 'text-[11px] sm:text-xs'} text-slate-900 mt-1 leading-tight truncate w-full`}>
         {language === 'hi' ? node.nameHi : node.nameEn}
       </h4>
-      {(node.detailsHi || node.detailsEn) && (
-        <p className="text-[7.5px] sm:text-[8px] text-slate-500 mt-0.5 font-semibold leading-none truncate w-full">
-          {language === 'hi' ? node.detailsHi : node.detailsEn}
+      {formattedPhone ? (
+        <a
+          href={`tel:${cleanDigits || node.phone}`}
+          onClick={(e) => e.stopPropagation()}
+          className="text-[8.5px] sm:text-[9.5px] text-blue-700 hover:underline mt-0.5 font-mono font-bold leading-none truncate w-full"
+          title={language === 'hi' ? 'कॉल करें' : 'Call'}
+        >
+          {formattedPhone}
+        </a>
+      ) : fallbackDetail ? (
+        <p className="text-[8px] sm:text-[9px] text-slate-500 mt-0.5 font-semibold leading-none truncate w-full">
+          {fallbackDetail}
         </p>
-      )}
-      {(node.statusHi || node.statusEn) && (
-        <span className={`inline-block mt-0.5 text-[7px] sm:text-[7.5px] font-bold px-1 py-0 rounded shadow-sm leading-tight ${node.statusColor}`}>
+      ) : null}
+      {(node.statusHi || node.statusEn) &&
+        !((node.statusHi === 'विवाहित' || node.statusEn === 'Married') &&
+          ['माता', 'पिता', 'दादाजी', 'दादीजी', 'पति', 'पत्नी', 'पति/पत्नी', 'स्वयं', 'मुखिया', 'सदस्य', 'परिवार सदस्य'].includes(node.roleHi)) && (
+        <span className={`inline-block mt-1 text-[7.5px] sm:text-[8px] font-bold px-1.5 py-0.2 rounded shadow-2xs leading-tight ${node.statusColor}`}>
           {language === 'hi' ? node.statusHi : node.statusEn}
         </span>
       )}

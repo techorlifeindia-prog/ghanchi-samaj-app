@@ -15,6 +15,13 @@
       "when": 1791481498600,
       "tag": "0001_watery_ricochet",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1795519517610,
+      "tag": "0002_third_switch",
+      "breakpoints": true
     }
   ]
 }

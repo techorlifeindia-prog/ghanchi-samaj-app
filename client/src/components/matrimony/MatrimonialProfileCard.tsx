@@ -2,6 +2,7 @@
 import React from 'react';
 import { Heart, MapPin, GraduationCap, Briefcase, Download, Star, CheckCircle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { formatGotra } from '../../data/locationGotraData';
 import { MatrimonyProfileItem } from './BiodataModal';
 
 interface MatrimonialProfileCardProps {
@@ -35,7 +36,7 @@ export const MatrimonialProfileCard: React.FC<MatrimonialProfileCardProps> = ({
         </div>
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
           <span className="ios-badge-gotra font-extrabold text-[10px] px-2.5 py-1 rounded-full shadow-sm">
-            {p.gotra}
+            {formatGotra(p.gotra, language)}
           </span>
           {p.verified && (
             <span className="ios-badge-verified font-extrabold text-[10px] px-2.5 py-1 rounded-full shadow-sm flex items-center gap-1">
@@ -68,7 +69,7 @@ export const MatrimonialProfileCard: React.FC<MatrimonialProfileCardProps> = ({
               </p>
             </div>
             <span className="text-[10.5px] font-bold text-amber-900 bg-amber-100/90 border border-amber-200 px-2 py-0.5 rounded-lg">
-              {language === 'hi' ? 'ननिहाल' : 'Nanihal'}: {p.nanihal || 'N/A'}
+              {language === 'hi' ? 'ननिहाल' : 'Nanihal'}: {p.nanihal ? formatGotra(p.nanihal, language) : '—'}
             </span>
           </div>
 

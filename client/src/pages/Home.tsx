@@ -1,163 +1,232 @@
-// [GSA-HOM-F-PG] - Samaj Home Page & Hero Banner Component
-import React from 'react';
-import { Users, Heart, Briefcase, Bot, Sparkles, Calendar, ChevronRight, MapPin } from 'lucide-react';
+// [GSA-HOM-F-PG] - Professional Minimalist Samaj Home Screen Component
+import React, { useState, useEffect } from 'react';
+import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 
 interface HomeProps {
   setActiveTab: (tab: string) => void;
   openAIBot: () => void;
 }
 
-export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot }) => {
-  // [GSA-HOM-F-PG-01: Language Context & Actions]
+export const Home: React.FC<HomeProps> = ({ setActiveTab }) => {
+  // [GSA-HOM-F-PG-01: Language Context, Auth & Community Statistics]
   const { t, language } = useLanguage();
+  const { user } = useAuth();
+  const [stats, setStats] = useState({ membersCount: 0, villagesCount: 0, matchesCount: 0, isLoading: true });
+
+  useEffect(() => {
+    fetch('/api/community/stats')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.stats) {
+          setStats({
+            membersCount: data.stats.membersCount || 0,
+            villagesCount: data.stats.villagesCount || 0,
+            matchesCount: data.stats.matchesCount || 0,
+            isLoading: false,
+          });
+        }
+      })
+      .catch(() => setStats((prev) => ({ ...prev, isLoading: false })));
+  }, []);
+
+  const formatCount = (num: number) => (num >= 100 ? `${num.toLocaleString()}+` : `${num}`);
+
+  // [GSA-HOM-F-PG-02: Data-Driven Hub Cards, Stats & Events Config]
+  const hubCards = [
+    {
+      tab: 'family',
+      icon: Users,
+      iconWrap: 'bg-blue-50 text-blue-600 border-blue-100',
+      chevronHover: 'group-hover:text-blue-600',
+      titleHover: 'group-hover:text-blue-600',
+      title: t('cardFamilyTitle'),
+      subtitle: language === 'hi' ? 'पारिवारिक वंशावली व पीढ़ियां' : 'Generations & Lineage',
+    },
+    {
+      tab: 'matrimony',
+      icon: Heart,
+      iconClass: 'fill-rose-500 text-rose-500',
+      iconWrap: 'bg-rose-50 text-rose-600 border-rose-100',
+      chevronHover: 'group-hover:text-rose-600',
+      titleHover: 'group-hover:text-rose-600',
+      title: t('cardMatrimonyTitle'),
+      subtitle: language === 'hi' ? 'सत्यापित वैवाहिक रिश्ते' : 'Verified Matches',
+    },
+    {
+      tab: 'directory',
+      icon: UserCheck,
+      iconWrap: 'bg-amber-50 text-amber-700 border-amber-200',
+      chevronHover: 'group-hover:text-amber-700',
+      titleHover: 'group-hover:text-amber-700',
+      title: t('cardDirectoryTitle'),
+      subtitle: language === 'hi' ? 'गोत्र व मूल गाँव अनुसार' : 'By Gotra & Village',
+    },
+    {
+      tab: 'business',
+      icon: Briefcase,
+      iconWrap: 'bg-emerald-50 text-emerald-600 border-emerald-100',
+      chevronHover: 'group-hover:text-emerald-600',
+      titleHover: 'group-hover:text-emerald-600',
+      title: t('cardBusinessTitle'),
+      subtitle: language === 'hi' ? 'समाज व्यवसाय निर्देशिका' : 'Community Businesses',
+    },
+  ];
+
+  const statItems = [
+    {
+      tab: 'directory',
+      count: stats.membersCount,
+      label: language === 'hi' ? 'कुल सदस्य' : 'Members',
+      color: 'text-slate-900 group-hover:text-blue-600',
+      title: language === 'hi' ? 'सदस्य डायरेक्टरी देखें' : 'View Member Directory',
+    },
+    {
+      tab: 'directory',
+      count: stats.villagesCount,
+      label: language === 'hi' ? 'मूल गाँव' : 'Villages',
+      color: 'text-blue-600 group-hover:underline',
+      title: language === 'hi' ? 'गाँव अनुसार डायरेक्टरी देखें' : 'View Village Directory',
+    },
+    {
+      tab: 'matrimony',
+      count: stats.matchesCount,
+      label: language === 'hi' ? 'विवाह रिश्ते' : 'Matches',
+      color: 'text-amber-600 group-hover:underline',
+      title: language === 'hi' ? 'वैवाहिक मंच देखें' : 'View Matrimony Platform',
+    },
+  ];
+
+  const upcomingEvents = [
+    {
+      month: 'DEC',
+      day: '15',
+      dateBox: 'bg-blue-600 text-white',
+      badge: 'bg-blue-100 text-blue-900',
+      hoverBorder: 'hover:border-blue-300',
+      category: t('event1Category'),
+      title: t('event1Title'),
+      location: t('event1Location'),
+    },
+    {
+      month: 'DEC',
+      day: '28',
+      dateBox: 'ios-btn-gold text-slate-950 border border-amber-300',
+      badge: 'bg-amber-100 text-amber-900',
+      hoverBorder: 'hover:border-amber-300',
+      category: t('event2Category'),
+      title: t('event2Title'),
+      location: t('event2Location'),
+    },
+  ];
 
   return (
-    // [GSA-HOM-F-PG-02: Render Hero Banner & Action Grid]
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* iOS 18 Light Glass Hero Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white p-6 sm:p-10 shadow-xl border border-white/40">
-        <div className="relative z-10 max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 bg-white/20 text-white px-3.5 py-1 rounded-full text-xs font-extrabold border border-white/30 backdrop-blur-md">
-            <Sparkles className="w-4 h-4 text-amber-300" />
-            {t('heroBadge')}
+    // [GSA-HOM-F-PG-03: Clean & Minimalist Home Layout]
+    <div className="space-y-4 max-w-3xl mx-auto pb-6">
+      {user?.kycStatus !== 'verified' && (
+        <div
+          onClick={() => setActiveTab('profile')}
+          className="ios-glass-card p-3 sm:p-3.5 bg-amber-50/95 border border-amber-200/90 flex items-center justify-between gap-3 cursor-pointer hover:bg-amber-100/90 transition-all shadow-xs"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+            <p className="text-xs font-bold text-amber-950 truncate">
+              {language === 'hi'
+                ? 'सदस्यता सत्यापन (KYC) अधूरा है — 1-सदस्य गारंटी से तुरंत सत्यापित करें'
+                : 'Membership Verification (KYC) Pending — Verify now'}
+            </p>
           </div>
-          
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white leading-tight">
-            {t('heroTitle')}
-          </h1>
-          
-          <p className="text-sm sm:text-base text-blue-50 leading-relaxed font-medium max-w-2xl">
-            {t('heroSubtitle')}
-          </p>
+          <span className="text-[11px] font-black text-amber-800 flex items-center gap-0.5 shrink-0 bg-white/90 px-2.5 py-1 rounded-xl border border-amber-300 shadow-xs">
+            {language === 'hi' ? 'सत्यापित करें' : 'Verify'} <ChevronRight className="w-3 h-3 text-amber-700" />
+          </span>
+        </div>
+      )}
 
-          <div className="flex flex-wrap gap-3.5 pt-2">
-            <button 
-              onClick={() => setActiveTab('matrimony')}
-              className="ios-btn-gold font-extrabold px-6 py-3 rounded-2xl shadow-lg text-sm flex items-center gap-2 transition-all hover:scale-105 active:scale-95 border border-amber-300"
+      {/* 4 Core Hub Cards */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        {hubCards.map((card) => {
+          const IconComponent = card.icon;
+          return (
+            <div
+              key={card.tab}
+              onClick={() => setActiveTab(card.tab)}
+              className="ios-glass-card p-3 sm:p-3.5 cursor-pointer group hover:scale-[1.01] active:scale-[0.98] transition-all bg-white border-slate-200/80 shadow-xs flex flex-col justify-between"
             >
-              <Heart className="w-4.5 h-4.5 text-slate-950 fill-slate-950" />
-              {t('cardMatrimonyTitle')}
-            </button>
-            
-            <button 
-              onClick={() => setActiveTab('family')}
-              className="bg-white/20 hover:bg-white/30 text-white font-bold px-5 py-3 rounded-2xl text-sm flex items-center gap-2 transition-all backdrop-blur-md border border-white/30"
+              <div className="flex items-center justify-between mb-2">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center border group-hover:scale-105 transition-transform ${card.iconWrap}`}>
+                  <IconComponent className={`w-5 h-5 ${card.iconClass || ''}`} />
+                </div>
+                <ChevronRight className={`w-3.5 h-3.5 text-slate-300 group-hover:translate-x-0.5 transition-all ${card.chevronHover}`} />
+              </div>
+              <div>
+                <h3 className={`font-black text-xs sm:text-sm text-slate-900 transition-colors ${card.titleHover}`}>
+                  {card.title}
+                </h3>
+                <p className="text-[10px] text-slate-500 font-medium mt-0.5 truncate">{card.subtitle}</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Live Community Statistics Bar */}
+      <div className="ios-glass-card p-3 bg-slate-50/80 border-slate-200/70 shadow-sm">
+        <div className="grid grid-cols-3 divide-x divide-slate-200 text-center">
+          {statItems.map((item) => (
+            <div
+              key={item.label}
+              onClick={() => setActiveTab(item.tab)}
+              className="px-2 cursor-pointer hover:bg-slate-100/70 rounded-xl py-1 transition-colors group"
+              title={item.title}
             >
-              <Users className="w-4.5 h-4.5" />
-              {t('btnViewFamilyTree')}
-            </button>
-          </div>
+              <span className={`block text-sm sm:text-base font-black transition-colors ${item.color}`}>
+                {stats.isLoading ? '...' : formatCount(item.count)}
+              </span>
+              <span className="block text-[10px] text-slate-500 font-semibold">{item.label}</span>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Category Grid (iOS 18 Light Glass Cards) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
-        
-        {/* Matrimony */}
-        <div 
-          onClick={() => setActiveTab('matrimony')} 
-          className="ios-glass-card p-5 cursor-pointer text-center group transition-all"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center mx-auto mb-3 border border-rose-200 group-hover:scale-110 transition-transform">
-            <Heart className="w-7 h-7 fill-rose-600 text-rose-600" />
-          </div>
-          <h3 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-blue-600 transition-colors">
-            {t('cardMatrimonyTitle')}
+      {/* Upcoming Events & Notices */}
+      <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-white shadow-sm border-slate-200/80">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <h3 className="font-black text-xs sm:text-sm text-slate-900 flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-blue-600" />
+            <span>{t('eventsHeader')}</span>
           </h3>
-          <p className="text-xs text-slate-500 mt-1 font-medium">{t('cardMatrimonySub')}</p>
-        </div>
-
-        {/* Family Tree */}
-        <div 
-          onClick={() => setActiveTab('family')} 
-          className="ios-glass-card p-5 cursor-pointer text-center group transition-all"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center mx-auto mb-3 border border-blue-200 group-hover:scale-110 transition-transform">
-            <Users className="w-7 h-7" />
-          </div>
-          <h3 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-blue-600 transition-colors">
-            {t('cardFamilyTitle')}
-          </h3>
-          <p className="text-xs text-slate-500 mt-1 font-medium">{t('cardFamilySub')}</p>
-        </div>
-
-        {/* Directory */}
-        <div 
-          onClick={() => setActiveTab('directory')} 
-          className="ios-glass-card p-5 cursor-pointer text-center group transition-all"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-700 flex items-center justify-center mx-auto mb-3 border border-amber-200 group-hover:scale-110 transition-transform">
-            <Users className="w-7 h-7" />
-          </div>
-          <h3 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-blue-600 transition-colors">
-            {t('cardDirectoryTitle')}
-          </h3>
-          <p className="text-xs text-slate-500 mt-1 font-medium">{t('cardDirectorySub')}</p>
-        </div>
-
-        {/* Business */}
-        <div 
-          onClick={() => setActiveTab('business')} 
-          className="ios-glass-card p-5 cursor-pointer text-center group transition-all"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto mb-3 border border-emerald-200 group-hover:scale-110 transition-transform">
-            <Briefcase className="w-7 h-7" />
-          </div>
-          <h3 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-emerald-600 transition-colors">
-            {t('cardBusinessTitle')}
-          </h3>
-          <p className="text-xs text-slate-500 mt-1 font-medium">{t('cardBusinessSub')}</p>
-        </div>
-
-      </div>
-
-      {/* Upcoming Events (iOS 18 Light Glass Card) */}
-      <div className="ios-glass-card p-6 space-y-5">
-        <div className="flex items-center justify-between border-b border-slate-200/60 pb-4">
-          <h3 className="font-extrabold text-lg text-slate-900 flex items-center gap-2.5">
-            <Calendar className="w-5 h-5 text-blue-600" />
-            {t('eventsHeader')}
-          </h3>
-          <span className="text-xs font-bold text-blue-600 cursor-pointer hover:underline flex items-center gap-1">
-            {t('viewAll')} <ChevronRight className="w-4 h-4" />
+          <span
+            onClick={() => setActiveTab('directory')}
+            className="text-[11px] font-extrabold text-blue-600 cursor-pointer hover:underline flex items-center gap-0.5"
+          >
+            {t('viewAll')} <ChevronRight className="w-3.5 h-3.5" />
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl p-4.5 border border-slate-200/80 flex gap-4 hover:border-blue-400 transition-all">
-            <div className="bg-blue-600 text-white rounded-2xl p-3 h-fit text-center min-w-[65px] shadow-sm font-black">
-              <span className="block text-[10px] font-extrabold uppercase tracking-wider">OCT</span>
-              <span className="block text-xl font-black leading-tight">15</span>
+        <div className="space-y-2.5">
+          {upcomingEvents.map((ev) => (
+            <div
+              key={ev.title}
+              className={`bg-slate-50/90 rounded-2xl p-3 border border-slate-200/70 flex items-center gap-3.5 transition-all ${ev.hoverBorder}`}
+            >
+              <div className={`rounded-xl p-2 h-fit text-center min-w-[48px] shadow-sm font-black shrink-0 ${ev.dateBox}`}>
+                <span className="block text-[9px] font-extrabold uppercase">{ev.month}</span>
+                <span className="block text-sm font-black leading-tight">{ev.day}</span>
+              </div>
+              <div className="space-y-0.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-block text-[9.5px] font-extrabold px-2 py-0.2 rounded-full ${ev.badge}`}>
+                    {ev.category}
+                  </span>
+                </div>
+                <h4 className="font-extrabold text-xs text-slate-900 truncate">{ev.title}</h4>
+                <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium truncate">
+                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" /> {ev.location}
+                </p>
+              </div>
             </div>
-            <div className="space-y-1">
-              <span className="inline-block bg-blue-100 text-blue-900 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-blue-200">
-                {t('event1Category')}
-              </span>
-              <h4 className="font-extrabold text-sm text-slate-900">{t('event1Title')}</h4>
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-1 font-medium">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" /> {t('event1Location')}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl p-4.5 border border-slate-200/80 flex gap-4 hover:border-amber-400 transition-all">
-            <div className="ios-btn-gold text-slate-950 rounded-2xl p-3 h-fit text-center min-w-[65px] shadow-sm font-black">
-              <span className="block text-[10px] font-extrabold uppercase tracking-wider">NOV</span>
-              <span className="block text-xl font-black leading-tight">02</span>
-            </div>
-            <div className="space-y-1">
-              <span className="inline-block bg-amber-100 text-amber-900 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-amber-200">
-                {t('event2Category')}
-              </span>
-              <h4 className="font-extrabold text-sm text-slate-900">{t('event2Title')}</h4>
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-1 font-medium">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" /> {t('event2Location')}
-              </p>
-            </div>
-          </div>
-
+          ))}
         </div>
       </div>
     </div>
