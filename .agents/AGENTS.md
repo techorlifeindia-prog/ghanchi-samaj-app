@@ -2,10 +2,13 @@
 
 ## 1. KISS Principle & Architecture (Keep It Simple & Smart)
 - **Single Responsibility & Domain Cohesion (DDD)**: Group code cleanly by features/domains so files stay few, cohesive, and easy to navigate. Do not scatter a simple feature across many tiny micro-files.
-- **Single-Domain File Size Standard (500–700 Lines)**: A cohesive single-domain file up to **500–700 lines** is completely acceptable and preferred over unnecessary fragmentation.
+- **Single-Domain File Size Standard (500–700 Lines Ceiling)**: A cohesive single-domain file up to **500–700 lines** is allowed as an **upper ceiling** to prevent splitting modules into tiny micro-files — NOT a target to fill. Aim for 150–350 compact lines whenever possible.
   - Only split a file when it exceeds **700+ lines** (mixing unrelated domains, e.g., `server/storage.ts`), OR when extracting a genuinely reusable component/hook needed across multiple screens.
   - Keep every feature module strictly within **1–3 meaningful files max** (avoid creating single-use `utils/` or one-off micro header component files).
-- **Zero-Duplication KISS Rule**: Never make a file long through copy-pasted JSX or repeated logic blocks. Whenever 2+ cards, form inputs, stats items, or event rows share the same layout, render them via `.map()` over a clean config array or shared helper.
+- **Compact-First & Zero-Duplication KISS Rule**: Never make a file long through copy-pasted JSX, repeated fetch/toast wrappers, or over-wrapped formatting.
+  - Whenever **2+ inputs, cards, tabs, stats items, or API actions** share the same pattern, write **one local helper or config array + `.map()`** inside the same file.
+  - Write concise **1–3 line JSX** for simple elements (`<button>`, `<input>`, badges) instead of stretching single props across 6–10 lines.
+  - **Reuse Before Adding**: Check existing shared components/helpers first instead of duplicating forms or logic across pages (e.g., Auth forms, `VillageInput`, `locationGotraData`).
 - **Clear Section Navigation**: Larger single-domain files (400–700 lines) MUST organize blocks cleanly with `[GSA-...-01]`, `-02`, `-03` section headers for instant navigation.
 - **Single Source of Truth**: State management for global features (like Language Translation & Navigation) must use React Context (`LanguageContext`).
 

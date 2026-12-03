@@ -1,136 +1,103 @@
 // [GSA-ADM-F-CM-01: Admin Overview Statistics & Demographics Component]
-import React from 'react';
-import { Users, ShieldCheck, Heart, BarChart3, MapPin } from 'lucide-react';
+import React, { useEffect, useState, useMemo } from 'react';
+import { Users, ShieldCheck, Heart, MapPin } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { AdminMember } from '../../pages/AdminDashboard';
 
-interface AdminOverviewTabProps {
-  membersList: AdminMember[];
-}
-
-export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ membersList }) => {
+export const AdminOverviewTab: React.FC<{ membersList: AdminMember[] }> = ({ membersList }) => {
   const { language } = useLanguage();
+  const isHi = language === 'hi';
+  const [matrimonyList, setMatrimonyList] = useState<{ memberId?: string }[]>([]);
 
-  const metrics = React.useMemo(() => {
-    const memberCount = membersList.length;
-    const verifiedCount = membersList.filter(m => m.status === 'verified').length;
-    const uniqueDistricts = new Set(membersList.map(m => m.city).filter(Boolean));
-    const matrimonyCount = membersList.filter(m => 
-      m.role.toLowerCase().includes('sister') || 
-      m.role.toLowerCase().includes('brother') || 
-      m.role.toLowerCase().includes('unmarried')
-    ).length;
+  useEffect(() => {
+    fetch('/api/matrimony')
+      .then((r) => r.json())
+      .then((d) => { if (d.success && Array.isArray(d.data)) setMatrimonyList(d.data); })
+      .catch(() => {});
+  }, []);
+
+  const { kpis, locationCensus } = useMemo(() => {
+    const matIds = new Set(matrimonyList.map((p) => p.memberId).filter(Boolean));
+    const map = new Map<string, { label: string; sub: string; total: number; verified: number; matrimony: number }>();
+
+    membersList.forEach((m) => {
+      const v = formatVillage(m.village, language);
+      const d = formatDistrict(m.district, language);
+      const c = formatCity(m.city, language);
+      const label = v || c || d || (isHi ? 'दर्ज नहीं' : 'Not Specified');
+      const sub = v ? (d || c) : d;
+      const key = label.toLowerCase();
+      if (!map.has(key)) map.set(key, { label, sub, total: 0, verified: 0, matrimony: 0 });
+      const row = map.get(key)!;
+      row.total++;
+      if (m.status === 'verified') row.verified++;
+      if (matIds.has(m.id)) row.matrimony++;
+    });
+
+    const rows = Array.from(map.values()).sort((a, b) => b.total - a.total);
+    const activePlaces = rows.filter((r) => r.label !== (isHi ? 'दर्ज नहीं' : 'Not Specified')).length;
 
     return {
-      totalMembers: memberCount,
-      verifiedFamilies: verifiedCount,
-      matrimonyProfiles: matrimonyCount,
-      activeDistricts: uniqueDistricts.size
+      locationCensus: rows,
+      kpis: [
+        { label: isHi ? 'कुल सदस्य' : 'Total Members', val: membersList.length, icon: Users, cls: 'bg-blue-50 text-blue-600 border-blue-100' },
+        { label: isHi ? 'सत्यापित सदस्य' : 'Verified', val: membersList.filter((m) => m.status === 'verified').length, icon: ShieldCheck, cls: 'bg-amber-50 text-amber-600 border-amber-100' },
+        { label: isHi ? 'वैवाहिक बायोडाटा' : 'Matrimony', val: matrimonyList.length, icon: Heart, cls: 'bg-rose-50 text-rose-600 border-rose-100', fill: true },
+        { label: isHi ? 'मूल गाँव / शहर' : 'Villages', val: activePlaces, icon: MapPin, cls: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+      ],
     };
-  }, [membersList]);
-
-  const districtCensus = React.useMemo(() => {
-    const map = new Map<string, { total: number; verified: number; matrimony: number }>();
-    membersList.forEach(m => {
-      const city = m.city || 'Unknown';
-      if (!map.has(city)) {
-        map.set(city, { total: 0, verified: 0, matrimony: 0 });
-      }
-      const data = map.get(city)!;
-      data.total++;
-      if (m.status === 'verified') data.verified++;
-      if (m.role.toLowerCase().includes('sister') || m.role.toLowerCase().includes('brother') || m.role.toLowerCase().includes('unmarried')) data.matrimony++; 
-    });
-    return Array.from(map.entries()).map(([district, stats]) => ({ district, ...stats }));
-  }, [membersList]);
+  }, [membersList, matrimonyList, language, isHi]);
 
   return (
-    <div className="flex-1 overflow-y-auto space-y-4 p-3 sm:p-4">
-      {/* Key Metrics Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="ios-glass-card p-3 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-            <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+    <div className="flex-1 overflow-y-auto space-y-3 sm:space-y-4 p-2.5 sm:p-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
+        {kpis.map(({ label, val, icon: Icon, cls, fill }) => (
+          <div key={label} className="ios-glass-card p-3 flex items-center gap-2.5">
+            <div className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center border ${cls}`}>
+              <Icon className={`w-4.5 h-4.5 ${fill ? 'fill-rose-600' : ''}`} />
+            </div>
+            <div className="min-w-0">
+              <span className="block text-lg sm:text-xl font-black text-slate-900 leading-none mb-0.5">{val.toLocaleString()}</span>
+              <span className="text-[10.5px] text-slate-500 font-bold leading-tight block truncate">{label}</span>
+            </div>
           </div>
-          <div>
-            <span className="block text-lg sm:text-xl font-black text-slate-900 leading-none mb-1">{metrics.totalMembers.toLocaleString()}</span>
-            <span className="text-[10px] sm:text-[11px] text-slate-500 font-bold leading-tight">{language === 'hi' ? 'कुल सदस्य' : 'Total Members'}</span>
-          </div>
-        </div>
-
-        <div className="ios-glass-card p-3 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
-            <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
-          </div>
-          <div>
-            <span className="block text-lg sm:text-xl font-black text-slate-900 leading-none mb-1">{metrics.verifiedFamilies.toLocaleString()}</span>
-            <span className="text-[10px] sm:text-[11px] text-slate-500 font-bold leading-tight">{language === 'hi' ? 'सत्यापित परिवार' : 'Verified'}</span>
-          </div>
-        </div>
-
-        <div className="ios-glass-card p-3 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
-            <Heart className="w-4 h-4 sm:w-5 sm:h-5 fill-rose-600" />
-          </div>
-          <div>
-            <span className="block text-lg sm:text-xl font-black text-slate-900 leading-none mb-1">{metrics.matrimonyProfiles.toLocaleString()}</span>
-            <span className="text-[10px] sm:text-[11px] text-slate-500 font-bold leading-tight">{language === 'hi' ? 'वैवाहिक बायोडाटा' : 'Matrimony'}</span>
-          </div>
-        </div>
-
-        <div className="ios-glass-card p-3 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
-          </div>
-          <div>
-            <span className="block text-lg sm:text-xl font-black text-slate-900 leading-none mb-1">{metrics.activeDistricts.toLocaleString()}</span>
-            <span className="text-[10px] sm:text-[11px] text-slate-500 font-bold leading-tight">{language === 'hi' ? 'सक्रिय ज़िला' : 'Districts'}</span>
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* District Breakdown Table */}
-      <div className="ios-glass-card p-6 space-y-4">
-        <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
-          <MapPin className="w-5 h-5 text-blue-600" />
-          {language === 'hi' ? 'ज़िला अनुसार वंशावली एवं सदस्य आंकड़े' : 'District Demographics Census'}
+      <div className="ios-glass-card p-3.5 sm:p-5 space-y-3">
+        <h3 className="font-extrabold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+          <MapPin className="w-4.5 h-4.5 text-blue-600 shrink-0" />
+          <span>{isHi ? 'मूल गाँव अनुसार सदस्य आंकड़े' : 'Village & City Demographics'}</span>
         </h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left text-slate-700 min-w-[520px]">
-            <thead className="text-[11px] font-extrabold uppercase bg-slate-100 text-slate-800 rounded-xl whitespace-nowrap">
-              <tr>
-                <th className="p-3">{language === 'hi' ? 'ज़िला' : 'District'}</th>
-                <th className="p-3">{language === 'hi' ? 'कुल सदस्य' : 'Total Members'}</th>
-                <th className="p-3">{language === 'hi' ? 'सत्यापित परिवार' : 'Verified Families'}</th>
-                <th className="p-3">{language === 'hi' ? 'वैवाहिक प्रोफ़ाइल' : 'Matrimony Profiles'}</th>
-                <th className="p-3">{language === 'hi' ? 'स्थिति' : 'Status'}</th>
+
+        <table className="w-full text-xs text-left text-slate-700">
+          <thead className="text-[10.5px] font-extrabold uppercase bg-slate-100 text-slate-700">
+            <tr>
+              <th className="p-2.5 rounded-l-lg">{isHi ? 'गाँव / शहर' : 'Village'}</th>
+              <th className="p-2.5 text-center">{isHi ? 'सदस्य' : 'Members'}</th>
+              <th className="p-2.5 text-center">{isHi ? 'सत्यापित' : 'Verified'}</th>
+              <th className="p-2.5 text-center rounded-r-lg">{isHi ? 'विवाह' : 'Match'}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 font-semibold">
+            {locationCensus.length > 0 ? locationCensus.map((row) => (
+              <tr key={row.label}>
+                <td className="p-2.5">
+                  <div className="font-extrabold text-slate-900">{row.label}</div>
+                  {row.sub && row.sub !== row.label && <div className="text-[10px] text-slate-400">{row.sub}</div>}
+                </td>
+                <td className="p-2.5 text-center font-bold text-slate-900">{row.total}</td>
+                <td className="p-2.5 text-center font-bold text-emerald-700">{row.verified}</td>
+                <td className="p-2.5 text-center font-bold text-rose-600">{row.matrimony}</td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-medium whitespace-nowrap">
-              {districtCensus.length > 0 ? (
-                districtCensus.map(data => (
-                  <tr key={data.district}>
-                    <td className="p-3 font-bold text-slate-900">{data.district}</td>
-                    <td className="p-3">{data.total}</td>
-                    <td className="p-3">{data.verified}</td>
-                    <td className="p-3">{data.matrimony}</td>
-                    <td className="p-3">
-                      <span className="ios-badge-verified px-2 py-0.5 rounded-full font-bold">
-                        {language === 'hi' ? '100% सक्रिय' : '100% Active'}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="p-8 text-center text-slate-400 text-sm font-semibold">
-                    {language === 'hi' ? 'कोई डेटा उपलब्ध नहीं है' : 'No data available'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            )) : (
+              <tr>
+                <td colSpan={4} className="p-6 text-center text-slate-400 text-xs">{isHi ? 'कोई डेटा उपलब्ध नहीं है' : 'No data available'}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

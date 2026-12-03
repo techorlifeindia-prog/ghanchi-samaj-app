@@ -1,10 +1,12 @@
+
 // [GSA-SHR-B-SCH-01: Drizzle ORM Database Schema]
 
 import { pgTable, uuid, varchar, text, integer, boolean, date, timestamp } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
-  phoneNumber: varchar('phone_number', { length: 15 }).notNull().unique(),
+  phoneNumber: varchar('phone_number', { length: 15 }).unique(),
+  email: varchar('email', { length: 120 }).unique(),
   role: varchar('role', { length: 20 }).default('member').notNull(),
   kycStatus: varchar('kyc_status', { length: 20 }).default('pending').notNull(),
   isActive: boolean('is_active').default(true).notNull(),
@@ -107,4 +109,14 @@ export const verificationVouches = pgTable('verification_vouches', {
   inviteToken: varchar('invite_token', { length: 100 }).unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   approvedAt: timestamp('approved_at')
+});
+
+export const announcements = pgTable('announcements', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  title: varchar('title', { length: 200 }).notNull(),
+  category: varchar('category', { length: 60 }).default('General Notice').notNull(),
+  eventDate: varchar('event_date', { length: 40 }).default('').notNull(),
+  location: varchar('location', { length: 160 }).default('').notNull(),
+  status: varchar('status', { length: 20 }).default('Active').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 });

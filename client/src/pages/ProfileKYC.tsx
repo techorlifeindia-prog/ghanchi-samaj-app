@@ -64,8 +64,9 @@ export const ProfileKYC: React.FC = () => {
       ? 'verified'
       : (isProfileEmpty ? 'incomplete' : 'pending');
 
-  // Auto-fetch profile from backend
+  // Auto-fetch profile from backend (members & promoted DB admins)
   useEffect(() => {
+    if (user?.role === 'super_admin' || user?.id === 'admin-1') return;
     const contact = user?.mobile || memberData.phone || user?.id;
     if (!contact) return;
     fetch(`/api/auth/current-user?phone=${encodeURIComponent(user?.mobile || memberData.phone || '')}&id=${encodeURIComponent(user?.id || memberData.id || '')}`)
@@ -119,9 +120,10 @@ export const ProfileKYC: React.FC = () => {
   };
 
   useEffect(() => {
+    if (user?.role === 'super_admin' || user?.id === 'admin-1') return;
     fetchAuditInfo();
     fetchPendingRequests();
-  }, [memberData.id, user?.mobile, memberData.phone]);
+  }, [user?.role, memberData.id, user?.mobile, memberData.phone]);
 
   // [GSA-PRO-F-PG-01.C: Persistence & Save Handlers]
   const handleSaveMemberData = async (updated: MemberFormData, customSuccessMsg?: string) => {
@@ -234,6 +236,41 @@ export const ProfileKYC: React.FC = () => {
       }
     }
   };
+
+  if (user?.role === 'super_admin' || user?.id === 'admin-1') {
+    return (
+      <div className="max-w-xl mx-auto pb-8">
+        <div className="ios-glass-card p-5 bg-white/95 border-amber-200/80 shadow-md space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <span className="text-xs font-black text-amber-900 flex items-center gap-1.5">
+              <span>🚩</span>
+              <span>{language === 'hi' ? 'श्री घाँची समाज • मुख्य व्यवस्थापक सत्र' : 'Shree Ghanchi Samaj • Super Admin'}</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')} className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-700 flex items-center gap-1">
+                <Globe className="w-3.5 h-3.5" />{language === 'hi' ? 'EN' : 'हिन्दी'}
+              </button>
+              <button onClick={logout} className="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-extrabold flex items-center gap-1">
+                <LogOut className="w-3.5 h-3.5" />{language === 'hi' ? 'लॉग आउट' : 'Logout'}
+              </button>
+            </div>
+          </div>
+          <div className="flex items-center gap-3.5">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 border-2 border-amber-400 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-7 h-7 text-slate-950" />
+            </div>
+            <div>
+              <h2 className="text-lg font-black text-slate-900">{language === 'hi' ? 'मुख्य व्यवस्थापक (Super Admin)' : 'Super Admin'}</h2>
+              <p className="text-xs font-semibold text-slate-500">ID: {user.memberId || 'GHS-SUP-001'} • {user.email || (language === 'hi' ? 'Email OTP सत्यापित' : 'Verified via Email OTP')}</p>
+              <span className="inline-flex items-center gap-1 mt-1 bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full text-[11px] font-black">
+                <CheckCircle2 className="w-3 h-3" />{language === 'hi' ? 'सर्वोच्च नियंत्रण अधिकार' : 'Full Control Access'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     // [GSA-PRO-F-PG-02: Unified Master Apple Glass Profile Layout]

@@ -3,63 +3,32 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerRoutes = registerRoutes;
 const http_1 = require("http");
 const storage_1 = require("./storage");
+const otpService_1 = require("./otpService");
 async function registerRoutes(app) {
     // [GSA-SRV-B-ROUTES-01: API Endpoints]
-    // API Auth Send OTP (Email / WhatsApp)
+    // API Auth Send Real 4-Digit OTP (Email / WhatsApp)
     app.post("/api/auth/send-otp", async (req, res) => {
         try {
-            const { type, target } = req.body;
-            console.log(`[Auth API] Sending ${type} OTP to ${target}`);
-            res.json({ success: true, message: `OTP sent successfully to ${target}`, demoOtp: "123456" });
+            const { type, target } = req.body || {};
+            const channel = type === "email" ? "email" : "whatsapp";
+            await (0, otpService_1.issueRealOtp)(channel, String(target || ""));
+            res.json({ success: true, message: channel === "email" ? "ईमेल पर 4-अंकीय OTP भेज दिया गया है।" : "WhatsApp पर 4-अंकीय OTP भेज दिया गया है।" });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message });
+            res.status(400).json({ success: false, error: err.message || "OTP भेजने में समस्या आई।" });
         }
     });
-    // API Auth Verify OTP
+    // API Auth Verify Real 4-Digit OTP & Login/Auto-Register User in DB
     app.post("/api/auth/verify-otp", async (req, res) => {
         try {
-            const { type, target, otp } = req.body;
-            if (otp === "123456" || (otp && otp.length === 6)) {
-                let memberInfo = null;
-                if (target) {
-                    memberInfo = await storage_1.storage.getMemberByContact(target);
-                }
-                if (memberInfo && memberInfo.fullName) {
-                    return res.json({
-                        success: true,
-                        user: {
-                            id: memberInfo.id,
-                            name: memberInfo.fullName,
-                            gotra: memberInfo.paternalGotra,
-                            role: memberInfo.role || "member",
-                            memberId: `GHS-${Math.floor(1000 + Math.random() * 9000)}`,
-                            mobile: memberInfo.phone || (type === 'whatsapp' ? target : ''),
-                            email: type === 'email' ? target : '',
-                            kycStatus: memberInfo.kycStatus || 'pending',
-                            photoUrl: memberInfo.photoUrl || ''
-                        }
-                    });
-                }
-                res.json({
-                    success: true,
-                    user: {
-                        id: '',
-                        name: '',
-                        role: "member",
-                        memberId: `GHS-${Math.floor(1000 + Math.random() * 9000)}`,
-                        mobile: type === 'whatsapp' ? target : '',
-                        email: type === 'email' ? target : '',
-                        kycStatus: 'pending'
-                    }
-                });
-            }
-            else {
-                res.status(400).json({ success: false, error: "Invalid OTP" });
-            }
+            const { type, target, otp } = req.body || {};
+            const channel = type === "email" ? "email" : "whatsapp";
+            (0, otpService_1.verifyRealOtp)(channel, String(target || ""), String(otp || ""));
+            const user = await storage_1.storage.findOrCreateUserByAuth(channel, String(target || ""));
+            return res.json({ success: true, user });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message });
+            return res.status(401).json({ success: false, error: err.message || "अमान्य OTP।" });
         }
     });
     // API Auth Get Current User info by phone, email or memberId
@@ -238,11 +207,57 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    app.put("/api/admin/members/:id/role", async (req, res) => {
+        try {
+            if (req.body?.actorRole !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही एडमिन बना या हटा सकता है।" });
+            }
+            const nextRole = req.body?.role === "admin" ? "admin" : "member";
+            const data = await storage_1.storage.setMemberRole(req.params.id, nextRole);
+            res.json({ success: true, data });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
     app.delete("/api/admin/members/:id", async (req, res) => {
         try {
+            if (req.headers["x-actor-role"] === "admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही सदस्य को हटा सकता है।" });
+            }
             const { id } = req.params;
             const deleted = await storage_1.storage.deleteMember(id);
             res.json({ success: deleted });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    // Announcements CRUD (Synced between Admin Panel & Home Page)
+    app.get("/api/announcements", async (_req, res) => {
+        try {
+            const rows = await storage_1.storage.getAnnouncements();
+            res.json({ success: true, data: rows });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/announcements", async (req, res) => {
+        try {
+            if (!req.body?.title?.trim())
+                return res.status(400).json({ success: false, error: "Title required" });
+            const created = await storage_1.storage.createAnnouncement(req.body);
+            res.json({ success: true, data: created });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.delete("/api/announcements/:id", async (req, res) => {
+        try {
+            await storage_1.storage.deleteAnnouncement(req.params.id);
+            res.json({ success: true });
         }
         catch (err) {
             res.status(500).json({ success: false, error: err.message });

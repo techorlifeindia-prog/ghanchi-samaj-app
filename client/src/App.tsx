@@ -15,7 +15,7 @@ import { AdminDashboard } from './pages/AdminDashboard';
 import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { ConfirmProvider } from './context/ConfirmContext';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, useAuth, isAdminRole } from './context/AuthContext';
 
 export function MainAppContent() {
   // [GSA-APP-F-PG-01: Navigation Tab Router & Auth State]
@@ -67,6 +67,10 @@ export function MainAppContent() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  React.useEffect(() => {
+    if (isLoggedIn) setActiveTabState(getInitialTab());
+  }, [isLoggedIn]);
+
   const [isAIOpen, setIsAIOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginDefaultTab, setLoginDefaultTab] = useState<'email' | 'whatsapp' | 'admin'>('email');
@@ -89,7 +93,7 @@ export function MainAppContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col pb-20 lg:pb-0 selection:bg-amber-400 selection:text-slate-950 font-sans">
+    <div className={`min-h-screen bg-slate-100 text-slate-900 flex flex-col ${activeTab === 'admin' ? 'pb-2' : 'pb-20'} lg:pb-0 selection:bg-amber-400 selection:text-slate-950 font-sans`}>
       <Navbar 
         activeTab={activeTab} 
         setActiveTab={setActiveTab} 
@@ -97,7 +101,7 @@ export function MainAppContent() {
         openLoginModal={handleOpenLoginModal}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-[2px] py-2 pb-28 lg:pb-10">
+      <main className={`flex-1 max-w-7xl w-full mx-auto px-[2px] ${activeTab === 'admin' ? 'py-1 pb-2' : 'py-2 pb-28'} lg:pb-10`}>
         {activeTab === 'home' && <Home setActiveTab={setActiveTab} openAIBot={() => setIsAIOpen(true)} />}
         {activeTab === 'family' && <FamilyTree />}
         {activeTab === 'directory' && <Directory />}
@@ -105,22 +109,15 @@ export function MainAppContent() {
         {activeTab === 'business' && <Business />}
         {activeTab === 'profile' && <ProfileKYC />}
         {activeTab === 'admin' && (
-          role === 'admin' ? (
-            <AdminDashboard />
+          isAdminRole(role) ? (
+            <AdminDashboard onNavigate={setActiveTab} />
           ) : (
             <div className="ios-glass-card p-8 text-center space-y-4 max-w-md mx-auto my-12">
-              <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto border border-amber-300">
-                🔒
-              </div>
-              <h2 className="text-xl font-extrabold text-slate-900">एडमिन लॉगिन आवश्यक है</h2>
-              <p className="text-xs text-slate-600 font-medium">
-                एडमिन डैशबोर्ड का उपयोग करने के लिए कृपया एडमिन सुरक्षा पिन (Admin PIN) दर्ज करें।
-              </p>
-              <button
-                onClick={() => handleOpenLoginModal('admin')}
-                className="ios-btn-gold px-6 py-3 rounded-2xl text-xs font-black shadow-md border border-amber-300 w-full"
-              >
-                🔑 एडमिन सुरक्षा पिन दर्ज करें (Demo: 7860)
+              <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto border border-amber-300">🔒</div>
+              <h2 className="text-xl font-extrabold text-slate-900">एडमिन अधिकार आवश्यक है</h2>
+              <p className="text-xs text-slate-600 font-medium">केवल अधिकृत एडमिन या सुपर एडमिन ही यह डैशबोर्ड खोल सकते हैं।</p>
+              <button onClick={() => setActiveTab('home')} className="ios-btn-gold px-6 py-3 rounded-2xl text-xs font-black shadow-md border border-amber-300 w-full">
+                🏠 होम पेज पर लौटें
               </button>
             </div>
           )

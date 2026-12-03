@@ -1,7 +1,9 @@
 // [GSA-ADM-F-PG-01: Admin Web Portal & Control Center Page Component]
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Home, User } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
 import { AdminKycTab } from '../components/admin/AdminKycTab';
@@ -14,20 +16,33 @@ export interface AdminMember {
   name: string;
   guardianName?: string;
   gotra: string;
+  motherGotra?: string;
+  dob?: string;
+  bloodGroup?: string;
   village?: string;
   district?: string;
   state?: string;
   city: string;
+  pincode?: string;
+  education?: string;
+  occupation?: string;
+  businessAddress?: string;
   phone: string;
   email?: string;
+  photoUrl?: string;
+  gender?: 'M' | 'F';
   status: 'verified' | 'pending';
+  appRole?: 'admin' | 'member';
   role: string;
 }
 
-export const AdminDashboard: React.FC = () => {
+export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = ({ onNavigate }) => {
   // [GSA-ADM-F-PG-01.A: Portal State & Datasets]
   const { language } = useLanguage();
+  const { role } = useAuth();
+  const { confirmAction } = useConfirm();
   const { showToast } = useToast();
+  const isSuperAdmin = role === 'super_admin';
   const getInitialAdminTab = (): 'overview' | 'kyc' | 'members' | 'announcements' => {
     try {
       const fullHash = window.location.hash.replace('#', '');
@@ -76,58 +91,36 @@ export const AdminDashboard: React.FC = () => {
   const [editingMember, setEditingMember] = useState<AdminMember | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const [announcements, setAnnouncements] = useState([
-    { id: '1', title: 'Shree Ghanchi Samaj Annual Meeting', category: 'Annual Meeting', date: '15 Oct 2026', location: 'Ghanchi Samaj Bhavan, Jodhpur', status: 'Active' },
-    { id: '2', title: 'Free Matrimonial Matchmaking Conference', category: 'Matchmaking Meet', date: '02 Nov 2026', location: 'Town Hall, Pali', status: 'Active' }
-  ]);
+  const [announcements, setAnnouncements] = useState<any[]>([]);
 
   useEffect(() => {
-    fetch('/api/admin/members')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setMembersList(data.data);
-        return fetch('/api/admin/kyc-queue');
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setKycQueue(data.data);
+    Promise.all([
+      fetch('/api/admin/members').then((r) => r.json()),
+      fetch('/api/admin/kyc-queue').then((r) => r.json()),
+      fetch('/api/announcements').then((r) => r.json()),
+    ])
+      .then(([mData, kData, aData]) => {
+        if (mData.success) setMembersList(mData.data);
+        if (kData.success) setKycQueue(kData.data);
+        if (aData.success) setAnnouncements(aData.data);
         setIsLoading(false);
       })
-      .catch(err => {
-        console.error("Failed to load admin data", err);
-        setIsLoading(false);
-      });
+      .catch(() => setIsLoading(false));
   }, []);
 
-  const handleApproveKYC = async (id: string) => {
+  const handleKycAction = async (id: string, status: 'verified' | 'rejected') => {
     try {
       const res = await fetch(`/api/admin/kyc-queue/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'verified' })
+        body: JSON.stringify({ status }),
       });
       if (res.ok) {
-        setKycQueue(prev => prev.filter(item => item.id !== id));
-        showToast(language === 'hi' ? 'KYC स्वीकृत!' : 'KYC Approved!', 'success');
+        setKycQueue((prev) => prev.filter((item) => item.id !== id));
+        showToast(language === 'hi' ? (status === 'verified' ? 'KYC स्वीकृत!' : 'KYC अस्वीकृत!') : `KYC ${status}!`, status === 'verified' ? 'success' : 'info');
       }
-    } catch (e) {
-      showToast('Error approving KYC', 'error');
-    }
-  };
-
-  const handleRejectKYC = async (id: string) => {
-    try {
-      const res = await fetch(`/api/admin/kyc-queue/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'rejected' })
-      });
-      if (res.ok) {
-        setKycQueue(prev => prev.filter(item => item.id !== id));
-        showToast(language === 'hi' ? 'KYC अस्वीकृत!' : 'KYC Rejected!', 'info');
-      }
-    } catch (e) {
-      showToast('Error rejecting KYC', 'error');
+    } catch {
+      showToast('Error updating KYC', 'error');
     }
   };
 
@@ -143,7 +136,7 @@ export const AdminDashboard: React.FC = () => {
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingMember)
+        body: JSON.stringify({ ...editingMember, actorRole: role })
       });
       const data = await response.json();
       
@@ -167,7 +160,12 @@ export const AdminDashboard: React.FC = () => {
 
   const handleDeleteMember = async (id: string) => {
     try {
-      await fetch(`/api/admin/members/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/admin/members/${id}`, {
+        method: 'DELETE',
+        headers: { 'x-actor-role': role },
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Delete denied', 'error');
     } catch (err) {
       console.error(err);
     }
@@ -176,84 +174,125 @@ export const AdminDashboard: React.FC = () => {
     showToast(language === 'hi' ? '🗑️ सदस्य हटा दिया गया।' : '🗑️ Member deleted.', 'success');
   };
 
-  const handleCreateAnnouncement = (title: string, category: string, location: string) => {
-    const notice = {
-      id: Date.now().toString(),
-      title,
-      category,
-      date: language === 'hi' ? 'अभी जारी' : 'Just Now',
-      location: location || 'Jodhpur',
-      status: 'Active'
-    };
-    setAnnouncements(prev => [notice, ...prev]);
+  const handleToggleAdminRole = async (member: AdminMember) => {
+    if (!isSuperAdmin) return;
+    const nextRole = member.appRole === 'admin' ? 'member' : 'admin';
+    const isPromoting = nextRole === 'admin';
+    const ok = await confirmAction({
+      variant: isPromoting ? 'save' : 'delete',
+      title: language === 'hi' ? (isPromoting ? 'सदस्य को एडमिन बनाएं?' : 'एडमिन अधिकार हटाएं?') : (isPromoting ? 'Make Member Admin?' : 'Remove Admin Role?'),
+      message: language === 'hi'
+        ? (isPromoting ? `क्या आप "${member.name}" को समाज एडमिन बनाना चाहते हैं? वे अपने OTP लॉगिन से डैशबोर्ड खोल सकेंगे।` : `क्या आप "${member.name}" से एडमिन अधिकार वापस लेना चाहते हैं?`)
+        : `${isPromoting ? 'Grant' : 'Revoke'} admin access for "${member.name}"?`,
+      confirmText: language === 'hi' ? (isPromoting ? 'हाँ, एडमिन बनाएं' : 'हाँ, हटाएं') : 'Confirm',
+    });
+    if (!ok) return;
+
+    try {
+      const res = await fetch(`/api/admin/members/${member.id}/role`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: nextRole, actorRole: role }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) return showToast(data.error || 'Failed to update role', 'error');
+      setMembersList((prev) => prev.map((m) => (m.id === member.id ? { ...m, appRole: nextRole, role: data.data.role } : m)));
+      showToast(language === 'hi' ? (isPromoting ? `🛡️ ${member.name} को एडमिन बनाया गया!` : `${member.name} का एडमिन अधिकार हटाया गया।`) : 'Role updated!', 'success');
+    } catch {
+      showToast(language === 'hi' ? 'भूमिका अपडेट नहीं हो सकी' : 'Role update failed', 'error');
+    }
+  };
+
+  const handleCreateAnnouncement = async (title: string, category: string, location: string, eventDate: string) => {
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, category, location, eventDate }),
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setAnnouncements((prev) => [data.data, ...prev]);
+        showToast(language === 'hi' ? '📢 नई सूचना प्रकाशित हो गई!' : '📢 Announcement published!', 'success');
+      }
+    } catch {
+      showToast(language === 'hi' ? 'सूचना सेव नहीं हो सकी' : 'Failed to publish', 'error');
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id: string) => {
+    try {
+      await fetch(`/api/announcements/${id}`, { method: 'DELETE' });
+      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+      showToast(language === 'hi' ? '🗑️ सूचना हटाई गई' : '🗑️ Announcement deleted', 'info');
+    } catch {
+      showToast(language === 'hi' ? 'हटाने में समस्या आई' : 'Delete failed', 'error');
+    }
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-70px)] max-w-6xl mx-auto ios-glass-card overflow-hidden pb-4">
-      
-      {/* Header Banner */}
-      <div className="shrink-0 p-3 sm:p-4 border-b border-slate-200/60 flex justify-between items-center flex-wrap gap-2 bg-white/50">
-        <div>
-          <div className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full mb-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-            {language === 'hi' ? 'एडमिन पोर्टल' : 'Admin Dashboard'}
+    <div className="flex flex-col h-[calc(100vh-14px)] lg:h-[calc(100vh-120px)] max-w-6xl mx-auto ios-glass-card overflow-hidden">
+      {/* Compact Unified Admin Header & Navigation Pills */}
+      <div className="shrink-0 px-2.5 py-2 sm:p-3.5 border-b border-slate-200/60 space-y-2 bg-white/70">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <ShieldCheck className="w-4.5 h-4.5 text-blue-600 shrink-0" />
+            <h2 className="text-sm sm:text-lg font-black text-slate-900 truncate">
+              {language === 'hi' ? 'कंट्रोल सेंटर' : 'Admin Control'}
+            </h2>
+            <span className={`text-[9.5px] font-black px-2 py-0.5 rounded-full border shrink-0 ${isSuperAdmin ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-blue-50 text-blue-800 border-blue-200'}`}>
+              {isSuperAdmin ? 'Super Admin' : (language === 'hi' ? 'एडमिन' : 'Admin')}
+            </span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-            {language === 'hi' ? 'व्यवस्थापक कंट्रोल सेंटर' : 'Admin Control Portal'}
-          </h2>
+
+          {onNavigate && (
+            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+              <button type="button" onClick={() => onNavigate('home')} className="px-2.5 py-1 rounded-xl bg-blue-600 text-white text-[11px] font-black flex items-center gap-1 shadow-xs">
+                <Home className="w-3 h-3" /><span>{language === 'hi' ? 'होम' : 'Home'}</span>
+              </button>
+              <button type="button" onClick={() => onNavigate('profile')} className="p-1.5 rounded-xl bg-amber-100 border border-amber-300 text-slate-900" title={language === 'hi' ? 'प्रोफ़ाइल / लॉगआउट' : 'Profile / Logout'}>
+                <User className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Navigation Pills */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-200 flex-wrap">
-          <button
-            onClick={() => setAdminTab('overview')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              adminTab === 'overview' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {language === 'hi' ? 'डैशबोर्ड' : 'Overview'}
-          </button>
-          <button
-            onClick={() => setAdminTab('kyc')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              adminTab === 'kyc' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>KYC</span>
-            {kycQueue.length > 0 && (
-              <span className="w-4 h-4 bg-amber-500 text-slate-950 rounded-full text-[10px] font-extrabold flex items-center justify-center">
-                {kycQueue.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setAdminTab('members')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              adminTab === 'members' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {language === 'hi' ? 'सदस्य प्रबंधन' : 'Members'}
-          </button>
-          <button
-            onClick={() => setAdminTab('announcements')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              adminTab === 'announcements' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {language === 'hi' ? 'घोषणाएं' : 'Notices'}
-          </button>
+        <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200">
+          {([
+            ['overview', language === 'hi' ? 'डैशबोर्ड' : 'Overview'],
+            ['kyc', 'KYC'],
+            ['members', language === 'hi' ? 'सदस्य' : 'Members'],
+            ['announcements', language === 'hi' ? 'घोषणाएं' : 'Notices'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setAdminTab(key)}
+              className={`px-2 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 ${
+                adminTab === key ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className="truncate">{label}</span>
+              {key === 'kyc' && kycQueue.length > 0 && (
+                <span className="w-4 h-4 bg-amber-500 text-slate-950 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                  {kycQueue.length}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="flex-1 overflow-hidden flex flex-col bg-slate-50/30">
         {adminTab === 'overview' && <AdminOverviewTab membersList={membersList} />}
-        {adminTab === 'kyc' && <AdminKycTab kycQueue={kycQueue} onApprove={handleApproveKYC} onReject={handleRejectKYC} />}
+        {adminTab === 'kyc' && <AdminKycTab kycQueue={kycQueue} onApprove={(id) => handleKycAction(id, 'verified')} onReject={(id) => handleKycAction(id, 'rejected')} />}
         {adminTab === 'members' && (
           <AdminMembersTab
             membersList={membersList}
             isLoading={isLoading}
+            isSuperAdmin={isSuperAdmin}
             onEdit={(m) => setEditingMember(m)}
             onDelete={handleDeleteMember}
+            onToggleAdminRole={handleToggleAdminRole}
             onAddNew={() => setEditingMember({ id: 'new', name: '', gotra: 'Borana', city: 'Jodhpur', phone: '', status: 'pending', role: 'Member', village: '' })}
           />
         )}
@@ -261,12 +300,14 @@ export const AdminDashboard: React.FC = () => {
           <AdminAnnouncementsTab
             announcements={announcements}
             onCreate={handleCreateAnnouncement}
+            onDelete={handleDeleteAnnouncement}
           />
         )}
       </div>
 
       <AdminEditMemberModal
         member={editingMember}
+        isSuperAdmin={isSuperAdmin}
         onClose={() => setEditingMember(null)}
         onSave={handleSaveMember}
         onChange={(updated) => setEditingMember(updated)}

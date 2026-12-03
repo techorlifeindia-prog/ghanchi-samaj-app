@@ -24,6 +24,7 @@ export interface IStorage {
   respondToVouchRequest(vouchId: string, action: 'approve' | 'reject'): Promise<any>;
   getVerificationAudit(memberId: string): Promise<any>;
   getMemberByContact(contact: string): Promise<any>;
+  findOrCreateUserByAuth(type: 'email' | 'whatsapp', target: string): Promise<any>;
   createMatrimonialProfile(data: any): Promise<any>;
   updateFamilyMember(id: string, data: any): Promise<any>;
   deleteFamilyMember(id: string): Promise<boolean>;
@@ -631,61 +632,93 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     try {
       if (!contact) return null;
       const clean = cleanPhoneNum(contact);
+      let userRecord: any = null;
+      let profile: any = null;
 
       if (isUuid(contact)) {
-        const [profile] = await db
-          .select()
-          .from(memberProfiles)
-          .where(or(eq(memberProfiles.id, contact), eq(memberProfiles.userId, contact)));
-        if (profile) {
-          const [userRecord] = profile.userId ? await db.select().from(users).where(eq(users.id, profile.userId)) : [null];
-          return {
-            id: profile.id,
-            fullName: profile.fullName,
-            paternalGotra: profile.paternalGotra,
-            nanihalGotra: profile.nanihalGotra || '',
-            role: userRecord?.role || 'member',
-            phone: userRecord?.phoneNumber || '',
-            kycStatus: userRecord?.kycStatus || 'pending',
-            nativeVillage: profile.nativeVillage,
-            nativeDistrict: profile.nativeDistrict,
-            currentCity: profile.currentCity || '',
-            currentAddress: profile.currentAddress || '',
-            professionType: profile.professionType || profile.professionDetails || '',
-            fatherName: profile.fatherName || '',
-            photoUrl: profile.photoUrl || '',
-          };
+        const [p] = await db.select().from(memberProfiles).where(or(eq(memberProfiles.id, contact), eq(memberProfiles.userId, contact)));
+        if (p) {
+          profile = p;
+          if (p.userId) [userRecord] = await db.select().from(users).where(eq(users.id, p.userId));
+        } else {
+          [userRecord] = await db.select().from(users).where(eq(users.id, contact));
+          if (userRecord) [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
         }
+      } else if (contact.includes('@')) {
+        [userRecord] = await db.select().from(users).where(ilike(users.email, contact.trim().toLowerCase()));
+        if (userRecord) [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+      } else if (clean.length >= 8) {
+        [userRecord] = await db.select().from(users).where(ilike(users.phoneNumber, `%${clean}%`));
+        if (userRecord) [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
       }
 
-      if (clean.length >= 8) {
-        const [userRecord] = await db.select().from(users).where(ilike(users.phoneNumber, `%${clean}%`));
-        if (userRecord) {
-          const [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
-          return {
-            id: profile?.id || userRecord.id,
-            fullName: profile?.fullName || '',
-            paternalGotra: profile?.paternalGotra || '',
-            nanihalGotra: profile?.nanihalGotra || '',
-            role: userRecord.role || 'member',
-            phone: userRecord.phoneNumber,
-            kycStatus: userRecord.kycStatus || 'pending',
-            nativeVillage: profile?.nativeVillage,
-            nativeDistrict: profile?.nativeDistrict,
-            currentCity: profile?.currentCity || '',
-            currentAddress: profile?.currentAddress || '',
-            professionType: profile?.professionType || profile?.professionDetails || '',
-            fatherName: profile?.fatherName || '',
-            photoUrl: profile?.photoUrl || '',
-          };
-        }
-      }
+      const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'techorlifeindia@gmail.com').trim().toLowerCase();
+      const resolvedEmail = (userRecord?.email || (contact.includes('@') ? contact : '')).trim().toLowerCase();
+      const isSuper = Boolean(resolvedEmail && resolvedEmail === superEmail);
 
-      return null;
+      if (!profile && !userRecord) return null;
+      return {
+        id: profile?.id || userRecord?.id || '',
+        fullName: profile?.fullName || (isSuper ? 'मुख्य व्यवस्थापक' : ''),
+        paternalGotra: profile?.paternalGotra || '',
+        nanihalGotra: profile?.nanihalGotra || '',
+        role: isSuper ? 'super_admin' : (userRecord?.role || 'member'),
+        phone: userRecord?.phoneNumber || '',
+        email: userRecord?.email || '',
+        kycStatus: isSuper ? 'verified' : (userRecord?.kycStatus || 'pending'),
+        nativeVillage: profile?.nativeVillage || '',
+        nativeDistrict: profile?.nativeDistrict || '',
+        currentCity: profile?.currentCity || '',
+        currentAddress: profile?.currentAddress || '',
+        professionType: profile?.professionType || profile?.professionDetails || '',
+        fatherName: profile?.fatherName || '',
+        photoUrl: profile?.photoUrl || '',
+      };
     } catch (err) {
       console.error('DB Error in getMemberByContact:', err);
       return null;
     }
+  }
+
+  async findOrCreateUserByAuth(type: 'email' | 'whatsapp', target: string): Promise<any> {
+    const cleanTarget = type === 'email' ? target.trim().toLowerCase() : target.replace(/\D/g, '').slice(-10);
+    const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'techorlifeindia@gmail.com').trim().toLowerCase();
+    const isSuper = type === 'email' && cleanTarget === superEmail;
+
+    let [userRecord] = type === 'email'
+      ? await db.select().from(users).where(ilike(users.email, cleanTarget))
+      : await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanTarget}%`));
+
+    if (!userRecord) {
+      [userRecord] = await db
+        .insert(users)
+        .values({
+          phoneNumber: type === 'whatsapp' ? cleanTarget : null,
+          email: type === 'email' ? cleanTarget : null,
+          role: isSuper ? 'super_admin' : 'member',
+          kycStatus: isSuper ? 'verified' : 'pending',
+        })
+        .returning();
+    } else if (isSuper && (userRecord.role !== 'super_admin' || userRecord.kycStatus !== 'verified')) {
+      [userRecord] = await db
+        .update(users)
+        .set({ role: 'super_admin', kycStatus: 'verified' })
+        .where(eq(users.id, userRecord.id))
+        .returning();
+    }
+
+    const [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+    return {
+      id: profile?.id || userRecord.id,
+      name: profile?.fullName || (isSuper ? 'मुख्य व्यवस्थापक' : ''),
+      gotra: profile?.paternalGotra || '',
+      role: isSuper ? 'super_admin' : (userRecord.role || 'member'),
+      memberId: isSuper ? 'GHS-SUP-001' : `GHS-${userRecord.id.slice(0, 4).toUpperCase()}`,
+      mobile: userRecord.phoneNumber || (type === 'whatsapp' ? cleanTarget : ''),
+      email: userRecord.email || (type === 'email' ? cleanTarget : ''),
+      kycStatus: isSuper ? 'verified' : (userRecord.kycStatus || 'pending'),
+      photoUrl: profile?.photoUrl || '',
+    };
   }
 }
 

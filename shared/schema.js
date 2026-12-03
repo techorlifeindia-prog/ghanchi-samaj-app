@@ -1,11 +1,12 @@
 "use strict";
 // [GSA-SHR-B-SCH-01: Drizzle ORM Database Schema]
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
+exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.users = (0, pg_core_1.pgTable)('users', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
-    phoneNumber: (0, pg_core_1.varchar)('phone_number', { length: 15 }).notNull().unique(),
+    phoneNumber: (0, pg_core_1.varchar)('phone_number', { length: 15 }).unique(),
+    email: (0, pg_core_1.varchar)('email', { length: 120 }).unique(),
     role: (0, pg_core_1.varchar)('role', { length: 20 }).default('member').notNull(),
     kycStatus: (0, pg_core_1.varchar)('kyc_status', { length: 20 }).default('pending').notNull(),
     isActive: (0, pg_core_1.boolean)('is_active').default(true).notNull(),
@@ -102,4 +103,13 @@ exports.verificationVouches = (0, pg_core_1.pgTable)('verification_vouches', {
     inviteToken: (0, pg_core_1.varchar)('invite_token', { length: 100 }).unique(),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
     approvedAt: (0, pg_core_1.timestamp)('approved_at')
+});
+exports.announcements = (0, pg_core_1.pgTable)('announcements', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    title: (0, pg_core_1.varchar)('title', { length: 200 }).notNull(),
+    category: (0, pg_core_1.varchar)('category', { length: 60 }).default('General Notice').notNull(),
+    eventDate: (0, pg_core_1.varchar)('event_date', { length: 40 }).default('').notNull(),
+    location: (0, pg_core_1.varchar)('location', { length: 160 }).default('').notNull(),
+    status: (0, pg_core_1.varchar)('status', { length: 20 }).default('Active').notNull(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
 });

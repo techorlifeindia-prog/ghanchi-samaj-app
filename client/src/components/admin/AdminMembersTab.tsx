@@ -1,180 +1,213 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo } from 'react';
-import { Search, UserCheck, CheckCircle2, AlertCircle, Edit3, Trash2 } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
+import { getMemberAvatar } from '../../utils/avatarHelper';
 import { AdminMember } from '../../pages/AdminDashboard';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { ActionMenu } from '../common/ActionMenu';
 
 interface AdminMembersTabProps {
   membersList: AdminMember[];
   isLoading: boolean;
+  isSuperAdmin?: boolean;
   onEdit: (member: AdminMember) => void;
   onDelete: (id: string) => void;
+  onToggleAdminRole?: (member: AdminMember) => void;
   onAddNew: () => void;
 }
 
-export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
-  membersList,
-  isLoading,
-  onEdit,
-  onDelete,
-  onAddNew
-}) => {
+const cleanVal = (v?: string) => {
+  const s = (v || '').trim();
+  return !s || ['n/a', 's/o n/a', '-', 'not specified'].includes(s.toLowerCase()) ? '' : s;
+};
+
+const formatGuardian = (text: string, lang: 'hi' | 'en') => {
+  if (!text || lang !== 'hi') return text;
+  if (/^s\/o\s+/i.test(text)) return `सुपुत्र: ${text.replace(/^s\/o\s+/i, '')}`;
+  if (/^d\/o\s+/i.test(text)) return `पुत्री: ${text.replace(/^d\/o\s+/i, '')}`;
+  if (/^w\/o\s+/i.test(text)) return `धर्मपत्नी: ${text.replace(/^w\/o\s+/i, '')}`;
+  return text;
+};
+
+const displayNameWithoutGotra = (name: string, gotra?: string) => {
+  const gHi = formatGotra(gotra, 'hi');
+  const gEn = formatGotra(gotra, 'en');
+  let out = name.trim();
+  [gHi, gEn].filter(Boolean).forEach((g) => {
+    out = out.replace(new RegExp(`\\s+${g}$`, 'i'), '').trim();
+  });
+  return out || name;
+};
+
+export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onDelete, onToggleAdminRole, onAddNew }) => {
   const { language } = useLanguage();
-  const [memberSearchTerm, setMemberSearchTerm] = useState('');
+  const isHi = language === 'hi';
+  const [searchTerm, setSearchTerm] = useState('');
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
+  const renderActions = (m: AdminMember) => (
+    <div className="flex items-center justify-end gap-1 shrink-0">
+      {isSuperAdmin && onToggleAdminRole && (
+        <button
+          type="button"
+          onClick={() => onToggleAdminRole(m)}
+          className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition-colors ${m.appRole === 'admin' ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200' : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-800'}`}
+          title={m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin')}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>{m.appRole === 'admin' ? (isHi ? 'एडमिन' : 'Admin') : (isHi ? '+ एडमिन' : '+ Admin')}</span>
+        </button>
+      )}
+      <button type="button" onClick={() => onEdit(m)} className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100" title={isHi ? 'संपादित करें' : 'Edit'}>
+        <Edit3 className="w-3.5 h-3.5" />
+      </button>
+      {isSuperAdmin && (
+        <button type="button" onClick={() => setMemberToDelete(m.id)} className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100" title={isHi ? 'हटाएं' : 'Delete'}>
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
   const filteredMembers = useMemo(() => {
-    if (!memberSearchTerm.trim()) return membersList;
-    const q = memberSearchTerm.toLowerCase();
-    return membersList.filter(m => 
-      m.name.toLowerCase().includes(q) ||
-      m.gotra.toLowerCase().includes(q) ||
-      (m.village && m.village.toLowerCase().includes(q)) ||
-      m.city.toLowerCase().includes(q) ||
-      m.role.toLowerCase().includes(q) ||
-      m.phone.includes(q) ||
-      (m.email && m.email.toLowerCase().includes(q))
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return membersList;
+    return membersList.filter((m) =>
+      [m.name, m.gotra, formatGotra(m.gotra, 'hi'), m.village, m.city, m.role, m.phone, m.email]
+        .some((f) => (f || '').toLowerCase().includes(q))
     );
-  }, [membersList, memberSearchTerm]);
+  }, [membersList, searchTerm]);
+
+  const statusBadge = (status: string) =>
+    status === 'verified' ? (
+      <span className="ios-badge-verified px-1.5 py-0.5 rounded-md text-[9.5px] font-bold inline-flex items-center gap-0.5">
+        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+        {isHi ? 'सत्यापित' : 'Verified'}
+      </span>
+    ) : (
+      <span className="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold inline-flex items-center gap-0.5">
+        <AlertCircle className="w-2.5 h-2.5 text-amber-600" />
+        {isHi ? 'लंबित' : 'Pending'}
+      </span>
+    );
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-slate-200/60 p-3 sm:p-4 bg-white/40 flex flex-wrap gap-3 items-center justify-between">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+      <div className="shrink-0 border-b border-slate-200/60 p-2.5 sm:p-4 bg-white/40 flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            value={memberSearchTerm}
-            onChange={(e) => setMemberSearchTerm(e.target.value)}
-            placeholder={language === 'hi' ? 'नाम, गोत्र या शहर से खोजें...' : 'Search by Name, Gotra or City...'}
-            className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder={isHi ? 'नाम, गोत्र या गाँव खोजें...' : 'Search name, gotra or village...'}
+            className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-12 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
           />
+          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-black bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">
+            {filteredMembers.length}
+          </span>
         </div>
-        <button
-          onClick={onAddNew}
-          className="ios-btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap"
-        >
-          <UserCheck className="w-4 h-4" />
-          {language === 'hi' ? 'नया सदस्य जोड़ें' : 'Add Member'}
+        <button onClick={onAddNew} className="ios-btn-primary px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm shrink-0">
+          <UserPlus className="w-4 h-4" />
+          <span>{isHi ? 'नया सदस्य' : 'Add'}</span>
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-2.5">
         {isLoading ? (
           <div className="flex justify-center items-center py-10">
-            <div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full"></div>
+            <div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full" />
           </div>
         ) : (
           <>
-            {/* Mobile Cards */}
-            <div className="block md:hidden space-y-3">
-              {filteredMembers.map((m) => (
-                <div key={m.id} className="bg-white/90 backdrop-blur-md p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 font-black flex items-center justify-center text-sm shrink-0 border border-blue-200">
-                        {m.name.charAt(0)}
-                      </div>
-                      <div>
-                        <h4 className="font-extrabold text-slate-900 text-sm leading-tight">
-                          {m.name}
-                        </h4>
-                        {m.guardianName && (
-                          <p className="text-[11px] text-slate-600 font-semibold mt-0.5">
-                            {m.guardianName}
+            <div className="block md:hidden space-y-2.5">
+              {filteredMembers.map((m) => {
+                const guardian = formatGuardian(cleanVal(m.guardianName), language);
+                const metaItems = [
+                  cleanVal(m.village) && `🏡 ${formatVillage(m.village, language)}`,
+                  cleanVal(m.district) && `🗺️ ${formatDistrict(m.district, language)}`,
+                  cleanVal(m.city) && `📍 ${formatCity(m.city, language)}`,
+                  cleanVal(m.phone) && `📱 ${m.phone}`,
+                ].filter(Boolean) as string[];
+
+                return (
+                  <div key={m.id} className="bg-white/95 p-3 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={getMemberAvatar(m.photoUrl, m.gender)}
+                          alt={m.name}
+                          className="w-9 h-9 rounded-full object-cover shrink-0 border border-blue-200"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="font-extrabold text-slate-900 text-sm leading-tight truncate">{displayNameWithoutGotra(m.name, m.gotra)}</h4>
+                            {cleanVal(m.gotra) && (
+                              <span className="ios-badge-gotra text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0">
+                                {formatGotra(m.gotra, language)}
+                              </span>
+                            )}
+                            {statusBadge(m.status)}
+                            {m.appRole === 'admin' && (
+                              <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded-md text-[9.5px] font-black shrink-0">
+                                🛡️ {isHi ? 'एडमिन' : 'Admin'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 font-semibold truncate mt-0.5">
+                            {guardian || (m.role === 'Member' && isHi ? 'समाज सदस्य' : m.role)}
                           </p>
-                        )}
-                        <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                          {m.role}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-start gap-1">
-                      <div className="flex flex-col items-end gap-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="ios-badge-gotra text-[9px] font-extrabold px-1.5 py-0.5 rounded-md">
-                            {m.gotra}
-                          </span>
-                          {m.status === 'verified' ? (
-                            <span className="ios-badge-verified px-1.5 py-0.5 rounded-md text-[9px] font-bold inline-flex items-center gap-0.5">
-                              <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
-                              {language === 'hi' ? 'सत्यापित' : 'Verified'}
-                            </span>
-                          ) : (
-                            <span className="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-md text-[9px] font-bold inline-flex items-center gap-0.5">
-                              <AlertCircle className="w-2.5 h-2.5 text-amber-600" />
-                              {language === 'hi' ? 'लंबित' : 'Pending'}
-                            </span>
-                          )}
                         </div>
                       </div>
-                      <div className="-mt-1 -mr-1">
-                        <ActionMenu
-                          items={[
-                            { label: language === 'hi' ? 'संपादित करें' : 'Edit', icon: <Edit3 />, onClick: () => onEdit(m) },
-                            { label: language === 'hi' ? 'हटाएं' : 'Delete', icon: <Trash2 />, onClick: () => setMemberToDelete(m.id), variant: 'danger' }
-                          ]}
-                        />
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="text-[11px] text-slate-600 font-medium bg-slate-50/80 p-2 rounded-xl border border-slate-100 grid grid-cols-2 gap-y-1 gap-x-2">
-                    <p className="truncate">🏡 {language === 'hi' ? 'गाँव' : 'Village'}: <span className="font-bold text-slate-800">{m.village || '-'}</span></p>
-                    <p className="truncate">🗺️ {language === 'hi' ? 'ज़िला' : 'District'}: <span className="font-bold text-slate-800">{m.district || '-'}</span></p>
-                    <p className="truncate">📍 {language === 'hi' ? 'हाल' : 'City'}: <span className="font-bold text-slate-800">{m.city || '-'}</span></p>
-                    <p className="truncate">📱 {language === 'hi' ? 'फ़ोन' : 'Phone'}: <span className="font-bold text-slate-800">{m.phone}</span></p>
+                      {renderActions(m)}
+                    </div>
+
+                    {metaItems.length > 0 && (
+                      <div className="text-[11px] text-slate-700 font-semibold bg-slate-50/90 px-2.5 py-1.5 rounded-xl border border-slate-100 flex flex-wrap gap-x-3 gap-y-1">
+                        {metaItems.map((txt) => <span key={txt} className="truncate">{txt}</span>)}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            {/* Desktop Table View */}
             <div className="hidden md:block ios-glass-card overflow-hidden">
               <table className="w-full text-xs text-left text-slate-700">
                 <thead className="text-[11px] font-extrabold uppercase bg-slate-100 text-slate-800">
                   <tr>
-                    <th className="p-3">{language === 'hi' ? 'सदस्य का नाम' : 'Member Name'}</th>
-                    <th className="p-3">{language === 'hi' ? 'गोत्र' : 'Gotra'}</th>
-                    <th className="p-3">{language === 'hi' ? 'मूल गाँव / शहर' : 'Village / City'}</th>
-                    <th className="p-3">{language === 'hi' ? 'संपर्क' : 'Contact'}</th>
-                    <th className="p-3">{language === 'hi' ? 'स्थिति' : 'Status'}</th>
-                    <th className="p-3 text-right">{language === 'hi' ? 'कार्रवाई' : 'Actions'}</th>
+                    <th className="p-3">{isHi ? 'सदस्य का नाम' : 'Member Name'}</th>
+                    <th className="p-3">{isHi ? 'गोत्र' : 'Gotra'}</th>
+                    <th className="p-3">{isHi ? 'मूल गाँव / शहर' : 'Village / City'}</th>
+                    <th className="p-3">{isHi ? 'संपर्क' : 'Contact'}</th>
+                    <th className="p-3">{isHi ? 'स्थिति' : 'Status'}</th>
+                    <th className="p-3 text-right">{isHi ? 'कार्रवाई' : 'Actions'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {filteredMembers.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/50">
                       <td className="p-3">
-                        <div className="font-bold text-slate-900">{m.name}</div>
-                        {m.guardianName && <div className="text-[10px] text-slate-500 font-medium mt-0.5">{m.guardianName}</div>}
-                      </td>
-                      <td className="p-3"><span className="ios-badge-gotra text-[11px] font-extrabold px-2 py-0.5 rounded-full">{m.gotra}</span></td>
-                      <td className="p-3">{m.village || m.city}, {m.state || ''}</td>
-                      <td className="p-3">
-                        <div className="font-mono text-slate-900">{m.phone}</div>
-                        {m.email && <div className="text-[10px] text-blue-600 font-sans truncate max-w-[140px]">{m.email}</div>}
-                      </td>
-                      <td className="p-3">
-                        {m.status === 'verified' ? (
-                          <span className="ios-badge-verified px-2 py-0.5 rounded-full text-[10px] font-bold">{language === 'hi' ? 'सत्यापित' : 'Verified'}</span>
-                        ) : (
-                          <span className="bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full text-[10px] font-bold">{language === 'hi' ? 'लंबित' : 'Pending'}</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-right">
-                        <div className="flex items-center justify-end">
-                          <ActionMenu
-                            items={[
-                              { label: language === 'hi' ? 'संपादित करें' : 'Edit', icon: <Edit3 />, onClick: () => onEdit(m) },
-                              { label: language === 'hi' ? 'हटाएं' : 'Delete', icon: <Trash2 />, onClick: () => setMemberToDelete(m.id), variant: 'danger' }
-                            ]}
-                          />
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <span>{displayNameWithoutGotra(m.name, m.gotra)}</span>
+                          {m.appRole === 'admin' && <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded text-[9.5px] font-black">🛡️ Admin</span>}
                         </div>
+                        {cleanVal(m.guardianName) && <div className="text-[10px] text-slate-500 mt-0.5">{formatGuardian(m.guardianName || '', language)}</div>}
                       </td>
+                      <td className="p-3">
+                        <span className="ios-badge-gotra text-[11px] font-extrabold px-2 py-0.5 rounded-full">
+                          {formatGotra(m.gotra, language) || '-'}
+                        </span>
+                      </td>
+                      <td className="p-3">{formatVillage(cleanVal(m.village), language) || formatCity(cleanVal(m.city), language) || '-'}</td>
+                      <td className="p-3">
+                        <div className="font-mono text-slate-900">{cleanVal(m.phone) || '-'}</div>
+                        {m.email && <div className="text-[10px] text-blue-600 truncate max-w-[140px]">{m.email}</div>}
+                      </td>
+                      <td className="p-3">{statusBadge(m.status)}</td>
+                      <td className="p-3 text-right">{renderActions(m)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -186,13 +219,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({
 
       <ConfirmModal
         isOpen={!!memberToDelete}
-        title={language === 'hi' ? 'सदस्य को हटाएं?' : 'Delete Member?'}
-        message={language === 'hi' ? 'क्या आप वाकई इस सदस्य को हटाना चाहते हैं? यह डेटा वापस नहीं लाया जा सकेगा।' : 'Are you sure you want to delete this member? This action cannot be undone.'}
-        confirmText={language === 'hi' ? 'हाँ, हटाएं' : 'Yes, Delete'}
-        cancelText={language === 'hi' ? 'रद्द करें' : 'Cancel'}
-        onConfirm={() => {
-          if (memberToDelete) onDelete(memberToDelete);
-        }}
+        title={isHi ? 'सदस्य को हटाएं?' : 'Delete Member?'}
+        message={isHi ? 'क्या आप वाकई इस सदस्य को हटाना चाहते हैं? यह डेटा वापस नहीं लाया जा सकेगा।' : 'Are you sure you want to delete this member? This action cannot be undone.'}
+        confirmText={isHi ? 'हाँ, हटाएं' : 'Yes, Delete'}
+        cancelText={isHi ? 'रद्द करें' : 'Cancel'}
+        onConfirm={() => { if (memberToDelete) onDelete(memberToDelete); setMemberToDelete(null); }}
         onCancel={() => setMemberToDelete(null)}
       />
     </div>

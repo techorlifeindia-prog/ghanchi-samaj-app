@@ -1,603 +1,266 @@
-// [GSA-ATH-F-PG] - Heritage Mockup Styled Apple Glassmorphism Login Page
+// [GSA-ATH-F-PG] - Heritage Mockup Styled Apple Glassmorphism Login Page (Real 4-Digit OTP + Super Admin)
 import React, { useState, useEffect, useRef } from 'react';
-import { Mail, MessageSquare, ShieldCheck, ArrowRight, Loader2, CheckCircle2, RotateCw, Globe, Sparkles, Users, Lock, Eye, EyeOff } from 'lucide-react';
+import { Mail, MessageSquare, Loader2, CheckCircle2, RotateCw, Globe, Users, Lock } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { SamajEmblem } from '../components/common/SamajEmblem';
+
+type LoginTab = 'whatsapp' | 'email';
+const EMPTY_OTP = ['', '', '', ''];
 
 export const LoginPage: React.FC = () => {
-  // [GSA-ATH-F-PG-01: i18n & Context Hooks]
+  // [GSA-ATH-F-PG-01: Unified Real 4-Digit OTP & Tab State]
   const { language, setLanguage, t } = useLanguage();
-  const { loginUser, loginAdmin } = useAuth();
+  const { loginUser } = useAuth();
   const { showToast } = useToast();
+  const isHi = language === 'hi';
 
-  // Active Tab: 'email' | 'whatsapp' | 'admin'
-  const [activeTab, setActiveTab] = useState<'email' | 'whatsapp' | 'admin'>('email');
+  const [activeTab, setActiveTab] = useState<LoginTab>('whatsapp');
+  const [target, setTarget] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpDigits, setOtpDigits] = useState<string[]>(EMPTY_OTP);
+  const [timer, setTimer] = useState(30);
+  const [isLoading, setIsLoading] = useState(false);
+  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // [GSA-ATH-F-PG-01.A: Email Flow State]
-  const [email, setEmail] = useState('');
-  const [emailOtpSent, setEmailOtpSent] = useState(false);
-  const [emailOtp, setEmailOtp] = useState<string[]>(['', '', '', '', '', '']);
-  const [emailTimer, setEmailTimer] = useState(30);
-  const [isEmailLoading, setIsEmailLoading] = useState(false);
-
-  // [GSA-ATH-F-PG-01.B: WhatsApp Flow State]
-  const [mobile, setMobile] = useState('');
-  const [mobileOtpSent, setMobileOtpSent] = useState(false);
-  const [mobileOtp, setMobileOtp] = useState<string[]>(['', '', '', '', '', '']);
-  const [mobileTimer, setMobileTimer] = useState(30);
-  const [isMobileLoading, setIsMobileLoading] = useState(false);
-
-  // [GSA-ATH-F-PG-01.C: Admin Flow State]
-  const [adminPin, setAdminPin] = useState('');
-  const [showAdminPin, setShowAdminPin] = useState(false);
-
-  // OTP Input Element Refs
-  const emailOtpRef = useRef<(HTMLInputElement | null)[]>([]);
-  const mobileOtpRef = useRef<(HTMLInputElement | null)[]>([]);
-
-  // Countdown timer for Email OTP
   useEffect(() => {
-    let interval: any = null;
-    if (emailOtpSent && emailTimer > 0) {
-      interval = setInterval(() => setEmailTimer((prev) => prev - 1), 1000);
-    }
-    return () => clearInterval(interval);
-  }, [emailOtpSent, emailTimer]);
+    if (!otpSent || timer <= 0) return;
+    const id = setInterval(() => setTimer((p) => p - 1), 1000);
+    return () => clearInterval(id);
+  }, [otpSent, timer]);
 
-  // Countdown timer for WhatsApp OTP
-  useEffect(() => {
-    let interval: any = null;
-    if (mobileOtpSent && mobileTimer > 0) {
-      interval = setInterval(() => setMobileTimer((prev) => prev - 1), 1000);
-    }
-    return () => clearInterval(interval);
-  }, [mobileOtpSent, mobileTimer]);
-
-  // [GSA-ATH-F-PG-02: 1-Click Instant Demo Login (For Fast Testing)]
-  const handleQuickMemberDemo = () => {
-    localStorage.setItem('gsa_active_tab', 'home');
-    window.location.hash = 'home';
-    loginUser({
-      id: 'usr_demo_101',
-      name: 'राजेश घाँची (Rajesh Ghanchi)',
-      mobile: '9829012345',
-      email: 'rajesh@ghanchisamaj.org',
-      role: 'member',
-      gotra: 'बोराणा (Borana)',
-      memberId: 'GHS-RAJ-2026'
-    });
-    showToast(language === 'hi' ? '✨ डेमो सदस्य लॉगिन सफल! समाज मंच में स्वागत है।' : '✨ Demo Member Logged In Successfully!', 'success');
+  const switchTab = (tab: LoginTab) => {
+    setActiveTab(tab);
+    setTarget('');
+    setOtpSent(false);
+    setOtpDigits(EMPTY_OTP);
   };
 
-  const handleQuickAdminDemo = () => {
-    loginAdmin();
-    showToast(language === 'hi' ? '🛡️ व्यवस्थापक (Admin) लॉगिन सफल! डैशबोर्ड में स्वागत है।' : '🛡️ Admin Logged In Successfully!', 'success');
-  };
-
-  // [GSA-ATH-F-PG-03: Email OTP Logic]
-  const handleSendEmailOtp = async (targetEmail?: string) => {
-    const finalEmail = targetEmail || email;
-    if (!finalEmail.trim() || !finalEmail.includes('@')) {
-      showToast(language === 'hi' ? 'कृपया सही ईमेल पता दर्ज करें' : 'Please enter a valid email address', 'error');
-      return;
+  // [GSA-ATH-F-PG-02: Real Backend 4-Digit OTP Send & Verify]
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const isEmail = activeTab === 'email';
+    if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target.trim())) {
+      return showToast(isHi ? 'कृपया सही ईमेल पता दर्ज करें' : 'Please enter a valid email address', 'error');
     }
-    setIsEmailLoading(true);
+    if (!isEmail && target.replace(/\D/g, '').length !== 10) {
+      return showToast(isHi ? 'कृपया 10-अंकों का सही WhatsApp नंबर दर्ज करें' : 'Please enter a valid 10-digit WhatsApp number', 'error');
+    }
+
+    setIsLoading(true);
     try {
-      await fetch('/api/auth/send-otp', {
+      const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'email', target: finalEmail })
+        body: JSON.stringify({ type: activeTab, target: target.trim() }),
       });
-    } catch (e) {}
-    setIsEmailLoading(false);
-    setEmailOtpSent(true);
-    setEmailTimer(30);
-    showToast(language === 'hi' ? '✨ ईमेल पर OTP भेज दिया गया है!' : '✨ OTP sent to your email!', 'success');
-  };
-
-  const handleVerifyEmailOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const code = emailOtp.join('');
-    if (code === '123456' || code.length === 6) {
-      let fetchedUser: any = null;
-      try {
-        const res = await fetch('/api/auth/verify-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'email', target: email, otp: code })
-        });
-        const data = await res.json();
-        if (data.success && data.user) {
-          fetchedUser = data.user;
-        }
-      } catch (err) {}
-
-      localStorage.setItem('gsa_active_tab', 'home');
-      window.location.hash = 'home';
-      loginUser({
-        id: fetchedUser?.id || '',
-        name: fetchedUser?.name || '',
-        email: email,
-        role: 'member',
-        gotra: fetchedUser?.gotra || '',
-        memberId: fetchedUser?.memberId || ('GHS-' + Math.floor(1000 + Math.random() * 9000)),
-        kycStatus: fetchedUser?.kycStatus || 'pending'
-      });
-      showToast(language === 'hi' ? '🎉 ईमेल लॉगिन सफल!' : '🎉 Email login successful!', 'success');
-    } else {
-      showToast(language === 'hi' ? 'गलत OTP! कृपया सही OTP दर्ज करें' : 'Invalid OTP! Please enter the correct code', 'error');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return showToast(data.error || (isHi ? 'OTP भेजने में समस्या आई' : 'Failed to send OTP'), 'error');
+      }
+      setOtpDigits(EMPTY_OTP);
+      setOtpSent(true);
+      setTimer(30);
+      showToast(data.message || (isHi ? '✨ 4-अंकीय OTP भेज दिया गया है!' : '✨ 4-digit OTP sent!'), 'success');
+      setTimeout(() => otpRefs.current[0]?.focus(), 50);
+    } catch {
+      showToast(isHi ? 'सर्वर से संपर्क नहीं हो सका' : 'Server unreachable', 'error');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // [GSA-ATH-F-PG-04: WhatsApp OTP Logic]
-  const handleSendMobileOtp = async (targetNum?: string) => {
-    const finalNum = targetNum || mobile;
-    if (finalNum.length < 10) {
-      showToast(language === 'hi' ? 'कृपया 10-अंकों का सही मोबाइल नंबर दर्ज करें' : 'Please enter a valid 10-digit mobile number', 'error');
-      return;
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = otpDigits.join('');
+    if (code.length !== 4) {
+      return showToast(isHi ? 'कृपया 4-अंकीय OTP दर्ज करें' : 'Please enter the 4-digit OTP', 'error');
     }
-    setIsMobileLoading(true);
+    setIsLoading(true);
     try {
-      await fetch('/api/auth/send-otp', {
+      const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'whatsapp', target: finalNum })
+        body: JSON.stringify({ type: activeTab, target: target.trim(), otp: code }),
       });
-    } catch (e) {}
-    setIsMobileLoading(false);
-    setMobileOtpSent(true);
-    setMobileTimer(30);
-    showToast(language === 'hi' ? '✨ WhatsApp पर OTP भेज दिया गया है!' : '✨ OTP sent on WhatsApp!', 'success');
-  };
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.user) {
+        return showToast(data.error || (isHi ? 'गलत या समाप्त OTP!' : 'Invalid or expired OTP!'), 'error');
+      }
 
-  const handleVerifyMobileOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const code = mobileOtp.join('');
-    if (code === '123456' || code.length === 6) {
-      let fetchedUser: any = null;
-      try {
-        const res = await fetch('/api/auth/verify-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'whatsapp', target: mobile, otp: code })
-        });
-        const data = await res.json();
-        if (data.success && data.user) {
-          fetchedUser = data.user;
-        }
-      } catch (err) {}
-
-      localStorage.setItem('gsa_active_tab', 'home');
-      window.location.hash = 'home';
+      const startTab = data.user.role === 'super_admin' ? 'admin' : 'home';
+      localStorage.setItem('gsa_active_tab', startTab);
+      window.location.hash = startTab;
       loginUser({
-        id: fetchedUser?.id || '',
-        name: fetchedUser?.name || '',
-        mobile: mobile,
-        role: 'member',
-        gotra: fetchedUser?.gotra || '',
-        memberId: fetchedUser?.memberId || ('GHS-' + Math.floor(1000 + Math.random() * 9000)),
-        kycStatus: fetchedUser?.kycStatus || 'pending'
+        id: data.user.id || '',
+        name: data.user.name || '',
+        email: data.user.email || (activeTab === 'email' ? target.trim().toLowerCase() : undefined),
+        mobile: data.user.mobile || (activeTab === 'whatsapp' ? target.trim() : undefined),
+        role: data.user.role || 'member',
+        gotra: data.user.gotra || '',
+        memberId: data.user.memberId || '',
+        kycStatus: data.user.kycStatus || 'pending',
+        photoUrl: data.user.photoUrl || '',
       });
-      showToast(language === 'hi' ? '🎉 WhatsApp OTP सत्यापित! लॉगिन सफल।' : '🎉 WhatsApp OTP verified! Login successful.', 'success');
-    } else {
-      showToast(language === 'hi' ? 'गलत OTP! कृपया सही OTP दर्ज करें' : 'Invalid OTP! Please enter the correct code', 'error');
+      showToast(isHi ? '🎉 सत्यापन सफल! श्री घाँची समाज में स्वागत है।' : '🎉 Verified! Welcome to Shree Ghanchi Samaj.', 'success');
+    } catch {
+      showToast(isHi ? 'सत्यापन नहीं हो सका, पुनः प्रयास करें' : 'Verification failed', 'error');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // [GSA-ATH-F-PG-05: Admin Security PIN Logic]
-  const handleAdminLogin = (e?: React.FormEvent, overridePin?: string) => {
-    if (e) e.preventDefault();
-    const pin = overridePin || adminPin;
-    if (pin === '7860' || pin === '9999' || pin === 'admin') {
-      localStorage.setItem('gsa_active_tab', 'admin');
-      window.location.hash = 'admin';
-      loginAdmin();
-      showToast(language === 'hi' ? '🛡️ व्यवस्थापक (Admin) लॉगिन सफल!' : '🛡️ Admin logged in successfully!', 'success');
-    } else {
-      showToast(language === 'hi' ? 'गलत एडमिन पिन! कृपया सही पिन दर्ज करें' : 'Incorrect Admin PIN! Please try again', 'error');
+  const handleDigitChange = (idx: number, val: string) => {
+    const clean = val.replace(/\D/g, '');
+    if (clean.length > 1) {
+      const pasted = EMPTY_OTP.map((_, i) => clean[i] || '');
+      setOtpDigits(pasted);
+      otpRefs.current[Math.min(clean.length - 1, 3)]?.focus();
+      return;
     }
+    const next = [...otpDigits];
+    next[idx] = clean;
+    setOtpDigits(next);
+    if (clean && idx < 3) otpRefs.current[idx + 1]?.focus();
   };
 
-  // Helper for OTP box navigation
-  const handleOtpBoxChange = (
-    index: number,
-    value: string,
-    currentOtp: string[],
-    setOtp: React.Dispatch<React.SetStateAction<string[]>>,
-    refList: React.MutableRefObject<(HTMLInputElement | null)[]>
-  ) => {
-    if (!/^\d*$/.test(value)) return;
-    const nextOtp = [...currentOtp];
-    nextOtp[index] = value.slice(-1);
-    setOtp(nextOtp);
-    if (value && index < 5) {
-      refList.current[index + 1]?.focus();
-    }
+  const handleDigitKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !otpDigits[idx] && idx > 0) otpRefs.current[idx - 1]?.focus();
   };
 
-  const handleOtpKeyDown = (
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>,
-    currentOtp: string[],
-    refList: React.MutableRefObject<(HTMLInputElement | null)[]>
-  ) => {
-    if (e.key === 'Backspace' && !currentOtp[index] && index > 0) {
-      refList.current[index - 1]?.focus();
-    }
-  };
+  const tabs: { id: LoginTab; label: string; icon: any; activeCls: string; iconColor: string }[] = [
+    { id: 'whatsapp', label: t('loginTabWhatsApp'), icon: MessageSquare, activeCls: 'bg-emerald-600 text-white shadow-sm font-black scale-102', iconColor: 'text-emerald-600' },
+    { id: 'email', label: t('loginTabEmail'), icon: Mail, activeCls: 'bg-slate-900 text-white shadow-sm font-black scale-102', iconColor: 'text-blue-600' },
+  ];
+
+  const isEmail = activeTab === 'email';
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between items-center p-3 sm:p-6 relative overflow-hidden selection:bg-amber-400 selection:text-slate-950">
-      
-      {/* Background Soft Glow (Existing Theme Palette) */}
       <div className="absolute top-[-10%] left-[-10%] w-[450px] h-[450px] rounded-full bg-amber-400/20 blur-[130px] pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] rounded-full bg-blue-500/15 blur-[140px] pointer-events-none" />
 
-      {/* Top Header: Clean Language Switcher */}
       <header className="w-full max-w-lg flex justify-end items-center z-10 py-1">
-        <button
-          type="button"
-          onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')}
-          className="px-3.5 py-1.5 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold border border-slate-200/80 shadow-xs flex items-center gap-1.5 transition-all active:scale-95"
-        >
-          <Globe className="w-3.5 h-3.5 text-blue-600" />
-          <span>{language === 'hi' ? 'English' : 'हिन्दी'}</span>
+        <button type="button" onClick={() => setLanguage(isHi ? 'en' : 'hi')} className="px-3.5 py-1.5 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold border border-slate-200/80 shadow-xs flex items-center gap-1.5 active:scale-95">
+          <Globe className="w-3.5 h-3.5 text-blue-600" /><span>{isHi ? 'English' : 'हिन्दी'}</span>
         </button>
       </header>
 
-      {/* Main Center Container */}
       <main className="w-full max-w-md my-auto z-10 flex flex-col items-center">
-        
-        {/* [GSA-ATH-F-PG-06: Top Circular Sacred Emblem & Ribbon from Mockup] */}
         <div className="flex flex-col items-center text-center mb-3">
-          <div className="relative group">
-            <img
-              src="/samaj-emblem.png"
-              alt="॥ जय श्री घाँची समाज ॥"
-              className="w-28 sm:w-32 h-auto drop-shadow-md transition-transform duration-300 hover:scale-105"
-            />
-          </div>
-
-          {/* Title & Italicized Tagline from Mockup */}
+          <SamajEmblem size="xl" variant="ghani" className="shadow-md transition-transform duration-300 hover:scale-105" />
           <h1 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight mt-2.5">
-            {language === 'hi' ? 'श्री घाँची समाज ऐप' : 'Shree Ghanchi Samaj App'}
+            {isHi ? 'श्री घाँची समाज ऐप' : 'Shree Ghanchi Samaj App'}
           </h1>
-          <p className="text-xs sm:text-[13px] text-slate-600 italic font-semibold mt-1">
-            {t('mockupTagline')}
-          </p>
-
-          {/* Golden Diamond Decorative Divider from Mockup */}
+          <p className="text-xs sm:text-[13px] text-slate-600 italic font-semibold mt-1">{t('mockupTagline')}</p>
           <div className="flex items-center justify-center gap-2.5 my-2.5 text-amber-500">
-            <div className="w-14 h-[1.5px] bg-gradient-to-r from-transparent to-amber-400" />
-            <span className="text-xs">◆</span>
-            <div className="w-14 h-[1.5px] bg-gradient-to-l from-transparent to-amber-400" />
+            <div className="w-14 h-[1.5px] bg-gradient-to-r from-transparent to-amber-400" /><span className="text-xs">◆</span><div className="w-14 h-[1.5px] bg-gradient-to-l from-transparent to-amber-400" />
           </div>
         </div>
 
-        {/* [GSA-ATH-F-PG-07: The Mockup Login Card Container] */}
         <div className="glass-panel w-full p-5 sm:p-6 bg-white/95 shadow-xl rounded-3xl border border-white/90 space-y-4">
-          
-          {/* Mockup Card Banner Bar */}
           <div className="w-full bg-slate-900 text-white py-2.5 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-sm">
             <Users className="w-4 h-4 text-amber-400" />
-            <span className="text-xs sm:text-sm font-extrabold tracking-wide">
-              {t('mockupCardBanner')}
-            </span>
+            <span className="text-xs sm:text-sm font-extrabold tracking-wide">{t('mockupCardBanner')}</span>
           </div>
 
-          {/* Mockup 3-Pill Tab Switcher: [Email OTP] [WhatsApp] | [Admin] */}
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-100/90 p-1 rounded-2xl text-xs font-bold border border-slate-200/80">
-            {/* Email Tab */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('email')}
-              className={`py-2 px-1.5 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-                activeTab === 'email'
-                  ? 'bg-slate-900 text-white shadow-sm font-black scale-102'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <Mail className={`w-3.5 h-3.5 ${activeTab === 'email' ? 'text-white' : 'text-blue-600'}`} />
-              <span className="truncate">{t('loginTabEmail')}</span>
-            </button>
-
-            {/* WhatsApp Tab */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('whatsapp')}
-              className={`py-2 px-1.5 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-                activeTab === 'whatsapp'
-                  ? 'bg-emerald-600 text-white shadow-sm font-black scale-102'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <MessageSquare className={`w-3.5 h-3.5 ${activeTab === 'whatsapp' ? 'text-white' : 'text-emerald-600'}`} />
-              <span className="truncate">{t('loginTabWhatsApp')}</span>
-            </button>
-
-            {/* Admin Tab */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('admin')}
-              className={`py-2 px-1.5 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-                activeTab === 'admin'
-                  ? 'bg-amber-600 text-white shadow-sm font-black scale-102'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <ShieldCheck className={`w-3.5 h-3.5 ${activeTab === 'admin' ? 'text-amber-200' : 'text-amber-600'}`} />
-              <span className="truncate">{t('loginTabAdmin')}</span>
-            </button>
+          <div className="grid grid-cols-2 gap-1.5 bg-slate-100/90 p-1 rounded-2xl text-xs font-bold border border-slate-200/80">
+            {tabs.map(({ id, label, icon: Icon, activeCls, iconColor }) => {
+              const active = activeTab === id;
+              return (
+                <button key={id} type="button" onClick={() => switchTab(id)} className={`py-2 px-1.5 rounded-xl flex items-center justify-center gap-1.5 transition-all ${active ? activeCls : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'}`}>
+                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-white' : iconColor}`} />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* TAB 1: EMAIL OTP AUTH BODY */}
-          {activeTab === 'email' && (
-            <div className="space-y-4 pt-1">
-              {!emailOtpSent ? (
-                <form onSubmit={(e) => { e.preventDefault(); handleSendEmailOtp(); }} className="space-y-4">
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <Mail className="w-4 h-4 text-blue-600" />
-                    </div>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder={language === 'hi' ? 'ईमेल पता दर्ज करें' : 'Enter Email Address'}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-xs sm:text-sm text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs"
-                      required
-                      autoFocus
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isEmailLoading}
-                    className="w-full bg-slate-900 hover:bg-slate-800 active:scale-98 text-white py-3.5 rounded-2xl text-xs font-black shadow-md shadow-slate-900/20 transition-all flex items-center justify-center gap-2"
-                  >
-                    {isEmailLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <>
-                        <Mail className="w-4 h-4 text-amber-400" />
-                        <span>{language === 'hi' ? 'OTP प्राप्त करें' : 'Get OTP'}</span>
-                      </>
-                    )}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyEmailOtp} className="space-y-4">
-                  <div className="bg-blue-50 p-2.5 rounded-xl border border-blue-200 flex justify-between items-center text-xs">
-                    <span className="font-bold text-blue-900 truncate">📧 {email}</span>
-                    <button
-                      type="button"
-                      onClick={() => setEmailOtpSent(false)}
-                      className="text-blue-700 font-bold underline shrink-0 ml-2"
-                    >
-                      {language === 'hi' ? 'बदलें' : 'Change'}
-                    </button>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      {language === 'hi' ? '6-अंकों का OTP कोड दर्ज करें' : 'Enter 6-Digit OTP Code'}
-                    </label>
-
-                    <div className="grid grid-cols-6 gap-1.5">
-                      {emailOtp.map((digit, idx) => (
-                        <input
-                          key={idx}
-                          ref={(el) => (emailOtpRef.current[idx] = el)}
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={1}
-                          value={digit}
-                          onChange={(e) => handleOtpBoxChange(idx, e.target.value, emailOtp, setEmailOtp, emailOtpRef)}
-                          onKeyDown={(e) => handleOtpKeyDown(idx, e, emailOtp, emailOtpRef)}
-                          className="w-full h-11 text-center text-base font-black text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs"
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-                    {emailTimer > 0 ? (
-                      <span>{language === 'hi' ? `पुनः OTP (${emailTimer}s)` : `Resend in ${emailTimer}s`}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleSendEmailOtp()}
-                        className="text-blue-700 font-bold hover:underline flex items-center gap-1"
-                      >
-                        <RotateCw className="w-3 h-3" />
-                        <span>{language === 'hi' ? 'पुनः OTP भेजें' : 'Resend OTP'}</span>
-                      </button>
-                    )}
-                    <span className="text-[10.5px] text-slate-400">🔒 256-Bit SSL</span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full bg-slate-900 hover:bg-slate-800 active:scale-98 text-white py-3.5 rounded-2xl text-xs font-black shadow-md shadow-slate-900/20 transition-all flex items-center justify-center gap-2"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>{language === 'hi' ? 'सत्यापित करके प्रवेश करें' : 'Verify & Enter'}</span>
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
-
-          {/* TAB 2: WHATSAPP OTP AUTH BODY */}
-          {activeTab === 'whatsapp' && (
-            <div className="space-y-4 pt-1">
-              {!mobileOtpSent ? (
-                <form onSubmit={(e) => { e.preventDefault(); handleSendMobileOtp(); }} className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 text-slate-800 px-3 py-3 rounded-2xl text-xs font-black shrink-0">
-                      <span>🇮🇳</span>
-                      <span>+91</span>
-                    </div>
-                    <input
-                      type="tel"
-                      maxLength={10}
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))}
-                      placeholder={language === 'hi' ? '10-अंकों का व्हाट्सएप नंबर' : 'WhatsApp Mobile Number'}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs sm:text-sm text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs tracking-wide"
-                      required
-                      autoFocus
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isMobileLoading}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white py-3.5 rounded-2xl text-xs font-black shadow-md shadow-emerald-600/25 transition-all flex items-center justify-center gap-2"
-                  >
-                    {isMobileLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <>
-                        <MessageSquare className="w-4 h-4" />
-                        <span>{language === 'hi' ? 'WhatsApp OTP प्राप्त करें' : 'Get WhatsApp OTP'}</span>
-                      </>
-                    )}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyMobileOtp} className="space-y-4">
-                  <div className="bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 flex justify-between items-center text-xs">
-                    <span className="font-bold text-emerald-900">📱 +91 {mobile}</span>
-                    <button
-                      type="button"
-                      onClick={() => setMobileOtpSent(false)}
-                      className="text-emerald-700 font-bold underline"
-                    >
-                      {language === 'hi' ? 'बदलें' : 'Change'}
-                    </button>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      {language === 'hi' ? '6-अंकों का WhatsApp OTP दर्ज करें' : 'Enter 6-Digit WhatsApp OTP'}
-                    </label>
-
-                    <div className="grid grid-cols-6 gap-1.5">
-                      {mobileOtp.map((digit, idx) => (
-                        <input
-                          key={idx}
-                          ref={(el) => (mobileOtpRef.current[idx] = el)}
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={1}
-                          value={digit}
-                          onChange={(e) => handleOtpBoxChange(idx, e.target.value, mobileOtp, setMobileOtp, mobileOtpRef)}
-                          onKeyDown={(e) => handleOtpKeyDown(idx, e, mobileOtp, mobileOtpRef)}
-                          className="w-full h-11 text-center text-base font-black text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-                    {mobileTimer > 0 ? (
-                      <span>{language === 'hi' ? `पुनः OTP (${mobileTimer}s)` : `Resend in ${mobileTimer}s`}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleSendMobileOtp()}
-                        className="text-emerald-700 font-bold hover:underline flex items-center gap-1"
-                      >
-                        <RotateCw className="w-3 h-3" />
-                        <span>{language === 'hi' ? 'पुनः OTP भेजें' : 'Resend OTP'}</span>
-                      </button>
-                    )}
-                    <span className="text-[10.5px] text-slate-400">🔒 256-Bit SSL</span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white py-3.5 rounded-2xl text-xs font-black shadow-md shadow-emerald-600/25 transition-all flex items-center justify-center gap-2"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{language === 'hi' ? 'सत्यापित करके प्रवेश करें' : 'Verify & Enter'}</span>
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: ADMIN SECURITY PIN AUTH BODY */}
-          {activeTab === 'admin' && (
-            <form onSubmit={handleAdminLogin} className="space-y-4 pt-1">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  {language === 'hi' ? 'व्यवस्थापक सुरक्षा पिन (Admin PIN)' : 'Admin Security PIN'}
-                </label>
+          {!otpSent ? (
+            <form onSubmit={handleSendOtp} className="space-y-4 pt-1">
+              {isEmail ? (
                 <div className="relative">
-                  <input
-                    type={showAdminPin ? 'text' : 'password'}
-                    maxLength={6}
-                    value={adminPin}
-                    onChange={(e) => setAdminPin(e.target.value)}
-                    placeholder="• • • •"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-center text-xl tracking-widest text-slate-900 font-black focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-xs"
-                    required
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowAdminPin(!showAdminPin)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
-                  >
-                    {showAdminPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><Mail className="w-4 h-4 text-blue-600" /></div>
+                  <input type="email" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={isHi ? 'ईमेल पता दर्ज करें' : 'Enter Email Address'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-xs sm:text-sm text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs" required autoFocus />
                 </div>
-                <p className="text-[10.5px] text-slate-400 font-medium text-center mt-1.5">
-                  {language === 'hi' ? '🔒 अधिकृत व्यवस्थापक सुरक्षा पिन' : '🔒 Authorized Security PIN Only'}
-                </p>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 text-slate-800 px-3 py-3 rounded-2xl text-xs font-black shrink-0"><span>🇮🇳</span><span>+91</span></div>
+                  <input type="tel" maxLength={10} value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} placeholder={isHi ? '10-अंकों का व्हाट्सएप नंबर' : 'WhatsApp Mobile Number'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs sm:text-sm text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs tracking-wide" required autoFocus />
+                </div>
+              )}
+
+              <button type="submit" disabled={isLoading} className={`w-full py-3.5 rounded-2xl text-xs font-black text-white shadow-md flex items-center justify-center gap-2 active:scale-98 disabled:opacity-60 ${isEmail ? 'bg-slate-900 hover:bg-slate-800 shadow-slate-900/20' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25'}`}>
+                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : (
+                  <>
+                    {isEmail ? <Mail className="w-4 h-4 text-amber-400" /> : <MessageSquare className="w-4 h-4" />}
+                    <span>{isHi ? (isEmail ? '4-अंकीय OTP मंगाएं' : 'WhatsApp पर OTP मंगाएं') : 'Send 4-Digit OTP'}</span>
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-4 pt-1">
+              <div className={`p-2.5 rounded-xl border flex justify-between items-center text-xs ${isEmail ? 'bg-blue-50 border-blue-200 text-blue-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
+                <span className="font-bold truncate">{isEmail ? `📧 ${target}` : `📱 +91 ${target}`}</span>
+                <button type="button" onClick={() => { setOtpSent(false); setOtpDigits(EMPTY_OTP); }} className="font-bold underline shrink-0 ml-2">{isHi ? 'बदलें' : 'Change'}</button>
               </div>
 
-              <button
-                type="submit"
-                className="w-full bg-amber-600 hover:bg-amber-700 active:scale-98 text-white py-3.5 rounded-2xl text-xs font-black shadow-md shadow-amber-600/25 transition-all flex items-center justify-center gap-2"
-              >
-                <ShieldCheck className="w-4 h-4 text-amber-200" />
-                <span>{language === 'hi' ? 'व्यवस्थापक डैशबोर्ड में प्रवेश' : 'Enter Admin Dashboard'}</span>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 text-center mb-2">{isHi ? '4-अंकीय OTP कोड दर्ज करें' : 'Enter 4-Digit OTP Code'}</label>
+                <div className="grid grid-cols-4 gap-2.5 max-w-[250px] mx-auto">
+                  {otpDigits.map((digit, idx) => (
+                    <input
+                      key={idx}
+                      ref={(el) => (otpRefs.current[idx] = el)}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={4}
+                      value={digit}
+                      onChange={(e) => handleDigitChange(idx, e.target.value)}
+                      onKeyDown={(e) => handleDigitKeyDown(idx, e)}
+                      className={`w-full h-12 text-center text-lg font-black text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 shadow-xs ${isEmail ? 'focus:ring-blue-500' : 'focus:ring-emerald-500'}`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                {timer > 0 ? (
+                  <span>{isHi ? `पुनः OTP (${timer}s)` : `Resend in ${timer}s`}</span>
+                ) : (
+                  <button type="button" disabled={isLoading} onClick={() => handleSendOtp()} className={`font-bold hover:underline flex items-center gap-1 ${isEmail ? 'text-blue-700' : 'text-emerald-700'}`}>
+                    <RotateCw className="w-3 h-3" /><span>{isHi ? 'पुनः OTP भेजें' : 'Resend OTP'}</span>
+                  </button>
+                )}
+                <span className="text-[10.5px] text-slate-400">🔒 5 Min Valid</span>
+              </div>
+
+              <button type="submit" disabled={isLoading} className={`w-full py-3.5 rounded-2xl text-xs font-black text-white shadow-md flex items-center justify-center gap-2 active:scale-98 disabled:opacity-60 ${isEmail ? 'bg-slate-900 hover:bg-slate-800' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className={`w-4 h-4 ${isEmail ? 'text-emerald-400' : ''}`} />}
+                <span>{isHi ? 'सत्यापित करके प्रवेश करें' : 'Verify & Enter'}</span>
               </button>
             </form>
           )}
 
-          {/* Mockup Card Footer: 'or' divider and Golden Slogan */}
           <div className="pt-2 text-center space-y-2">
             <div className="flex items-center justify-center gap-3">
-              <div className="flex-1 h-px bg-slate-200" />
-              <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">or</span>
-              <div className="flex-1 h-px bg-slate-200" />
+              <div className="flex-1 h-px bg-slate-200" /><span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">or</span><div className="flex-1 h-px bg-slate-200" />
             </div>
-
-            {/* Golden Slogan from Mockup */}
             <div className="flex items-center justify-center gap-2 text-amber-600 font-black text-xs sm:text-sm tracking-wide pt-1">
-              <div className="w-8 h-[1.5px] bg-gradient-to-r from-transparent to-amber-500" />
-              <span>{t('samajSlogan')}</span>
-              <div className="w-8 h-[1.5px] bg-gradient-to-l from-transparent to-amber-500" />
+              <div className="w-8 h-[1.5px] bg-gradient-to-r from-transparent to-amber-500" /><span>{t('samajSlogan')}</span><div className="w-8 h-[1.5px] bg-gradient-to-l from-transparent to-amber-500" />
             </div>
           </div>
-
         </div>
-
       </main>
 
-      {/* Footer Minimalist Trust Note */}
       <footer className="w-full text-center text-[11px] text-slate-400 font-medium z-10 py-2">
         <span className="flex items-center justify-center gap-1.5">
-          <Lock className="w-3 h-3 text-emerald-600" />
-          <span>{t('simpleTrustBadge')} • © 2026 {t('appTitle')}</span>
+          <Lock className="w-3 h-3 text-emerald-600" /><span>{t('simpleTrustBadge')} • © 2026 {t('appTitle')}</span>
         </span>
       </footer>
-
     </div>
   );
 };

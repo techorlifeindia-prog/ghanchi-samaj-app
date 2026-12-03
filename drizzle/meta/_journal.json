@@ -22,6 +22,20 @@
       "when": 1795519517610,
       "tag": "0002_third_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796231510667,
+      "tag": "0003_pale_spitfire",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796265221278,
+      "tag": "0004_first_doorman",
+      "breakpoints": true
     }
   ]
 }

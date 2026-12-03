@@ -7,28 +7,41 @@ const db_1 = require("./db");
 const drizzle_orm_1 = require("drizzle-orm");
 const isUuid = (val) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 exports.isUuid = isUuid;
-const cleanPhoneNum = (phone) => (phone || '').replace(/^(\+91|0)/, '').trim();
+const cleanPhoneNum = (phone) => {
+    const digits = (phone || '').replace(/\D/g, '');
+    if (digits.length > 10 && (digits.startsWith('91') || digits.startsWith('0')))
+        return digits.slice(-10);
+    return digits.length >= 6 ? digits : '';
+};
 exports.cleanPhoneNum = cleanPhoneNum;
 const stripGuardianPrefix = (text) => (text || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
-function formatAdminMemberDto(profile, phone, status, guardianOverride) {
+function formatAdminMemberDto(profile, phone, status, guardianOverride, userRole, email) {
+    const appRole = userRole === 'admin' ? 'admin' : 'member';
     return {
         id: profile.id,
         name: profile.fullName,
-        guardianName: guardianOverride || profile.fatherName || 'N/A',
+        gender: profile.gender || 'M',
+        dob: profile.dob || '',
+        bloodGroup: profile.bloodGroup || '',
+        guardianName: guardianOverride || profile.fatherName || '',
         gotra: profile.paternalGotra,
         motherGotra: profile.nanihalGotra || '',
-        village: profile.nativeVillage,
-        district: profile.nativeDistrict,
-        state: profile.currentState,
+        village: profile.nativeVillage || '',
+        district: profile.nativeDistrict || '',
+        state: profile.currentState || '',
         city: profile.currentCity || '',
+        pincode: profile.pincode || '',
+        education: profile.educationQualification || '',
         businessAddress: profile.currentAddress || '',
-        occupation: profile.professionType || '',
+        occupation: profile.professionType || profile.professionDetails || '',
         photoUrl: profile.photoUrl || '',
-        phone: phone || 'N/A',
+        phone: phone || '',
+        email: email || '',
         status: status || 'pending',
         guarantorName: profile.guarantorName,
         guarantorPhone: profile.guarantorPhone,
-        role: 'Member',
+        appRole,
+        role: appRole === 'admin' ? 'Admin' : 'Member',
     };
 }
 class AdminKycStorage {
@@ -42,6 +55,17 @@ class AdminKycStorage {
             console.error('DB Error in verifyAadhaar:', err);
             throw new Error('Failed to verify Aadhaar');
         }
+    }
+    async setMemberRole(memberId, nextRole) {
+        if (!(0, exports.isUuid)(memberId))
+            throw new Error('अमान्य सदस्य आईडी।');
+        const [profile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, memberId));
+        if (!profile)
+            throw new Error('सदस्य रिकॉर्ड नहीं मिला।');
+        if (!profile.userId)
+            throw new Error('एडमिन बनाने के लिए पहले इस सदस्य का मोबाइल नंबर जोड़ें।');
+        await db_1.db.update(schema_1.users).set({ role: nextRole }).where((0, drizzle_orm_1.eq)(schema_1.users.id, profile.userId));
+        return { id: profile.id, appRole: nextRole, role: nextRole === 'admin' ? 'Admin' : 'Member' };
     }
     async deleteMember(id) {
         try {
@@ -60,14 +84,25 @@ class AdminKycStorage {
                 id: schema_1.memberProfiles.id,
                 name: schema_1.memberProfiles.fullName,
                 gender: schema_1.memberProfiles.gender,
+                dob: schema_1.memberProfiles.dob,
+                bloodGroup: schema_1.memberProfiles.bloodGroup,
                 fatherName: schema_1.memberProfiles.fatherName,
                 spouseName: schema_1.memberProfiles.spouseName,
                 gotra: schema_1.memberProfiles.paternalGotra,
+                motherGotra: schema_1.memberProfiles.nanihalGotra,
                 village: schema_1.memberProfiles.nativeVillage,
                 district: schema_1.memberProfiles.nativeDistrict,
                 state: schema_1.memberProfiles.currentState,
                 city: schema_1.memberProfiles.currentCity,
+                pincode: schema_1.memberProfiles.pincode,
+                education: schema_1.memberProfiles.educationQualification,
+                occupation: schema_1.memberProfiles.professionType,
+                professionDetails: schema_1.memberProfiles.professionDetails,
+                businessAddress: schema_1.memberProfiles.currentAddress,
+                photoUrl: schema_1.memberProfiles.photoUrl,
+                userRole: schema_1.users.role,
                 phone: schema_1.users.phoneNumber,
+                email: schema_1.users.email,
                 status: schema_1.users.kycStatus,
             })
                 .from(schema_1.memberProfiles)
@@ -78,18 +113,30 @@ class AdminKycStorage {
                     guardianName = `W/O ${p.spouseName}`;
                 else if (p.fatherName)
                     guardianName = `${p.gender === 'M' ? 'S/O ' : p.gender === 'F' ? 'D/O ' : ''}${p.fatherName}`;
+                const appRole = p.userRole === 'admin' ? 'admin' : 'member';
                 return {
                     id: p.id,
                     name: p.name,
+                    gender: p.gender || 'M',
+                    dob: p.dob || '',
+                    bloodGroup: p.bloodGroup || '',
+                    photoUrl: p.photoUrl || '',
                     guardianName,
                     gotra: p.gotra,
-                    village: p.village,
-                    district: p.district,
-                    state: p.state,
-                    city: p.city,
-                    phone: p.phone || 'N/A',
+                    motherGotra: p.motherGotra || '',
+                    village: p.village || '',
+                    district: p.district || '',
+                    state: p.state || '',
+                    city: p.city || '',
+                    pincode: p.pincode || '',
+                    education: p.education || '',
+                    occupation: p.occupation || p.professionDetails || '',
+                    businessAddress: p.businessAddress || '',
+                    phone: p.phone || '',
+                    email: p.email || '',
                     status: p.status || 'pending',
-                    role: 'Member',
+                    appRole,
+                    role: appRole === 'admin' ? 'Admin' : 'Member',
                 };
             });
         }
@@ -122,20 +169,30 @@ class AdminKycStorage {
             const updateData = {};
             if (data.name)
                 updateData.fullName = data.name;
-            if (data.guardianName)
+            if (data.gender)
+                updateData.gender = data.gender;
+            if (data.dob !== undefined)
+                updateData.dob = data.dob || null;
+            if (data.bloodGroup !== undefined)
+                updateData.bloodGroup = data.bloodGroup || null;
+            if (data.guardianName !== undefined)
                 updateData.fatherName = stripGuardianPrefix(data.guardianName);
             if (data.gotra)
                 updateData.paternalGotra = data.gotra;
             if (data.motherGotra !== undefined)
                 updateData.nanihalGotra = data.motherGotra;
-            if (data.village)
+            if (data.village !== undefined)
                 updateData.nativeVillage = data.village;
-            if (data.district)
+            if (data.district !== undefined)
                 updateData.nativeDistrict = data.district;
-            if (data.state)
+            if (data.state !== undefined)
                 updateData.currentState = data.state;
             if (data.city !== undefined)
                 updateData.currentCity = data.city;
+            if (data.pincode !== undefined)
+                updateData.pincode = data.pincode;
+            if (data.education !== undefined)
+                updateData.educationQualification = data.education;
             if (data.businessAddress !== undefined)
                 updateData.currentAddress = data.businessAddress;
             if (data.companyName !== undefined)
@@ -150,20 +207,38 @@ class AdminKycStorage {
                 await db_1.db.update(schema_1.memberProfiles).set(updateData).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
             }
             let userRecord = null;
+            const requestedRole = data.actorRole === 'super_admin' && (data.appRole === 'admin' || data.appRole === 'member') ? data.appRole : undefined;
             if (profile.userId) {
                 const userUpdate = {};
                 if (cleanPhone)
                     userUpdate.phoneNumber = cleanPhone;
+                if (data.email)
+                    userUpdate.email = String(data.email).trim().toLowerCase();
                 if (data.status)
                     userUpdate.kycStatus = data.status;
+                if (requestedRole)
+                    userUpdate.role = requestedRole;
                 if (Object.keys(userUpdate).length > 0) {
                     await db_1.db.update(schema_1.users).set(userUpdate).where((0, drizzle_orm_1.eq)(schema_1.users.id, profile.userId));
                 }
                 const [u] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.eq)(schema_1.users.id, profile.userId));
                 userRecord = u;
             }
+            else if (cleanPhone || data.email) {
+                const [newUser] = await db_1.db
+                    .insert(schema_1.users)
+                    .values({
+                    phoneNumber: cleanPhone || null,
+                    email: data.email ? String(data.email).trim().toLowerCase() : null,
+                    role: requestedRole || 'member',
+                    kycStatus: data.status || 'pending',
+                })
+                    .returning();
+                userRecord = newUser;
+                await db_1.db.update(schema_1.memberProfiles).set({ userId: newUser.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
+            }
             const [freshProfile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
-            return formatAdminMemberDto(freshProfile, userRecord?.phoneNumber || cleanPhone, userRecord?.kycStatus || data.status, data.guardianName);
+            return formatAdminMemberDto(freshProfile, userRecord?.phoneNumber || cleanPhone, userRecord?.kycStatus || data.status, data.guardianName, userRecord?.role, userRecord?.email || data.email);
         }
         catch (err) {
             console.error('DB Error in updateAdminMember:', err);
@@ -175,26 +250,48 @@ class AdminKycStorage {
     async createAdminMember(data) {
         try {
             const cleanPhone = (0, exports.cleanPhoneNum)(data.phone);
-            const phone = cleanPhone || `0000-${Date.now().toString().slice(-6)}`;
-            const [approvedVouch] = await db_1.db
-                .select()
-                .from(schema_1.verificationVouches)
-                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.ilike)(schema_1.verificationVouches.targetPhone, `%${cleanPhone}%`), (0, drizzle_orm_1.eq)(schema_1.verificationVouches.status, 'approved')));
+            const [approvedVouch] = cleanPhone
+                ? await db_1.db
+                    .select()
+                    .from(schema_1.verificationVouches)
+                    .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.ilike)(schema_1.verificationVouches.targetPhone, `%${cleanPhone}%`), (0, drizzle_orm_1.eq)(schema_1.verificationVouches.status, 'approved')))
+                : [null];
             const isAutoVerified = Boolean(approvedVouch);
             const finalKycStatus = isAutoVerified ? 'verified' : data.status || 'pending';
-            let [userRecord] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.phoneNumber, `%${cleanPhone}%`));
+            let userRecord = cleanPhone
+                ? (await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.phoneNumber, `%${cleanPhone}%`)))[0] || null
+                : null;
+            if (!userRecord && (0, exports.isUuid)(data.id)) {
+                [userRecord] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.eq)(schema_1.users.id, data.id));
+            }
+            if (!userRecord && data.email) {
+                [userRecord] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.email, String(data.email).trim().toLowerCase()));
+            }
+            const requestedRole = data.actorRole === 'super_admin' && data.appRole === 'admin' ? 'admin' : 'member';
             if (userRecord) {
-                if (isAutoVerified && userRecord.kycStatus !== 'verified') {
-                    await db_1.db.update(schema_1.users).set({ kycStatus: 'verified' }).where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id));
-                    userRecord.kycStatus = 'verified';
+                const patch = {};
+                if (cleanPhone && !userRecord.phoneNumber)
+                    patch.phoneNumber = cleanPhone;
+                if (data.email && !userRecord.email)
+                    patch.email = String(data.email).trim().toLowerCase();
+                if (approvedVouch && userRecord.kycStatus !== 'verified')
+                    patch.kycStatus = 'verified';
+                if (data.actorRole === 'super_admin' && (data.appRole === 'admin' || data.appRole === 'member'))
+                    patch.role = data.appRole;
+                if (Object.keys(patch).length > 0) {
+                    await db_1.db.update(schema_1.users).set(patch).where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id));
+                    userRecord = { ...userRecord, ...patch };
                 }
             }
             else {
-                const [newUser] = await db_1.db.insert(schema_1.users).values({ phoneNumber: phone, role: 'member', kycStatus: finalKycStatus }).returning();
+                const [newUser] = await db_1.db.insert(schema_1.users).values({ phoneNumber: cleanPhone || null, email: data.email ? String(data.email).trim().toLowerCase() : null, role: requestedRole, kycStatus: finalKycStatus }).returning();
                 userRecord = newUser;
             }
             const profileFields = {
                 fullName: data.name,
+                gender: data.gender || (data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M'),
+                dob: data.dob || null,
+                bloodGroup: data.bloodGroup || null,
                 fatherName: stripGuardianPrefix(data.guardianName),
                 paternalGotra: data.gotra || 'Borana',
                 nanihalGotra: data.motherGotra || '',
@@ -202,13 +299,15 @@ class AdminKycStorage {
                 nativeDistrict: data.district || '',
                 currentState: data.state || 'Rajasthan',
                 currentCity: data.city || '',
+                pincode: data.pincode || '',
+                educationQualification: data.education || '',
                 currentAddress: data.businessAddress || '',
                 companyName: data.companyName || '',
                 professionType: data.occupation || '',
                 professionDetails: data.occupation || '',
                 photoUrl: data.photoUrl || null,
             };
-            if (isAutoVerified) {
+            if (approvedVouch) {
                 profileFields.verifiedByMemberId = approvedVouch.guarantorId;
                 profileFields.verifiedAt = new Date();
                 profileFields.verificationMethod = 'peer_vouch';
@@ -218,17 +317,13 @@ class AdminKycStorage {
             const [existingProfile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
             if (existingProfile) {
                 const [updated] = await db_1.db.update(schema_1.memberProfiles).set(profileFields).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, existingProfile.id)).returning();
-                return formatAdminMemberDto(updated, userRecord.phoneNumber, userRecord.kycStatus, data.guardianName);
+                return formatAdminMemberDto(updated, userRecord.phoneNumber || '', userRecord.kycStatus, data.guardianName, userRecord.role, userRecord.email || data.email);
             }
             const [newProfile] = await db_1.db
                 .insert(schema_1.memberProfiles)
-                .values({
-                ...profileFields,
-                userId: userRecord.id,
-                gender: data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M',
-            })
+                .values({ ...profileFields, userId: userRecord.id })
                 .returning();
-            return formatAdminMemberDto(newProfile, userRecord.phoneNumber, userRecord.kycStatus, data.guardianName);
+            return formatAdminMemberDto(newProfile, userRecord.phoneNumber || '', userRecord.kycStatus, data.guardianName, userRecord.role, userRecord.email || data.email);
         }
         catch (err) {
             console.error('DB Error in createAdminMember:', err);
@@ -253,10 +348,14 @@ class AdminKycStorage {
                     results.push({
                         id: user.id,
                         name: profile.fullName,
-                        phone: user.phoneNumber,
-                        city: profile.currentCity || 'Unknown',
-                        aadhaarMasked: kycRecord?.aadhaarMaskedNumber || 'XXXX-XXXX-0000',
-                        submittedDate: kycRecord?.verifiedAt ? kycRecord.verifiedAt.toLocaleDateString() : 'Pending',
+                        fatherName: profile.fatherName || '',
+                        gotra: profile.paternalGotra || '',
+                        phone: user.phoneNumber || '',
+                        city: profile.currentCity || '',
+                        village: profile.nativeVillage || '',
+                        district: profile.nativeDistrict || '',
+                        aadhaarMasked: kycRecord?.aadhaarMaskedNumber || '',
+                        submittedDate: kycRecord?.verifiedAt ? kycRecord.verifiedAt.toLocaleDateString() : '',
                         status: user.kycStatus,
                     });
                 }
@@ -411,6 +510,28 @@ class AdminKycStorage {
             verifiedAt: profile.verifiedAt,
             verificationMethod: profile.verificationMethod,
         };
+    }
+    // [GSA-ADM-B-STORAGE-02: Persistent Announcements CRUD]
+    async getAnnouncements() {
+        return db_1.db.select().from(schema_1.announcements).orderBy((0, drizzle_orm_1.desc)(schema_1.announcements.createdAt));
+    }
+    async createAnnouncement(data) {
+        const [created] = await db_1.db
+            .insert(schema_1.announcements)
+            .values({
+            title: (data.title || '').trim(),
+            category: data.category || 'General Notice',
+            eventDate: data.eventDate || new Date().toISOString().split('T')[0],
+            location: (data.location || '').trim() || 'Jodhpur',
+            status: 'Active',
+        })
+            .returning();
+        return created;
+    }
+    async deleteAnnouncement(id) {
+        if ((0, exports.isUuid)(id))
+            await db_1.db.delete(schema_1.announcements).where((0, drizzle_orm_1.eq)(schema_1.announcements.id, id));
+        return true;
     }
 }
 exports.AdminKycStorage = AdminKycStorage;
