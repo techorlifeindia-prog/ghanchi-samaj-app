@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { SamajEmblem } from '../components/common/SamajEmblem';
+import { LegalSupportModal } from '../components/common/LegalSupportModal';
 
 type LoginTab = 'whatsapp' | 'email';
 const EMPTY_OTP = ['', '', '', ''];
@@ -22,6 +23,7 @@ export const LoginPage: React.FC = () => {
   const [otpDigits, setOtpDigits] = useState<string[]>(EMPTY_OTP);
   const [timer, setTimer] = useState(30);
   const [isLoading, setIsLoading] = useState(false);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export const LoginPage: React.FC = () => {
         kycStatus: data.user.kycStatus || 'pending',
         photoUrl: data.user.photoUrl || '',
       });
-      showToast(isHi ? '🎉 सत्यापन सफल! श्री घाँची समाज में स्वागत है।' : '🎉 Verified! Welcome to Shree Ghanchi Samaj.', 'success');
+      showToast(isHi ? '🎉 सत्यापन सफल! क्षत्रिय घाँची समाज में स्वागत है।' : '🎉 Verified! Welcome to Kshatriya Ghanchi Samaj.', 'success');
     } catch {
       showToast(isHi ? 'सत्यापन नहीं हो सका, पुनः प्रयास करें' : 'Verification failed', 'error');
     } finally {
@@ -256,11 +258,15 @@ export const LoginPage: React.FC = () => {
         </div>
       </main>
 
-      <footer className="w-full text-center text-[11px] text-slate-400 font-medium z-10 py-2">
+      <footer className="w-full text-center text-[11px] text-slate-400 font-medium z-10 py-2 space-y-1">
         <span className="flex items-center justify-center gap-1.5">
           <Lock className="w-3 h-3 text-emerald-600" /><span>{t('simpleTrustBadge')} • © 2026 {t('appTitle')}</span>
         </span>
+        <button type="button" onClick={() => setIsPrivacyOpen(true)} className="text-[10.5px] font-bold text-blue-600 hover:underline">
+          {isHi ? 'गोपनीयता नीति (Privacy Policy)' : 'Privacy Policy'}
+        </button>
       </footer>
+      <LegalSupportModal isOpen={isPrivacyOpen} initialTab="privacy" onClose={() => setIsPrivacyOpen(false)} />
     </div>
   );
 };

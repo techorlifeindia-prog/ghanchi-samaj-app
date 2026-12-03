@@ -11,3 +11,10 @@ pnpm-debug.log*
 .DS_Store
 .vscode
 .idea
+*.jks
+*.keystore
+*.aab
+android/keystore.properties
+android/local.properties
+android/app/build
+android/.gradle

@@ -3,6 +3,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { issueRealOtp, verifyRealOtp } from "./otpService";
+import { PRIVACY_POLICY_HTML, DELETE_ACCOUNT_HTML } from "./legalPages";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // [GSA-SRV-B-ROUTES-01: API Endpoints]
@@ -47,6 +48,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ success: false, error: err.message });
     }
   });
+
+  // Self-service Account Deletion & Play Store Public Legal URLs
+  app.delete("/api/auth/account", async (req, res) => {
+    try {
+      const id = String(req.body?.id || req.query?.id || "");
+      if (!id || id === "admin-1") {
+        return res.status(400).json({ success: false, error: "वैध सदस्य ID आवश्यक है।" });
+      }
+      const deleted = await storage.deleteMember(id);
+      res.json({ success: deleted });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get("/privacy-policy", (_req, res) => res.type("html").send(PRIVACY_POLICY_HTML));
+  app.get("/delete-account", (_req, res) => res.type("html").send(DELETE_ACCOUNT_HTML));
 
   // API Community Real-time Stats
   app.get("/api/community/stats", async (_req, res) => {

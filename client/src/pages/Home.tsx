@@ -4,6 +4,7 @@ import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck } fr
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { formatAnnouncementCategory } from '../components/admin/AdminAnnouncementsTab';
+import { SamajHistorySection } from '../components/home/SamajHistorySection';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const formatEventBadge = (dateStr?: string) => {
@@ -90,6 +91,8 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
           </div>
         ))}
       </div>
+
+      <SamajHistorySection />
 
       <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-white shadow-sm border-slate-200/80">
         <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">

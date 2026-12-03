@@ -18,8 +18,8 @@ interface LanguageContextType {
 // [GSA-SHR-F-CT-01: Translations Dictionary Definition]
 const translations: Record<string, { hi: string; en: string }> = {
   // App Title & Tagline
-  appTitle: { hi: 'श्री घाँची समाज', en: 'Shree Ghanchi Samaj' },
-  appTagline: { hi: 'परिवार, परिचय और AI कम्युनिटी', en: 'Family, Directory & AI Community' },
+  appTitle: { hi: 'क्षत्रिय घाँची समाज', en: 'Kshatriya Ghanchi Samaj' },
+  appTagline: { hi: 'परिवार, परिचय और समाज नेटवर्क', en: 'Family, Directory & Community' },
   
   // Navigation
   navHome: { hi: 'गृह', en: 'Home' },
@@ -215,7 +215,7 @@ const translations: Record<string, { hi: string; en: string }> = {
   simpleTrustBadge: { hi: '🔒 सुरक्षित एवं अधिकृत समाज डिजिटल पोर्टल', en: '🔒 Secure & Official Samaj Portal' },
   mockupCardBanner: { hi: 'अपने खाते में लॉगिन करें', en: 'Login to Your Account' },
   mockupTagline: { hi: 'परिवार से जुड़ें • धरोहर संजोएं • साथ बढ़ें', en: 'Connect with Family • Preserve Our Heritage • Grow Together' },
-  samajSlogan: { hi: '॥ जय श्री घाँची समाज ॥', en: '॥ Jai Shree Ghanchi Samaj ॥' },
+  samajSlogan: { hi: '॥ जय क्षत्रिय घाँची समाज ॥', en: '॥ Jai Kshatriya Ghanchi Samaj ॥' },
 };
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);

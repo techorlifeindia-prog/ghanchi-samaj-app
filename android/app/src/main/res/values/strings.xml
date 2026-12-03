@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kshatriya Ghanchi</string>
+    <string name="title_activity_main">Kshatriya Ghanchi</string>
+    <string name="package_name">in.kshatriyaghanchi.app</string>
+    <string name="custom_url_scheme">in.kshatriyaghanchi.app</string>
+</resources>

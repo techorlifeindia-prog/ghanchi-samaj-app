@@ -4,6 +4,7 @@ exports.registerRoutes = registerRoutes;
 const http_1 = require("http");
 const storage_1 = require("./storage");
 const otpService_1 = require("./otpService");
+const legalPages_1 = require("./legalPages");
 async function registerRoutes(app) {
     // [GSA-SRV-B-ROUTES-01: API Endpoints]
     // API Auth Send Real 4-Digit OTP (Email / WhatsApp)
@@ -48,6 +49,22 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    // Self-service Account Deletion & Play Store Public Legal URLs
+    app.delete("/api/auth/account", async (req, res) => {
+        try {
+            const id = String(req.body?.id || req.query?.id || "");
+            if (!id || id === "admin-1") {
+                return res.status(400).json({ success: false, error: "वैध सदस्य ID आवश्यक है।" });
+            }
+            const deleted = await storage_1.storage.deleteMember(id);
+            res.json({ success: deleted });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.get("/privacy-policy", (_req, res) => res.type("html").send(legalPages_1.PRIVACY_POLICY_HTML));
+    app.get("/delete-account", (_req, res) => res.type("html").send(legalPages_1.DELETE_ACCOUNT_HTML));
     // API Community Real-time Stats
     app.get("/api/community/stats", async (_req, res) => {
         try {
