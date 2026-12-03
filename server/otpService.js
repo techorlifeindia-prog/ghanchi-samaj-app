@@ -8,6 +8,8 @@ exports.verifyRealOtp = verifyRealOtp;
 // [GSA-SRV-B-OTP: Real 4-Digit Email & WhatsApp OTP Delivery Service]
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const otpStore = new Map();
+const PLAY_REVIEW_EMAIL = (process.env.PLAY_REVIEW_EMAIL || 'playreview@samaj.khatahisab.in').trim().toLowerCase();
+const PLAY_REVIEW_OTP = process.env.PLAY_REVIEW_OTP || '4242';
 const normalizeKey = (type, target) => type === 'email' ? target.trim().toLowerCase() : target.replace(/\D/g, '').slice(-10);
 const formatWaPhone = (mobile, withPlus) => {
     const digits = mobile.replace(/\D/g, '').slice(-10);
@@ -85,6 +87,11 @@ async function issueRealOtp(type, target) {
     if (type === 'whatsapp' && key.length !== 10) {
         throw new Error('कृपया 10-अंकों का सही WhatsApp नंबर दर्ज करें।');
     }
+    if (type === 'email' && PLAY_REVIEW_OTP !== 'disabled' && key === PLAY_REVIEW_EMAIL) {
+        otpStore.set(key, { otp: PLAY_REVIEW_OTP, expires: Date.now() + 60 * 60 * 1000, attempts: 0, sentAt: Date.now() });
+        console.log(`[OTP Service] Issued Play Store review OTP for ${key}`);
+        return;
+    }
     const prev = otpStore.get(key);
     if (prev && Date.now() - prev.sentAt < 25_000) {
         throw new Error('कृपया कुछ सेकंड बाद पुनः OTP मंगाएं।');
@@ -99,6 +106,10 @@ async function issueRealOtp(type, target) {
 }
 function verifyRealOtp(type, target, code) {
     const key = normalizeKey(type, target);
+    if (type === 'email' && PLAY_REVIEW_OTP !== 'disabled' && key === PLAY_REVIEW_EMAIL && String(code || '').trim() === PLAY_REVIEW_OTP) {
+        otpStore.delete(key);
+        return;
+    }
     const entry = otpStore.get(key);
     if (!entry)
         throw new Error('OTP समाप्त हो चुका है या भेजा नहीं गया। कृपया नया OTP मंगाएं।');
