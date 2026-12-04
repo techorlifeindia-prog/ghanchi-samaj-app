@@ -65,6 +65,12 @@ async function registerRoutes(app) {
     });
     app.get("/privacy-policy", (_req, res) => res.type("html").send(legalPages_1.PRIVACY_POLICY_HTML));
     app.get("/delete-account", (_req, res) => res.type("html").send(legalPages_1.DELETE_ACCOUNT_HTML));
+    app.get("/child-safety", (_req, res) => res.type("html").send(legalPages_1.CHILD_SAFETY_HTML));
+    app.post("/api/safety-report", (req, res) => {
+        const { reporterId, category, details } = req.body || {};
+        console.warn(`[SAFETY REPORT] reporter=${reporterId || "guest"} category=${category || "concern"} details=${String(details || "").slice(0, 500)}`);
+        res.json({ success: true, message: "आपकी शिकायत दर्ज कर ली गई है।" });
+    });
     // API Community Real-time Stats
     app.get("/api/community/stats", async (_req, res) => {
         try {

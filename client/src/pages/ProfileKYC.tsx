@@ -9,7 +9,7 @@ import { capitalizeWords } from '../data/locationGotraData';
 import { compressImageFile } from '../utils/imageCompressor';
 import { AadhaarKycCard } from '../components/profile/AadhaarKycCard';
 import { PeerVouchSection } from '../components/profile/PeerVouchSection';
-import { LegalSupportModal } from '../components/common/LegalSupportModal';
+import { LegalSupportModal, LegalTabType } from '../components/common/LegalSupportModal';
 import { APP_ASSETS } from '../constants/assets';
 import { getMemberAvatar } from '../utils/avatarHelper';
 
@@ -20,7 +20,7 @@ export const ProfileKYC: React.FC = () => {
   const { showToast } = useToast();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [legalTab, setLegalTab] = useState<'privacy' | 'delete' | null>(null);
+  const [legalTab, setLegalTab] = useState<LegalTabType | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
@@ -468,14 +468,17 @@ export const ProfileKYC: React.FC = () => {
         onRefreshRequests={fetchPendingRequests}
       />
 
-      {/* 4. Play Store Privacy Policy & Account Control */}
+      {/* 4. Play Store Privacy Policy, Safety Reporting & Account Control */}
       <div className="ios-glass-card p-3.5 bg-white/95 border border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
-        <button type="button" onClick={() => setLegalTab('privacy')} className="text-xs font-extrabold text-blue-700 hover:underline flex items-center gap-1.5">
+        <button type="button" onClick={() => setLegalTab('privacy')} className="text-xs font-extrabold text-blue-700 hover:underline flex items-center gap-1">
           <ShieldCheck className="w-4 h-4 text-blue-600" />
-          <span>{language === 'hi' ? 'गोपनीयता नीति (Privacy Policy)' : 'Privacy Policy'}</span>
+          <span>{language === 'hi' ? 'गोपनीयता नीति' : 'Privacy Policy'}</span>
+        </button>
+        <button type="button" onClick={() => setLegalTab('safety')} className="text-xs font-extrabold text-amber-700 hover:underline">
+          {language === 'hi' ? 'सुरक्षा रिपोर्ट' : 'Safety Report'}
         </button>
         <button type="button" onClick={() => setLegalTab('delete')} className="text-xs font-extrabold text-rose-600 hover:underline">
-          {language === 'hi' ? 'खाता हटाएँ (Delete Account)' : 'Delete Account'}
+          {language === 'hi' ? 'खाता हटाएँ' : 'Delete Account'}
         </button>
       </div>
 

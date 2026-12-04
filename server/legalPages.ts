@@ -51,3 +51,21 @@ export const DELETE_ACCOUNT_HTML = pageShell(
   <h2>Option 2: Request Deletion by Email</h2>
   <p>Send an email from your registered email/phone to <a href="mailto:techorlifeindia@gmail.com">techorlifeindia@gmail.com</a> with subject <code>Delete Account - Kshatriya Ghanchi Samaj</code>. Requests are processed within 48 hours.</p>`
 );
+
+export const CHILD_SAFETY_HTML = pageShell(
+  'Child Safety Standards (CSAE Policy)',
+  `<span class="tag">🚩 Kshatriya Ghanchi Samaj (क्षत्रिय घाँची समाज)</span>
+  <h1>Child Safety Standards &amp; CSAE Policy</h1>
+  <p><strong>App Name:</strong> Kshatriya Ghanchi Samaj | <strong>Package ID:</strong> in.kshatriyaghanchi.app | <strong>Intended Audience:</strong> 18+ Community Members</p>
+  <h2>1. Zero Tolerance Against CSAE / CSAM</h2>
+  <p>Kshatriya Ghanchi Samaj strictly prohibits Child Sexual Abuse and Exploitation (CSAE) and Child Sexual Abuse Material (CSAM) in any form across profiles, matrimony listings, family trees, or business directories.</p>
+  <h2>2. In-App Reporting &amp; Moderation</h2>
+  <ul>
+    <li>Users can report any safety concern or inappropriate profile directly in-app via <strong>Profile → Privacy &amp; Safety Report</strong>.</li>
+    <li>All reported content is reviewed promptly by designated Super Admin / Admin moderators and violating accounts or content are permanently removed.</li>
+  </ul>
+  <h2>3. Compliance &amp; Reporting to Authorities</h2>
+  <p>We comply with all applicable regional and national child safety laws, including reporting confirmed CSAM/CSAE incidents to NCMEC and appropriate law enforcement authorities.</p>
+  <h2>4. Child Safety Point of Contact</h2>
+  <p>Dedicated Contact Email: <a href="mailto:orlifeindia@gmail.com">orlifeindia@gmail.com</a> | Support: <a href="mailto:techorlifeindia@gmail.com">techorlifeindia@gmail.com</a></p>`
+);
