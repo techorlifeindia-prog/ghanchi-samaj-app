@@ -12,11 +12,16 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
         try {
             const allMembers = await db_1.db.select({ id: schema_1.memberProfiles.id, village: schema_1.memberProfiles.nativeVillage }).from(schema_1.memberProfiles);
             const uniqueVillages = new Set(allMembers.map((m) => (m.village || '').trim().toLowerCase()).filter(Boolean));
-            const allMatrimony = await db_1.db.select({ id: schema_1.matrimonialProfiles.id }).from(schema_1.matrimonialProfiles);
+            const allMatrimony = await db_1.db
+                .select({ id: schema_1.matrimonialProfiles.id, status: schema_1.matrimonialProfiles.maritalStatus, spouseId: schema_1.memberProfiles.spouseId })
+                .from(schema_1.matrimonialProfiles)
+                .innerJoin(schema_1.memberProfiles, (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, schema_1.memberProfiles.id))
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true), (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.availableForMarriage, true)));
+            const matchesCount = allMatrimony.filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status)).length;
             return {
                 membersCount: allMembers.length,
                 villagesCount: uniqueVillages.size,
-                matchesCount: allMatrimony.length,
+                matchesCount,
             };
         }
         catch (err) {
@@ -299,7 +304,8 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                         : 'Married';
         const [existing] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, memberId));
         if (existing) {
-            await db_1.db.update(schema_1.matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: dbStatus === 'Never Married' }).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, existing.id));
+            const available = dbStatus === 'Never Married' ? true : ['Engaged', 'Married'].includes(dbStatus) ? false : existing.availableForMarriage;
+            await db_1.db.update(schema_1.matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, existing.id));
         }
         else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
             await db_1.db.insert(schema_1.matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => { });
@@ -442,11 +448,12 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
     }
     async getMatrimonialProfiles() {
         try {
-            const results = await db_1.db
+            const rawResults = await db_1.db
                 .select({
                 id: schema_1.matrimonialProfiles.id,
                 memberId: schema_1.matrimonialProfiles.memberId,
                 parentId: schema_1.memberProfiles.parentId,
+                spouseId: schema_1.memberProfiles.spouseId,
                 name: schema_1.memberProfiles.fullName,
                 dob: schema_1.memberProfiles.dob,
                 age: schema_1.memberProfiles.age,
@@ -465,8 +472,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             })
                 .from(schema_1.matrimonialProfiles)
                 .innerJoin(schema_1.memberProfiles, (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, schema_1.memberProfiles.id))
-                .where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true));
-            if (!results || results.length === 0)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true), (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.availableForMarriage, true)));
+            const results = (rawResults || []).filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status));
+            if (results.length === 0)
                 return [];
             const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName));
             const familyLookup = needParents

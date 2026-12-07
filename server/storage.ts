@@ -38,11 +38,16 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     try {
       const allMembers = await db.select({ id: memberProfiles.id, village: memberProfiles.nativeVillage }).from(memberProfiles);
       const uniqueVillages = new Set(allMembers.map((m) => (m.village || '').trim().toLowerCase()).filter(Boolean));
-      const allMatrimony = await db.select({ id: matrimonialProfiles.id }).from(matrimonialProfiles);
+      const allMatrimony = await db
+        .select({ id: matrimonialProfiles.id, status: matrimonialProfiles.maritalStatus, spouseId: memberProfiles.spouseId })
+        .from(matrimonialProfiles)
+        .innerJoin(memberProfiles, eq(matrimonialProfiles.memberId, memberProfiles.id))
+        .where(and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true)));
+      const matchesCount = allMatrimony.filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status)).length;
       return {
         membersCount: allMembers.length,
         villagesCount: uniqueVillages.size,
-        matchesCount: allMatrimony.length,
+        matchesCount,
       };
     } catch (err) {
       console.error('DB Error in getCommunityStats:', err);
@@ -313,7 +318,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
 
     const [existing] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.memberId, memberId));
     if (existing) {
-      await db.update(matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: dbStatus === 'Never Married' }).where(eq(matrimonialProfiles.id, existing.id));
+      const available = dbStatus === 'Never Married' ? true : ['Engaged', 'Married'].includes(dbStatus) ? false : existing.availableForMarriage;
+      await db.update(matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where(eq(matrimonialProfiles.id, existing.id));
     } else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
       await db.insert(matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => {});
     }
@@ -452,11 +458,12 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
 
   async getMatrimonialProfiles(): Promise<any[]> {
     try {
-      const results = await db
+      const rawResults = await db
         .select({
           id: matrimonialProfiles.id,
           memberId: matrimonialProfiles.memberId,
           parentId: memberProfiles.parentId,
+          spouseId: memberProfiles.spouseId,
           name: memberProfiles.fullName,
           dob: memberProfiles.dob,
           age: memberProfiles.age,
@@ -475,9 +482,10 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         })
         .from(matrimonialProfiles)
         .innerJoin(memberProfiles, eq(matrimonialProfiles.memberId, memberProfiles.id))
-        .where(eq(matrimonialProfiles.isApprovedByAdmin, true));
+        .where(and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true)));
 
-      if (!results || results.length === 0) return [];
+      const results = (rawResults || []).filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status));
+      if (results.length === 0) return [];
 
       const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName));
       const familyLookup = needParents
