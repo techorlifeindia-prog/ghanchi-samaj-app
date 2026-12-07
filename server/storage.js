@@ -6,118 +6,7 @@ const schema_1 = require("../shared/schema");
 const db_1 = require("./db");
 const drizzle_orm_1 = require("drizzle-orm");
 const adminKycStorage_1 = require("./adminKycStorage");
-// [GSA-SRV-B-STORAGE-01: Default Samaj Matrimonial Profiles Seed]
-const DEFAULT_MATRIMONIAL_PROFILES = [
-    {
-        id: 'mat_demo_01',
-        memberId: 'mem_demo_01',
-        name: 'राहुल बोराणा (Rahul Borana)',
-        age: 26,
-        height: "5'9\"",
-        education: 'B.Tech (CSE) • सॉफ्टवेयर इंजीनियर',
-        profession: 'IT Professional (Infosys)',
-        company: 'Infosys Ltd',
-        city: 'जोधपुर (Jodhpur)',
-        gotra: 'बोराणा',
-        nanihal: 'सोलंकी',
-        photo: '/avatars/marwadi-male.jpg',
-        status: 'Never Married',
-        verified: true,
-        fatherName: 'श्री मगनलालजी बोराणा',
-        motherName: 'श्रीमती शांति देवी',
-    },
-    {
-        id: 'mat_demo_02',
-        memberId: 'mem_demo_02',
-        name: 'पूजा सोलंकी (Pooja Solanki)',
-        age: 24,
-        height: "5'4\"",
-        education: 'M.Com, B.Ed • व्याख्याता',
-        profession: 'Lecturer / Educator',
-        company: 'Government College',
-        city: 'पाली (Pali)',
-        gotra: 'सोलंकी',
-        nanihal: 'पंवार',
-        photo: '/avatars/marwadi-female.jpg',
-        status: 'Never Married',
-        verified: true,
-        fatherName: 'श्री ताराचंदजी सोलंकी',
-        motherName: 'श्रीमती कमला देवी',
-    },
-    {
-        id: 'mat_demo_03',
-        memberId: 'mem_demo_03',
-        name: 'रोहित पंवार (Rohit Panwar)',
-        age: 28,
-        height: "5'10\"",
-        education: 'CA (Chartered Accountant)',
-        profession: 'Chartered Accountant',
-        company: 'KPMG Advisory',
-        city: 'अहमदाबाद (Ahmedabad)',
-        gotra: 'पंवार',
-        nanihal: 'राठौड़',
-        photo: '/avatars/marwadi-male.jpg',
-        status: 'Never Married',
-        verified: true,
-        fatherName: 'श्री प्रकाशजी पंवार',
-        motherName: 'श्रीमती सुशीला देवी',
-    },
-    {
-        id: 'mat_demo_04',
-        memberId: 'mem_demo_04',
-        name: 'दिव्या राठौड़ (Divya Rathore)',
-        age: 25,
-        height: "5'5\"",
-        education: 'MBA (HR) • एचआर कंसल्टेंट',
-        profession: 'HR Manager',
-        company: 'Tata Consultancy',
-        city: 'सोजत (Sojat)',
-        gotra: 'राठौड़',
-        nanihal: 'भाटी',
-        photo: '/avatars/marwadi-female.jpg',
-        status: 'Never Married',
-        verified: true,
-        fatherName: 'श्री भंवरलालजी राठौड़',
-        motherName: 'श्रीमती लीला देवी',
-    },
-    {
-        id: 'mat_demo_05',
-        memberId: 'mem_demo_05',
-        name: 'विकास भाटी (Vikas Bhati)',
-        age: 27,
-        height: "5'8\"",
-        education: 'B.Com, MBA • टेक्सटाइल एक्सपोर्ट',
-        profession: 'Business Owner',
-        company: 'Bhati Textiles',
-        city: 'बालोतरा (Balotra)',
-        gotra: 'भाटी',
-        nanihal: 'बोराणा',
-        photo: '/avatars/marwadi-male.jpg',
-        status: 'Never Married',
-        verified: true,
-        fatherName: 'श्री ओमारामजी भाटी',
-        motherName: 'श्रीमती गीता देवी',
-    },
-    {
-        id: 'mat_demo_06',
-        memberId: 'mem_demo_06',
-        name: 'आरती चौहान (Aarti Chauhan)',
-        age: 23,
-        height: "5'3\"",
-        education: 'BAMS • आयुर्वेदिक चिकित्सा अधिकारी',
-        profession: 'Ayurvedic Doctor',
-        company: 'Govt Health Center',
-        city: 'सुमेरपुर (Sumerpur)',
-        gotra: 'चौहान',
-        nanihal: 'गहलोत',
-        photo: '/avatars/marwadi-female.jpg',
-        status: 'Never Married',
-        verified: true,
-        fatherName: 'श्री कन्हैयालालजी चौहान',
-        motherName: 'श्रीमती चंपा देवी',
-    },
-];
-// [GSA-SRV-B-STORAGE-02: Community PostgreSQL Operations]
+// [GSA-SRV-B-STORAGE-01: Community PostgreSQL Operations]
 class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
     async getCommunityStats() {
         try {
@@ -127,7 +16,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             return {
                 membersCount: allMembers.length,
                 villagesCount: uniqueVillages.size,
-                matchesCount: allMatrimony.length > 0 ? allMatrimony.length : DEFAULT_MATRIMONIAL_PROFILES.length,
+                matchesCount: allMatrimony.length,
             };
         }
         catch (err) {
@@ -578,7 +467,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .innerJoin(schema_1.memberProfiles, (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, schema_1.memberProfiles.id))
                 .where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true));
             if (!results || results.length === 0)
-                return DEFAULT_MATRIMONIAL_PROFILES;
+                return [];
             const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName));
             const familyLookup = needParents
                 ? await db_1.db.select({ id: schema_1.memberProfiles.id, fullName: schema_1.memberProfiles.fullName, gender: schema_1.memberProfiles.gender, spouseId: schema_1.memberProfiles.spouseId }).from(schema_1.memberProfiles)
@@ -612,7 +501,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
         }
         catch (err) {
             console.error('Error in getMatrimonialProfiles:', err);
-            return DEFAULT_MATRIMONIAL_PROFILES;
+            return [];
         }
     }
     async createMatrimonialProfile(data) {
@@ -690,7 +579,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     horoscopeManglik: data.horoscopeManglik || 'no',
                 })
                     .returning())[0];
-            const created = {
+            return {
                 id: newMatrimony.id,
                 memberId,
                 name: data.name,
@@ -708,31 +597,10 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 fatherName: data.fatherName || '',
                 motherName: data.motherName || '',
             };
-            DEFAULT_MATRIMONIAL_PROFILES.unshift(created);
-            return created;
         }
         catch (err) {
             console.error('DB Error in createMatrimonialProfile:', err);
-            const fallbackItem = {
-                id: `mat_user_${Date.now()}`,
-                memberId: `mem_user_${Date.now()}`,
-                name: data.name,
-                age: parseInt(data.age) || 25,
-                height: data.height || "5'6\"",
-                education: data.education || '',
-                profession: data.profession || '',
-                company: data.company || '',
-                city: data.city || '',
-                gotra: data.gotra || 'भाटी',
-                nanihal: data.nanihal || '',
-                photo: data.photo || defaultAvatar,
-                status: data.status || 'Never Married',
-                verified: true,
-                fatherName: data.fatherName || '',
-                motherName: data.motherName || '',
-            };
-            DEFAULT_MATRIMONIAL_PROFILES.unshift(fallbackItem);
-            return fallbackItem;
+            throw new Error('बायोडाटा डेटाबेस में सेव नहीं हो सका।');
         }
     }
     async getMemberByContact(contact) {
