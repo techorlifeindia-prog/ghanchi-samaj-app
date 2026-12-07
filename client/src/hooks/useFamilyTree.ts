@@ -17,7 +17,7 @@ function matchesCurrentUser(member: any, user: UserSession | null): boolean {
   );
 }
 
-export function useFamilyTree(user: UserSession | null) {
+export function useFamilyTree(user: UserSession | null, targetMemberId?: string) {
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [history, setHistory] = useState<string[]>(['c1']);
@@ -37,8 +37,9 @@ export function useFamilyTree(user: UserSession | null) {
         setMembers(syncedMembers);
 
         if (syncedMembers.length > 0) {
+          const targetNode = targetMemberId ? syncedMembers.find((m: any) => m.id === targetMemberId) : null;
           const selfNode = syncedMembers.find((m: any) => matchesCurrentUser(m, user));
-          setHistory([selfNode ? selfNode.id : syncedMembers[0].id]);
+          setHistory([targetNode ? targetNode.id : selfNode ? selfNode.id : syncedMembers[0].id]);
         }
       })
       .catch((err) => console.error('Failed to load family tree from server', err))
@@ -50,6 +51,13 @@ export function useFamilyTree(user: UserSession | null) {
       active = false;
     };
   }, [user?.photoUrl, user?.name]);
+
+  useEffect(() => {
+    if (!targetMemberId || members.length === 0) return;
+    if (members.some((m) => m.id === targetMemberId)) {
+      setHistory([targetMemberId]);
+    }
+  }, [targetMemberId, members.length]);
 
   // [GSA-FAM-F-HK-01.C: Direct Lineage View Calculation & Contextual Roles]
   const viewData = useMemo(() => {
@@ -76,10 +84,11 @@ export function useFamilyTree(user: UserSession | null) {
     const gpRole = (n: FamilyMember | null) => (n?.gender === 'F' ? ['दादीजी', 'Grandmother'] : ['दादाजी', 'Grandfather']);
 
     const focusNode = withRole(rawFocus, 'स्वयं', 'Self')!;
+    const spouseEngaged = rawFocusSpouse?.statusEn === 'Engaged';
     const focusSpouse = withRole(
       rawFocusSpouse,
-      rawFocusSpouse?.gender === 'F' ? 'पत्नी' : 'पति',
-      rawFocusSpouse?.gender === 'F' ? 'Wife' : 'Husband'
+      spouseEngaged ? 'मंगेतर' : (rawFocusSpouse?.gender === 'F' ? 'पत्नी' : 'पति'),
+      spouseEngaged ? (rawFocusSpouse?.gender === 'F' ? 'Fiancée' : 'Fiancé') : (rawFocusSpouse?.gender === 'F' ? 'Wife' : 'Husband')
     );
     const [p1Hi, p1En] = parentRole(rawParent);
     const [p2Hi, p2En] = parentRole(rawParentSpouse);
@@ -90,6 +99,17 @@ export function useFamilyTree(user: UserSession | null) {
     const grandparentNode = withRole(rawGrandparent, g1Hi, g1En);
     const grandparentSpouse = withRole(rawGrandparentSpouse, g2Hi, g2En);
 
+    const parentIds = [rawParent?.id, rawParentSpouse?.id].filter(Boolean) as string[];
+    const siblings = parentIds.length > 0
+      ? members
+          .filter((m) => m.id !== rawFocus.id && m.id !== rawFocusSpouse?.id && Boolean(m.parentId && parentIds.includes(m.parentId)))
+          .map((sib) => ({
+            ...sib,
+            roleHi: sib.gender === 'F' ? 'बहन' : 'भाई',
+            roleEn: sib.gender === 'F' ? 'Sister' : 'Brother',
+          }))
+      : [];
+
     const children = members
       .filter((m) => m.parentId === rawFocus.id || (rawFocusSpouse && m.parentId === rawFocusSpouse.id))
       .map((child) => ({
@@ -98,14 +118,15 @@ export function useFamilyTree(user: UserSession | null) {
         roleEn: child.gender === 'F' ? 'Daughter' : 'Son',
       }));
 
-    return { focusNode, focusSpouse, parentNode, parentSpouse, grandparentNode, grandparentSpouse, children };
+    return { focusNode, focusSpouse, parentNode, parentSpouse, grandparentNode, grandparentSpouse, siblings, children };
   }, [members, focusId]);
 
   const handleAddMember = async (newMember: FamilyMember, relationType: string): Promise<FamilyMember | null> => {
     const relative = members.find((m) => m.id === focusId);
+    const isOwnPiharRel = ['spouse', 'husband', 'wife', 'mother', 'grandmother'].includes(relationType);
     if (relative) {
       const isPiharOrSpouse =
-        ['spouse', 'husband', 'wife'].includes(relationType) ||
+        isOwnPiharRel ||
         (relative.gender === 'F' && !['son', 'daughter', 'self'].includes(relationType));
       if (!newMember.gotra && !isPiharOrSpouse) {
         newMember.gotra = relative.gotra || 'Not Specified';
@@ -118,17 +139,17 @@ export function useFamilyTree(user: UserSession | null) {
       }
     }
 
-    const isNotSpouse = !['spouse', 'husband', 'wife'].includes(relationType);
+    const canBackfillFocus = !isOwnPiharRel;
     const shouldBackfillFocusGotra = Boolean(
       relative &&
-      isNotSpouse &&
+      canBackfillFocus &&
       newMember.gotra &&
       newMember.gotra !== 'Not Specified' &&
       (!relative.gotra || relative.gotra === 'Not Specified' || (relative.gender === 'F' && !['son', 'daughter', 'self'].includes(relationType)))
     );
     const shouldBackfillFocusVillage = Boolean(
       relative &&
-      isNotSpouse &&
+      canBackfillFocus &&
       newMember.village &&
       (!relative.village || (relative.gender === 'F' && !['son', 'daughter', 'self'].includes(relationType)))
     );
@@ -148,6 +169,7 @@ export function useFamilyTree(user: UserSession | null) {
           ...preparedMember,
           focusId,
           relationType,
+          maritalStatus: newMember.statusEn,
           backfillFocusGotra: shouldBackfillFocusGotra,
           backfillFocusVillage: shouldBackfillFocusVillage,
         }),
@@ -168,6 +190,32 @@ export function useFamilyTree(user: UserSession | null) {
       return null;
     }
   };
+
+  const postAndRefreshTree = async (url: string, payload: Record<string, any>) => {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        const refreshRes = await fetch('/api/family-tree/1');
+        const refreshData = await refreshRes.json();
+        if (refreshData.success) setMembers(refreshData.data);
+      }
+      return data;
+    } catch (err) {
+      console.error(`Failed on ${url}:`, err);
+      return { success: false };
+    }
+  };
+
+  const handleLinkSpouse = (memberId: string, partnerId: string, maritalStatus = 'Engaged') =>
+    postAndRefreshTree('/api/family-tree/link-spouse', { memberId, partnerId, maritalStatus });
+
+  const handleLinkRelation = (fId: string, targetId: string, relationType: string, commonFatherName?: string) =>
+    postAndRefreshTree('/api/family-tree/link-relation', { focusId: fId, targetId, relationType, commonFatherName });
 
   const handleUpdateMember = (updated: FamilyMember, cascadeIds?: string[]) => {
     setMembers((prev) =>
@@ -210,7 +258,13 @@ export function useFamilyTree(user: UserSession | null) {
   };
 
   const genStats = useMemo(() => computeGenerationMap(members, focusId), [members, focusId]);
-  const mukhiyaNode = useMemo(() => members.find((m: any) => matchesCurrentUser(m, user)) || members[0] || null, [members, user]);
+  const mukhiyaNode = useMemo(() => {
+    if (targetMemberId) {
+      const tNode = members.find((m) => m.id === targetMemberId);
+      if (tNode) return tNode;
+    }
+    return members.find((m: any) => matchesCurrentUser(m, user)) || members[0] || null;
+  }, [members, user, targetMemberId]);
 
   return {
     members,
@@ -223,6 +277,8 @@ export function useFamilyTree(user: UserSession | null) {
     viewData,
     genStats,
     handleAddMember,
+    handleLinkSpouse,
+    handleLinkRelation,
     handleUpdateMember,
     handleDeleteMember,
     navigateToNode,

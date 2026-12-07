@@ -530,18 +530,35 @@ export class AdminKycStorage {
     return db.select().from(announcements).orderBy(desc(announcements.createdAt));
   }
 
-  async createAnnouncement(data: { title: string; category?: string; eventDate?: string; location?: string }): Promise<any> {
+  async createAnnouncement(data: { title: string; details?: string; category?: string; eventDate?: string; location?: string }): Promise<any> {
     const [created] = await db
       .insert(announcements)
       .values({
         title: (data.title || '').trim(),
+        details: (data.details || '').trim(),
         category: data.category || 'General Notice',
         eventDate: data.eventDate || new Date().toISOString().split('T')[0],
-        location: (data.location || '').trim() || 'Jodhpur',
+        location: (data.location || '').trim(),
         status: 'Active',
       })
       .returning();
     return created;
+  }
+
+  async updateAnnouncement(id: string, data: { title?: string; details?: string; category?: string; eventDate?: string; location?: string }): Promise<any> {
+    if (!isUuid(id)) return null;
+    const [updated] = await db
+      .update(announcements)
+      .set({
+        ...(data.title !== undefined && { title: data.title.trim() }),
+        ...(data.details !== undefined && { details: data.details.trim() }),
+        ...(data.category !== undefined && { category: data.category }),
+        ...(data.eventDate !== undefined && { eventDate: data.eventDate }),
+        ...(data.location !== undefined && { location: data.location.trim() }),
+      })
+      .where(eq(announcements.id, id))
+      .returning();
+    return updated || null;
   }
 
   async deleteAnnouncement(id: string): Promise<boolean> {

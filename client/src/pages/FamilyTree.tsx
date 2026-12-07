@@ -1,6 +1,7 @@
 // [GSA-FAM-F-PG: Family Tree Visualizer & Hierarchy Page Component]
-import React, { useState } from 'react';
-import { Users, Plus, ChevronLeft } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Users, Plus, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { getMemberAvatar } from '../utils/avatarHelper';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { FamilyMember } from '../types/family';
@@ -11,11 +12,111 @@ import { EditMemberModal } from '../components/FamilyTree/EditMemberModal';
 import { AddBiodataModal, BiodataPrefill } from '../components/matrimony/AddBiodataModal';
 import { formatGotra } from '../data/locationGotraData';
 
-export const FamilyTree: React.FC = () => {
+interface FamilyTreeProps {
+  targetMember?: { id: string; name: string } | null;
+  onBackToAdmin?: () => void;
+}
+
+const HIDE_SCROLLBAR = '[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]';
+
+const ScrollableGenGroup: React.FC<{
+  gen: number;
+  hiLabel: string;
+  enLabel: string;
+  count: number;
+  siblings?: FamilyMember[];
+  showSiblings?: boolean;
+  onToggleSiblings?: () => void;
+  siblingCards?: React.ReactNode;
+  language: string;
+  highlight?: boolean;
+  children: React.ReactNode;
+  innerClassName?: string;
+}> = ({
+  gen, hiLabel, enLabel, count, siblings = [], showSiblings = false, onToggleSiblings, siblingCards,
+  language, highlight = false, children, innerClassName = 'px-2',
+}) => {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const showScrollHint = count >= 3;
+  const scrollRow = (dir: -1 | 1) => rowRef.current?.scrollBy({ left: dir * 200, behavior: 'smooth' });
+
+  return (
+    <div className="flex flex-col items-center w-full">
+      <div className="flex items-center justify-center gap-1.5 mb-2 flex-nowrap whitespace-nowrap px-2 max-w-full overflow-x-auto">
+        <span
+          className={`text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full border shrink-0 ${
+            highlight
+              ? 'text-amber-700 bg-amber-50 border-amber-200'
+              : 'text-slate-600 bg-white/80 border-slate-200 shadow-2xs'
+          }`}
+        >
+          {language === 'hi' ? `पीढ़ी ${gen} • ${hiLabel} (${count})` : `Gen ${gen} • ${enLabel} (${count})`}
+        </span>
+        {siblings.length > 0 && onToggleSiblings && (
+          <button
+            type="button"
+            onClick={onToggleSiblings}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 border text-[10px] font-extrabold transition-all shrink-0 shadow-2xs ${
+              showSiblings
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white/95 text-slate-700 border-slate-200 hover:border-amber-300'
+            }`}
+          >
+            <span className="flex items-center">
+              {siblings.slice(0, 3).map((s) => (
+                <img
+                  key={s.id}
+                  src={getMemberAvatar(s.avatarUrl, s.gender, s.roleHi)}
+                  alt={s.nameEn}
+                  className="w-4 h-4 rounded-full object-cover border border-white -ml-1 first:ml-0"
+                />
+              ))}
+            </span>
+            <span>{language === 'hi' ? `भाई-बहन (${siblings.length})` : `Siblings (${siblings.length})`}</span>
+            {showSiblings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        )}
+        {showScrollHint && (
+          <div className="inline-flex items-center gap-0.5 bg-white/95 border border-slate-200 rounded-full px-1 py-0.5 shadow-2xs shrink-0">
+            <button type="button" onClick={() => scrollRow(-1)} className="p-0.5 rounded-full hover:bg-slate-100 text-slate-600" aria-label="Scroll left">
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="text-[9.5px] font-extrabold text-slate-600 px-1">{language === 'hi' ? 'स्वाइप' : 'Swipe'}</span>
+            <button type="button" onClick={() => scrollRow(1)} className="p-0.5 rounded-full hover:bg-slate-100 text-slate-600" aria-label="Scroll right">
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+      <div ref={rowRef} className={`w-full overflow-x-auto scroll-smooth snap-x snap-mandatory py-1 ${HIDE_SCROLLBAR}`}>
+        <div className={`w-max mx-auto flex flex-nowrap items-stretch gap-3 ${innerClassName}`}>
+          {children}
+        </div>
+      </div>
+      {showSiblings && siblingCards && (
+        <div className="w-full flex flex-col items-center mt-2.5">
+          <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mb-1.5">
+            {language === 'hi'
+              ? `पीढ़ी ${gen} • भाई-बहन (${siblings.length})${siblings.length >= 3 ? ' • दाएँ स्वाइप →' : ''}`
+              : `Gen ${gen} • Siblings (${siblings.length})${siblings.length >= 3 ? ' • Swipe →' : ''}`}
+          </span>
+          <div className={`w-full overflow-x-auto scroll-smooth snap-x snap-mandatory py-1 ${HIDE_SCROLLBAR}`}>
+            <div className="w-max mx-auto flex flex-nowrap items-stretch gap-3 p-2.5 bg-slate-50/90 rounded-2xl border border-dashed border-slate-300 shadow-2xs">
+              {siblingCards}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAdmin }) => {
   // [GSA-FAM-F-PG-01: Hooks & Modal State]
   const { language } = useLanguage();
   const { user } = useAuth();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [showSiblings, setShowSiblings] = useState(false);
   const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
   const [biodataPrefill, setBiodataPrefill] = useState<BiodataPrefill | null>(null);
 
@@ -30,12 +131,18 @@ export const FamilyTree: React.FC = () => {
     viewData,
     genStats,
     handleAddMember,
+    handleLinkSpouse,
+    handleLinkRelation,
     handleUpdateMember,
     handleDeleteMember,
     navigateToNode,
     goBack,
     resetToSelf,
-  } = useFamilyTree(user);
+  } = useFamilyTree(user, targetMember?.id);
+
+  useEffect(() => {
+    setShowSiblings(false);
+  }, [focusId]);
 
   if (isLoading) {
     return (
@@ -106,6 +213,7 @@ export const FamilyTree: React.FC = () => {
           en: 'Current Focus',
           isFocus: true,
           nodes: [viewData.focusNode, viewData.focusSpouse].filter(Boolean) as FamilyMember[],
+          siblings: viewData.siblings || [],
         },
         {
           key: 'children',
@@ -114,11 +222,23 @@ export const FamilyTree: React.FC = () => {
           en: 'Children',
           nodes: viewData.children,
         },
-      ].filter((band) => band.nodes.length > 0)
+      ].filter((band) => band.nodes.length > 0 && !(showSiblings && (viewData.siblings?.length ?? 0) > 0 && band.key === 'children'))
     : [];
 
   return (
     <div className="relative min-h-[calc(100vh-140px)] pb-32 max-w-4xl mx-auto flex flex-col justify-between">
+      {targetMember && (
+        <div className="mb-2 px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-2 shadow-xs">
+          <span className="text-[11px] font-black text-amber-950 truncate">
+            🛡️ {language === 'hi' ? `एडमिन मोड: "${targetMember.name}" की वंशावली` : `Admin Mode: "${targetMember.name}" Family Tree`}
+          </span>
+          {onBackToAdmin && (
+            <button type="button" onClick={onBackToAdmin} className="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10.5px] font-black shrink-0">
+              ← {language === 'hi' ? 'एडमिन पैनल' : 'Back to Admin'}
+            </button>
+          )}
+        </div>
+      )}
       {/* [GSA-FAM-F-PG-02: Top Header Control Bar] */}
       <div className="flex items-center justify-between py-2.5 mb-2 sticky top-0 z-20 backdrop-blur-md bg-white/40 rounded-2xl px-3 border border-white/60 shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
@@ -180,43 +300,49 @@ export const FamilyTree: React.FC = () => {
         </div>
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center gap-5 py-4">
-          {genBands.map((band, idx) => (
-            <div key={band.key} className="flex flex-col items-center w-full">
-              {idx > 0 && <div className="w-0.5 h-6 bg-slate-300 mb-3" />}
-              <span
-                className={`text-[10px] uppercase tracking-wider font-extrabold mb-2 px-2.5 py-0.5 rounded-full border ${
-                  band.isFocus
-                    ? 'text-amber-700 bg-amber-50 border-amber-200'
-                    : 'text-slate-600 bg-white/80 border-slate-200 shadow-2xs'
-                }`}
-              >
-                {language === 'hi'
-                  ? `पीढ़ी ${band.gen} • ${band.hi} (${band.nodes.length})`
-                  : `Gen ${band.gen} • ${band.en} (${band.nodes.length})`}
-              </span>
-              <div
-                className={
-                  band.isFocus
-                    ? 'flex items-center gap-4 p-3.5 sm:p-4 bg-amber-500/10 rounded-3xl border border-amber-400/30 backdrop-blur-sm'
-                    : 'flex flex-wrap items-center justify-center gap-4 max-w-full'
-                }
-              >
-                {band.nodes.map((node) => {
-                  const isCurrentFocus = Boolean(band.isFocus && node.id === viewData.focusNode.id);
-                  return (
-                    <FamilyNode
-                      key={node.id}
-                      node={node}
-                      isFocus={isCurrentFocus}
-                      isClickable={!isCurrentFocus}
-                      onClick={isCurrentFocus ? undefined : navigateToNode}
-                      onEdit={setEditingMember}
-                    />
-                  );
-                })}
+          {genBands.map((band, idx) => {
+            const renderNodeList = (list: FamilyMember[], markFocus = false) =>
+              list.map((node) => {
+                const isCurrentFocus = Boolean(markFocus && node.id === viewData.focusNode.id);
+                return (
+                  <FamilyNode
+                    key={node.id}
+                    node={node}
+                    isFocus={isCurrentFocus}
+                    isClickable={!isCurrentFocus}
+                    onClick={isCurrentFocus ? undefined : navigateToNode}
+                    onEdit={setEditingMember}
+                  />
+                );
+              });
+
+            const sibList = band.isFocus ? band.siblings || [] : [];
+
+            return (
+              <div key={band.key} className="flex flex-col items-center w-full">
+                {idx > 0 && <div className="w-0.5 h-6 bg-slate-300 mb-3" />}
+                <ScrollableGenGroup
+                  gen={band.gen}
+                  hiLabel={band.hi}
+                  enLabel={band.en}
+                  count={band.nodes.length}
+                  siblings={sibList}
+                  showSiblings={showSiblings}
+                  onToggleSiblings={() => setShowSiblings((s) => !s)}
+                  siblingCards={sibList.length > 0 ? renderNodeList(sibList, false) : undefined}
+                  language={language}
+                  highlight={Boolean(band.isFocus)}
+                  innerClassName={
+                    band.isFocus
+                      ? 'p-3.5 sm:p-4 bg-amber-500/10 rounded-3xl border border-amber-400/30 backdrop-blur-sm'
+                      : 'px-2'
+                  }
+                >
+                  {renderNodeList(band.nodes, Boolean(band.isFocus))}
+                </ScrollableGenGroup>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -225,6 +351,7 @@ export const FamilyTree: React.FC = () => {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         focusContext={{
+          focusName: (viewData?.focusNode.nameHi || viewData?.focusNode.nameEn || targetMember?.name || '').trim(),
           focusFatherName:
             [viewData?.parentNode, viewData?.parentSpouse].find((n) => n?.gender === 'M')?.nameHi ||
             viewData?.parentNode?.nameHi ||
@@ -239,6 +366,8 @@ export const FamilyTree: React.FC = () => {
             viewData?.parentNode?.village ||
             '',
           hasParentNode: Boolean(viewData?.parentNode),
+          hasFatherNode: Boolean([viewData?.parentNode, viewData?.parentSpouse].some((n) => n?.gender === 'M')),
+          hasMotherNode: Boolean([viewData?.parentNode, viewData?.parentSpouse].some((n) => n?.gender === 'F')),
           focusMaleName:
             [viewData?.focusNode, viewData?.focusSpouse].find((n) => n?.gender === 'M')?.nameHi || '',
           focusGender: viewData?.focusNode.gender,
@@ -254,6 +383,13 @@ export const FamilyTree: React.FC = () => {
             openBiodataForMember({ ...member, id: saved?.id || member.id }, rel);
           }
         }}
+        onLinkExistingSpouse={async (partner, mStatus) => {
+          await handleLinkSpouse(focusId, partner.id, mStatus);
+        }}
+        onLinkExistingRelation={async (target, rel, commonFatherName) => {
+          await handleLinkRelation(focusId, target.id, rel, commonFatherName);
+        }}
+        allMembers={members}
         focusId={focusId}
       />
 
@@ -274,8 +410,11 @@ export const FamilyTree: React.FC = () => {
           mukhiyaGotra={mukhiyaGotra}
           mukhiyaVillage={mukhiyaVillage}
           allMembers={members}
-          onUpdate={(updated, openBiodata, cascadeIds) => {
-            handleUpdateMember(updated, cascadeIds);
+          focusMemberId={focusId}
+          onLinkPartner={handleLinkSpouse}
+          onRelinkRelation={handleLinkRelation}
+          onUpdate={(updated, openBiodata, cascadeIds, skipLocalMerge) => {
+            if (!skipLocalMerge) handleUpdateMember(updated, cascadeIds);
             setEditingMember(null);
             if (openBiodata) {
               openBiodataForMember(updated);

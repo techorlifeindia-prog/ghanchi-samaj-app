@@ -27,6 +27,7 @@ export interface IStorage {
   findOrCreateUserByAuth(type: 'email' | 'whatsapp', target: string): Promise<any>;
   createMatrimonialProfile(data: any): Promise<any>;
   updateFamilyMember(id: string, data: any): Promise<any>;
+  linkFamilySpouse(memberId: string, partnerId: string, maritalStatus?: string): Promise<any>;
   deleteFamilyMember(id: string): Promise<boolean>;
   getCommunityStats(): Promise<{ membersCount: number; villagesCount: number; matchesCount: number }>;
 }
@@ -183,24 +184,34 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           const m = r.profile;
           const matStatus = matByMember.get(m.id);
           const isUnmarried = matStatus === 'Never Married';
+          const isEngaged = matStatus === 'Engaged';
           const isDivorced = matStatus === 'Divorced';
           const isWidowed = matStatus === 'Widowed';
-          const isMarried = Boolean(m.spouseId || m.spouseName || m.userId) && !isUnmarried && !isDivorced && !isWidowed;
+          const isMarried = !isEngaged && !isUnmarried && !isDivorced && !isWidowed && Boolean(m.spouseId || m.spouseName || m.userId);
 
           let statusHi: string | undefined;
           let statusEn: string | undefined;
-          if (isDivorced) {
+          let statusColor: string | undefined;
+          if (isEngaged) {
+            statusHi = 'सगाई हो चुकी';
+            statusEn = 'Engaged';
+            statusColor = 'bg-pink-500 text-white';
+          } else if (isDivorced) {
             statusHi = 'तलाक़शुदा';
             statusEn = 'Divorced';
+            statusColor = 'bg-amber-100 text-amber-900 border border-amber-300';
           } else if (isWidowed) {
             statusHi = 'विधवा / विधुर';
             statusEn = 'Widowed';
+            statusColor = 'bg-slate-100 text-slate-800 border border-slate-300';
           } else if (isUnmarried) {
             statusHi = 'अविवाहित';
             statusEn = 'Unmarried';
+            statusColor = 'bg-slate-200 text-slate-700';
           } else if (isMarried) {
             statusHi = 'विवाहित';
             statusEn = 'Married';
+            statusColor = 'bg-emerald-600 text-white';
           }
 
           return {
@@ -223,6 +234,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             avatarUrl: m.photoUrl || null,
             statusHi,
             statusEn,
+            statusColor,
           };
         });
     } catch (err) {
@@ -252,10 +264,11 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       let village = memberData.village || null;
       let district = memberData.district || null;
 
-      const isSpouseRel = ['spouse', 'husband', 'wife'].includes(memberData.relationType);
+      const isSpouseLinkRel = ['spouse', 'husband', 'wife', 'fiance', 'fiancee'].includes(memberData.relationType);
+      const isSpouseRel = [...['spouse', 'husband', 'wife', 'fiance', 'fiancee'], 'mother', 'grandmother'].includes(memberData.relationType);
       const isSpouseOrFemalePihar =
         isSpouseRel ||
-        (['brother', 'sister', 'father', 'mother'].includes(memberData.relationType) && memberData.gotra === 'Not Specified');
+        (['brother', 'sister', 'father'].includes(memberData.relationType) && memberData.gotra === 'Not Specified');
 
       const relativeId = memberData.parentId || memberData.spouseId;
       if (isUuid(relativeId)) {
@@ -313,9 +326,20 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         if (memberData.backfillFocusGotra && gotra && gotra !== 'Not Specified') focusPatch.paternalGotra = gotra;
         if (memberData.backfillFocusVillage && village) focusPatch.nativeVillage = village;
         if (memberData.relationType === 'father' || memberData.relationType === 'mother') focusPatch.parentId = newMember.id;
-        else if (['spouse', 'husband', 'wife'].includes(memberData.relationType)) focusPatch.spouseId = newMember.id;
+        else if (isSpouseLinkRel) {
+          focusPatch.spouseId = newMember.id;
+          focusPatch.spouseName = newMember.fullName;
+        }
         if (Object.keys(focusPatch).length > 0) {
           await db.update(memberProfiles).set(focusPatch).where(eq(memberProfiles.id, memberData.focusId));
+        }
+      }
+
+      const rawStatus = memberData.maritalStatus || memberData.statusEn;
+      if (rawStatus) {
+        await this.syncMemberMaritalStatus(newMember.id, rawStatus);
+        if (isSpouseLinkRel && isUuid(memberData.focusId)) {
+          await this.syncMemberMaritalStatus(memberData.focusId, rawStatus);
         }
       }
 
@@ -379,12 +403,114 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           }
         }
         await this.syncMemberPhone(id, data.phone);
+        if (data.maritalStatus || data.statusEn) {
+          await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn);
+        }
       }
       return { id, ...data };
     } catch (err) {
       console.error('DB Error in updateFamilyMember:', err);
       return { id, ...data };
     }
+  }
+
+  private async syncMemberMaritalStatus(memberId: string, rawStatus?: string) {
+    if (!isUuid(memberId) || !rawStatus) return;
+    const norm = rawStatus.toLowerCase();
+    const dbStatus = norm.includes('engag') ? 'Engaged'
+      : norm.includes('divorc') ? 'Divorced'
+      : norm.includes('widow') ? 'Widowed'
+      : (norm.includes('unmarried') || norm.includes('never')) ? 'Never Married'
+      : 'Married';
+
+    const [existing] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.memberId, memberId));
+    if (existing) {
+      await db.update(matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: dbStatus === 'Never Married' }).where(eq(matrimonialProfiles.id, existing.id));
+    } else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
+      await db.insert(matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => {});
+    }
+  }
+
+  async linkFamilySpouse(memberId: string, partnerId: string, maritalStatus = 'Engaged'): Promise<any> {
+    if (!isUuid(memberId) || !isUuid(partnerId) || memberId === partnerId) {
+      throw new Error('दोनों वैध सदस्य होने आवश्यक हैं।');
+    }
+    const [member] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, memberId));
+    const [partner] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, partnerId));
+    if (!member || !partner) throw new Error('सदस्य डेटाबेस में नहीं मिला।');
+
+    await db.update(memberProfiles).set({ spouseId: partner.id, spouseName: partner.fullName }).where(eq(memberProfiles.id, member.id));
+    await db.update(memberProfiles).set({ spouseId: member.id, spouseName: member.fullName }).where(eq(memberProfiles.id, partner.id));
+    await this.syncMemberMaritalStatus(member.id, maritalStatus);
+    await this.syncMemberMaritalStatus(partner.id, maritalStatus);
+    return { memberId: member.id, partnerId: partner.id, partnerName: partner.fullName, maritalStatus };
+  }
+
+  async linkFamilyRelation(focusId: string, targetId: string, relationType: string, commonFatherName?: string): Promise<any> {
+    if (!isUuid(focusId) || !isUuid(targetId) || focusId === targetId) {
+      throw new Error('दोनों वैध सदस्य होने आवश्यक हैं।');
+    }
+    const [focus] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, focusId));
+    const [target] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, targetId));
+    if (!focus || !target) throw new Error('सदस्य डेटाबेस में नहीं मिला।');
+
+    const focusParentId = focus.parentId && isUuid(focus.parentId) ? focus.parentId : null;
+
+    if (relationType === 'father') {
+      await db.update(memberProfiles).set({
+        parentId: target.id,
+        fatherName: target.fullName,
+      }).where(eq(memberProfiles.id, focus.id));
+      if (focusParentId && focusParentId !== target.id) {
+        const [prevParent] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, focusParentId));
+        if (prevParent && prevParent.gender === 'F' && !prevParent.spouseId) {
+          await db.update(memberProfiles).set({ spouseId: target.id, spouseName: target.fullName }).where(eq(memberProfiles.id, prevParent.id));
+          await db.update(memberProfiles).set({ spouseId: prevParent.id, spouseName: prevParent.fullName }).where(eq(memberProfiles.id, target.id));
+        }
+      }
+    } else if (relationType === 'mother') {
+      const [curParent] = focusParentId ? await db.select().from(memberProfiles).where(eq(memberProfiles.id, focusParentId)) : [];
+      if (curParent && curParent.gender === 'M') {
+        await db.update(memberProfiles).set({ spouseId: target.id, spouseName: target.fullName }).where(eq(memberProfiles.id, curParent.id));
+        await db.update(memberProfiles).set({ spouseId: curParent.id, spouseName: curParent.fullName }).where(eq(memberProfiles.id, target.id));
+      } else {
+        await db.update(memberProfiles).set({ parentId: target.id }).where(eq(memberProfiles.id, focus.id));
+      }
+    } else if (relationType === 'son' || relationType === 'daughter') {
+      await db.update(memberProfiles).set({
+        parentId: focus.id,
+        fatherName: focus.gender === 'M' ? focus.fullName : (focus.spouseName || target.fatherName || null),
+      }).where(eq(memberProfiles.id, target.id));
+    } else if (relationType === 'brother' || relationType === 'sister') {
+      let sharedParentId = focus.parentId || target.parentId || null;
+      let sharedFatherName = focus.fatherName || target.fatherName || commonFatherName?.trim() || '';
+      if (!sharedParentId) {
+        const resolvedFather = commonFatherName?.trim() || sharedFatherName || `${focus.fullName.split(' ')[0]} के पिता`;
+        const [createdFather] = await db.insert(memberProfiles).values({
+          fullName: resolvedFather,
+          gender: 'M',
+          paternalGotra: focus.paternalGotra || target.paternalGotra || 'Not Specified',
+          nativeVillage: focus.nativeVillage || target.nativeVillage || null,
+          nativeDistrict: focus.nativeDistrict || target.nativeDistrict || null,
+        }).returning({ id: memberProfiles.id, fullName: memberProfiles.fullName });
+        sharedParentId = createdFather.id;
+        sharedFatherName = createdFather.fullName;
+      }
+      await db.update(memberProfiles).set({ parentId: sharedParentId, fatherName: focus.fatherName || sharedFatherName || null }).where(eq(memberProfiles.id, focus.id));
+      await db.update(memberProfiles).set({ parentId: sharedParentId, fatherName: target.fatherName || sharedFatherName || null }).where(eq(memberProfiles.id, target.id));
+    } else if (relationType === 'grandfather' && focusParentId) {
+      await db.update(memberProfiles).set({ parentId: target.id }).where(eq(memberProfiles.id, focusParentId));
+    } else if (relationType === 'grandmother' && focusParentId) {
+      const [father] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, focusParentId));
+      const gpId = father?.parentId && isUuid(father.parentId) ? father.parentId : null;
+      if (gpId) {
+        await db.update(memberProfiles).set({ spouseId: target.id, spouseName: target.fullName }).where(eq(memberProfiles.id, gpId));
+        await db.update(memberProfiles).set({ spouseId: gpId }).where(eq(memberProfiles.id, target.id));
+      } else if (father) {
+        await db.update(memberProfiles).set({ parentId: target.id }).where(eq(memberProfiles.id, father.id));
+      }
+    }
+    return { focusId, targetId, relationType };
   }
 
   async deleteFamilyMember(id: string): Promise<boolean> {

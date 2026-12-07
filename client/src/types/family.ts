@@ -9,6 +9,7 @@ export interface FamilyMember {
   roleEn: string;
   parentId: string | null;
   spouseId: string | null;
+  spouseName?: string;
   gender: 'M' | 'F';
   avatarUrl?: string;
   detailsHi?: string;
@@ -42,6 +43,7 @@ export const MARITAL_STATUS_OPTIONS: Array<{
 ];
 
 export const ALWAYS_MARRIED_RELATIONS = ['father', 'mother', 'grandfather', 'grandmother', 'wife', 'husband'];
+export const ENGAGED_RELATIONS = ['fiancee', 'fiance'];
 
 export const FAMILY_RELATION_GROUPS: Array<{
   groupHi: string;
@@ -59,11 +61,13 @@ export const FAMILY_RELATION_GROUPS: Array<{
     ],
   },
   {
-    groupHi: 'जीवनसाथी (Spouse)',
-    groupEn: 'Spouse',
+    groupHi: 'जीवनसाथी / मंगेतर (Spouse & Engaged)',
+    groupEn: 'Spouse & Fiancé(e)',
     items: [
       { value: 'wife', optHi: '👰 पत्नी (Wife)', optEn: '👰 Wife', roleHi: 'पत्नी', roleEn: 'Wife', gender: 'F' },
       { value: 'husband', optHi: '🤵 पति (Husband)', optEn: '🤵 Husband', roleHi: 'पति', roleEn: 'Husband', gender: 'M' },
+      { value: 'fiancee', optHi: '💍 मंगेतर - वधू / बहू (Fiancée)', optEn: '💍 Fiancée (Engaged Bride)', roleHi: 'मंगेतर', roleEn: 'Fiancée', gender: 'F' },
+      { value: 'fiance', optHi: '💍 मंगेतर - वर / दामाद (Fiancé)', optEn: '💍 Fiancé (Engaged Groom)', roleHi: 'मंगेतर', roleEn: 'Fiancé', gender: 'M' },
     ],
   },
   {

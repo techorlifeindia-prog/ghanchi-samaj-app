@@ -155,26 +155,37 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 const m = r.profile;
                 const matStatus = matByMember.get(m.id);
                 const isUnmarried = matStatus === 'Never Married';
+                const isEngaged = matStatus === 'Engaged';
                 const isDivorced = matStatus === 'Divorced';
                 const isWidowed = matStatus === 'Widowed';
-                const isMarried = Boolean(m.spouseId || m.spouseName || m.userId) && !isUnmarried && !isDivorced && !isWidowed;
+                const isMarried = !isEngaged && !isUnmarried && !isDivorced && !isWidowed && Boolean(m.spouseId || m.spouseName || m.userId);
                 let statusHi;
                 let statusEn;
-                if (isDivorced) {
+                let statusColor;
+                if (isEngaged) {
+                    statusHi = 'सगाई हो चुकी';
+                    statusEn = 'Engaged';
+                    statusColor = 'bg-pink-500 text-white';
+                }
+                else if (isDivorced) {
                     statusHi = 'तलाक़शुदा';
                     statusEn = 'Divorced';
+                    statusColor = 'bg-amber-100 text-amber-900 border border-amber-300';
                 }
                 else if (isWidowed) {
                     statusHi = 'विधवा / विधुर';
                     statusEn = 'Widowed';
+                    statusColor = 'bg-slate-100 text-slate-800 border border-slate-300';
                 }
                 else if (isUnmarried) {
                     statusHi = 'अविवाहित';
                     statusEn = 'Unmarried';
+                    statusColor = 'bg-slate-200 text-slate-700';
                 }
                 else if (isMarried) {
                     statusHi = 'विवाहित';
                     statusEn = 'Married';
+                    statusColor = 'bg-emerald-600 text-white';
                 }
                 return {
                     id: m.id,
@@ -196,6 +207,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     avatarUrl: m.photoUrl || null,
                     statusHi,
                     statusEn,
+                    statusColor,
                 };
             });
         }
@@ -225,9 +237,10 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             let gotra = memberData.gotra || 'Not Specified';
             let village = memberData.village || null;
             let district = memberData.district || null;
-            const isSpouseRel = ['spouse', 'husband', 'wife'].includes(memberData.relationType);
+            const isSpouseLinkRel = ['spouse', 'husband', 'wife', 'fiance', 'fiancee'].includes(memberData.relationType);
+            const isSpouseRel = [...['spouse', 'husband', 'wife', 'fiance', 'fiancee'], 'mother', 'grandmother'].includes(memberData.relationType);
             const isSpouseOrFemalePihar = isSpouseRel ||
-                (['brother', 'sister', 'father', 'mother'].includes(memberData.relationType) && memberData.gotra === 'Not Specified');
+                (['brother', 'sister', 'father'].includes(memberData.relationType) && memberData.gotra === 'Not Specified');
             const relativeId = memberData.parentId || memberData.spouseId;
             if ((0, adminKycStorage_1.isUuid)(relativeId)) {
                 const [relative] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, relativeId));
@@ -289,10 +302,19 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     focusPatch.nativeVillage = village;
                 if (memberData.relationType === 'father' || memberData.relationType === 'mother')
                     focusPatch.parentId = newMember.id;
-                else if (['spouse', 'husband', 'wife'].includes(memberData.relationType))
+                else if (isSpouseLinkRel) {
                     focusPatch.spouseId = newMember.id;
+                    focusPatch.spouseName = newMember.fullName;
+                }
                 if (Object.keys(focusPatch).length > 0) {
                     await db_1.db.update(schema_1.memberProfiles).set(focusPatch).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, memberData.focusId));
+                }
+            }
+            const rawStatus = memberData.maritalStatus || memberData.statusEn;
+            if (rawStatus) {
+                await this.syncMemberMaritalStatus(newMember.id, rawStatus);
+                if (isSpouseLinkRel && (0, adminKycStorage_1.isUuid)(memberData.focusId)) {
+                    await this.syncMemberMaritalStatus(memberData.focusId, rawStatus);
                 }
             }
             if (memberData.phone) {
@@ -366,6 +388,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     }
                 }
                 await this.syncMemberPhone(id, data.phone);
+                if (data.maritalStatus || data.statusEn) {
+                    await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn);
+                }
             }
             return { id, ...data };
         }
@@ -373,6 +398,109 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             console.error('DB Error in updateFamilyMember:', err);
             return { id, ...data };
         }
+    }
+    async syncMemberMaritalStatus(memberId, rawStatus) {
+        if (!(0, adminKycStorage_1.isUuid)(memberId) || !rawStatus)
+            return;
+        const norm = rawStatus.toLowerCase();
+        const dbStatus = norm.includes('engag') ? 'Engaged'
+            : norm.includes('divorc') ? 'Divorced'
+                : norm.includes('widow') ? 'Widowed'
+                    : (norm.includes('unmarried') || norm.includes('never')) ? 'Never Married'
+                        : 'Married';
+        const [existing] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, memberId));
+        if (existing) {
+            await db_1.db.update(schema_1.matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: dbStatus === 'Never Married' }).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, existing.id));
+        }
+        else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
+            await db_1.db.insert(schema_1.matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => { });
+        }
+    }
+    async linkFamilySpouse(memberId, partnerId, maritalStatus = 'Engaged') {
+        if (!(0, adminKycStorage_1.isUuid)(memberId) || !(0, adminKycStorage_1.isUuid)(partnerId) || memberId === partnerId) {
+            throw new Error('दोनों वैध सदस्य होने आवश्यक हैं।');
+        }
+        const [member] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, memberId));
+        const [partner] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, partnerId));
+        if (!member || !partner)
+            throw new Error('सदस्य डेटाबेस में नहीं मिला।');
+        await db_1.db.update(schema_1.memberProfiles).set({ spouseId: partner.id, spouseName: partner.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, member.id));
+        await db_1.db.update(schema_1.memberProfiles).set({ spouseId: member.id, spouseName: member.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, partner.id));
+        await this.syncMemberMaritalStatus(member.id, maritalStatus);
+        await this.syncMemberMaritalStatus(partner.id, maritalStatus);
+        return { memberId: member.id, partnerId: partner.id, partnerName: partner.fullName, maritalStatus };
+    }
+    async linkFamilyRelation(focusId, targetId, relationType, commonFatherName) {
+        if (!(0, adminKycStorage_1.isUuid)(focusId) || !(0, adminKycStorage_1.isUuid)(targetId) || focusId === targetId) {
+            throw new Error('दोनों वैध सदस्य होने आवश्यक हैं।');
+        }
+        const [focus] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focusId));
+        const [target] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, targetId));
+        if (!focus || !target)
+            throw new Error('सदस्य डेटाबेस में नहीं मिला।');
+        const focusParentId = focus.parentId && (0, adminKycStorage_1.isUuid)(focus.parentId) ? focus.parentId : null;
+        if (relationType === 'father') {
+            await db_1.db.update(schema_1.memberProfiles).set({
+                parentId: target.id,
+                fatherName: target.fullName,
+            }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focus.id));
+            if (focusParentId && focusParentId !== target.id) {
+                const [prevParent] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focusParentId));
+                if (prevParent && prevParent.gender === 'F' && !prevParent.spouseId) {
+                    await db_1.db.update(schema_1.memberProfiles).set({ spouseId: target.id, spouseName: target.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, prevParent.id));
+                    await db_1.db.update(schema_1.memberProfiles).set({ spouseId: prevParent.id, spouseName: prevParent.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, target.id));
+                }
+            }
+        }
+        else if (relationType === 'mother') {
+            const [curParent] = focusParentId ? await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focusParentId)) : [];
+            if (curParent && curParent.gender === 'M') {
+                await db_1.db.update(schema_1.memberProfiles).set({ spouseId: target.id, spouseName: target.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, curParent.id));
+                await db_1.db.update(schema_1.memberProfiles).set({ spouseId: curParent.id, spouseName: curParent.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, target.id));
+            }
+            else {
+                await db_1.db.update(schema_1.memberProfiles).set({ parentId: target.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focus.id));
+            }
+        }
+        else if (relationType === 'son' || relationType === 'daughter') {
+            await db_1.db.update(schema_1.memberProfiles).set({
+                parentId: focus.id,
+                fatherName: focus.gender === 'M' ? focus.fullName : (focus.spouseName || target.fatherName || null),
+            }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, target.id));
+        }
+        else if (relationType === 'brother' || relationType === 'sister') {
+            let sharedParentId = focus.parentId || target.parentId || null;
+            let sharedFatherName = focus.fatherName || target.fatherName || commonFatherName?.trim() || '';
+            if (!sharedParentId) {
+                const resolvedFather = commonFatherName?.trim() || sharedFatherName || `${focus.fullName.split(' ')[0]} के पिता`;
+                const [createdFather] = await db_1.db.insert(schema_1.memberProfiles).values({
+                    fullName: resolvedFather,
+                    gender: 'M',
+                    paternalGotra: focus.paternalGotra || target.paternalGotra || 'Not Specified',
+                    nativeVillage: focus.nativeVillage || target.nativeVillage || null,
+                    nativeDistrict: focus.nativeDistrict || target.nativeDistrict || null,
+                }).returning({ id: schema_1.memberProfiles.id, fullName: schema_1.memberProfiles.fullName });
+                sharedParentId = createdFather.id;
+                sharedFatherName = createdFather.fullName;
+            }
+            await db_1.db.update(schema_1.memberProfiles).set({ parentId: sharedParentId, fatherName: focus.fatherName || sharedFatherName || null }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focus.id));
+            await db_1.db.update(schema_1.memberProfiles).set({ parentId: sharedParentId, fatherName: target.fatherName || sharedFatherName || null }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, target.id));
+        }
+        else if (relationType === 'grandfather' && focusParentId) {
+            await db_1.db.update(schema_1.memberProfiles).set({ parentId: target.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focusParentId));
+        }
+        else if (relationType === 'grandmother' && focusParentId) {
+            const [father] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, focusParentId));
+            const gpId = father?.parentId && (0, adminKycStorage_1.isUuid)(father.parentId) ? father.parentId : null;
+            if (gpId) {
+                await db_1.db.update(schema_1.memberProfiles).set({ spouseId: target.id, spouseName: target.fullName }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, gpId));
+                await db_1.db.update(schema_1.memberProfiles).set({ spouseId: gpId }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, target.id));
+            }
+            else if (father) {
+                await db_1.db.update(schema_1.memberProfiles).set({ parentId: target.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, father.id));
+            }
+        }
+        return { focusId, targetId, relationType };
     }
     async deleteFamilyMember(id) {
         try {

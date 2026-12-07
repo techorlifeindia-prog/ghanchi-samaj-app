@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerRoutes = registerRoutes;
 const http_1 = require("http");
 const storage_1 = require("./storage");
+const locationStorage_1 = require("./locationStorage");
 const otpService_1 = require("./otpService");
 const legalPages_1 = require("./legalPages");
 async function registerRoutes(app) {
@@ -130,6 +131,26 @@ async function registerRoutes(app) {
         }
         catch (err) {
             res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/family-tree/link-spouse", async (req, res) => {
+        try {
+            const { memberId, partnerId, maritalStatus } = req.body || {};
+            const result = await storage_1.storage.linkFamilySpouse(memberId, partnerId, maritalStatus);
+            res.json({ success: true, data: result });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/family-tree/link-relation", async (req, res) => {
+        try {
+            const { focusId, targetId, relationType, commonFatherName } = req.body || {};
+            const result = await storage_1.storage.linkFamilyRelation(focusId, targetId, relationType, commonFatherName);
+            res.json({ success: true, data: result });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
         }
     });
     app.put("/api/family-tree/:id", async (req, res) => {
@@ -277,6 +298,19 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    app.put("/api/announcements/:id", async (req, res) => {
+        try {
+            if (!req.body?.title?.trim())
+                return res.status(400).json({ success: false, error: "Title required" });
+            const updated = await storage_1.storage.updateAnnouncement(req.params.id, req.body);
+            if (!updated)
+                return res.status(404).json({ success: false, error: "Announcement not found" });
+            res.json({ success: true, data: updated });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
     app.delete("/api/announcements/:id", async (req, res) => {
         try {
             await storage_1.storage.deleteAnnouncement(req.params.id);
@@ -344,6 +378,106 @@ async function registerRoutes(app) {
             const { memberId } = req.params;
             const audit = await storage_1.storage.getVerificationAudit(memberId);
             res.json({ success: true, data: audit });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    // [GSA-SRV-B-LOC: Patti / Para & Master Village Management Routes]
+    app.get("/api/locations/villages", async (_req, res) => {
+        try {
+            const data = await locationStorage_1.locationStorage.getAllLocations();
+            res.json({ success: true, data });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/admin/pattis", async (req, res) => {
+        try {
+            res.json({ success: true, data: await locationStorage_1.locationStorage.createPatti(req.body) });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.put("/api/admin/pattis/:id", async (req, res) => {
+        try {
+            const data = await locationStorage_1.locationStorage.updatePatti(req.params.id, req.body);
+            if (!data)
+                return res.status(404).json({ success: false, error: "Patti not found" });
+            res.json({ success: true, data });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.delete("/api/admin/pattis/:id", async (req, res) => {
+        try {
+            if (req.headers["x-actor-role"] !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही पट्टी हटा सकता है।" });
+            }
+            res.json({ success: await locationStorage_1.locationStorage.deletePatti(req.params.id) });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/admin/villages", async (req, res) => {
+        try {
+            res.json({ success: true, data: await locationStorage_1.locationStorage.createVillage(req.body) });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.put("/api/admin/villages/:id", async (req, res) => {
+        try {
+            const data = await locationStorage_1.locationStorage.updateVillage(req.params.id, req.body);
+            if (!data)
+                return res.status(404).json({ success: false, error: "Village not found" });
+            res.json({ success: true, data });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.delete("/api/admin/villages/:id", async (req, res) => {
+        try {
+            if (req.headers["x-actor-role"] !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही गाँव हटा सकता है।" });
+            }
+            res.json({ success: await locationStorage_1.locationStorage.deleteVillage(req.params.id) });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/admin/gotras", async (req, res) => {
+        try {
+            res.json({ success: true, data: await locationStorage_1.locationStorage.createGotra(req.body) });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.put("/api/admin/gotras/:id", async (req, res) => {
+        try {
+            const data = await locationStorage_1.locationStorage.updateGotra(req.params.id, req.body);
+            if (!data)
+                return res.status(404).json({ success: false, error: "Gotra not found" });
+            res.json({ success: true, data });
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.delete("/api/admin/gotras/:id", async (req, res) => {
+        try {
+            if (req.headers["x-actor-role"] !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही गोत्र हटा सकता है।" });
+            }
+            res.json({ success: await locationStorage_1.locationStorage.deleteGotra(req.params.id) });
         }
         catch (err) {
             res.status(500).json({ success: false, error: err.message });

@@ -14,12 +14,16 @@ import { getMemberAvatar } from '../../utils/avatarHelper';
 import { GOTRA_OPTIONS, toCanonicalGotra, formatGotra, formatVillage } from '../../data/locationGotraData';
 import { VillageInput } from '../common/LocationDatalists';
 import { getCascadeGotraIds } from '../../utils/familyTreeGraph';
+import { SpousePickerFlow } from './SpousePickerFlow';
 
 interface EditMemberModalProps {
   isOpen: boolean;
   onClose: () => void;
   member: FamilyMember | null;
-  onUpdate: (updatedMember: FamilyMember, openBiodata?: boolean, cascadeGotraIds?: string[]) => void;
+  onUpdate: (updatedMember: FamilyMember, openBiodata?: boolean, cascadeGotraIds?: string[], skipLocalMerge?: boolean) => void;
+  onLinkPartner?: (memberId: string, partnerId: string, maritalStatus: 'Engaged' | 'Married') => Promise<any>;
+  onRelinkRelation?: (focusMemberId: string, targetId: string, relationType: string) => Promise<any>;
+  focusMemberId?: string;
   onDelete?: (memberId: string) => void;
   isMukhiya?: boolean;
   mukhiyaGotra?: string;
@@ -27,8 +31,13 @@ interface EditMemberModalProps {
   allMembers?: FamilyMember[];
 }
 
+const ROLE_HI_TO_REL: Record<string, string> = {
+  'पिता': 'father', 'माता': 'mother', 'दादाजी': 'grandfather', 'दादीजी': 'grandmother',
+  'भाई': 'brother', 'बहन': 'sister', 'बेटा': 'son', 'बेटी': 'daughter',
+};
+
 export const EditMemberModal: React.FC<EditMemberModalProps> = ({
-  isOpen, onClose, member, onUpdate, onDelete, isMukhiya = false, mukhiyaGotra, mukhiyaVillage, allMembers = [],
+  isOpen, onClose, member, onUpdate, onLinkPartner, onRelinkRelation, focusMemberId, onDelete, isMukhiya = false, mukhiyaGotra, mukhiyaVillage, allMembers = [],
 }) => {
   // [GSA-FAM-F-CM-03.A: State & Member Sync]
   const { language } = useLanguage();
@@ -53,6 +62,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   const [status, setStatus] = useState<MemberMaritalStatus>(() => parseStatusFromMember(member));
   const [photoUrl, setPhotoUrl] = useState(member?.avatarUrl || '');
   const [addToMatrimony, setAddToMatrimony] = useState(() => parseStatusFromMember(member) === 'unmarried');
+  const [selectedPartner, setSelectedPartner] = useState<FamilyMember | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   React.useEffect(() => {
@@ -71,6 +81,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     setRoleHi(member.roleHi || 'सदस्य'); setRoleEn(member.roleEn || 'Member');
     setPhotoUrl(member.avatarUrl || '');
     setStatus(parsedStatus); setAddToMatrimony(parsedStatus === 'unmarried');
+    setSelectedPartner(null);
   }, [member]);
 
   if (!isOpen || !member) return null;
@@ -81,7 +92,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   const mukhiyaCanonical = toCanonicalGotra(mukhiyaGotra);
   const savedVillage = (member.village || '').trim();
   const isSpouseOrPiharHead =
-    ['पत्नी', 'पति'].includes(member.roleHi || '') ||
+    ['पत्नी', 'पति', 'माता', 'दादीजी', 'मंगेतर'].includes(member.roleHi || '') ||
     (!member.parentId && Boolean(memberCanonical) && Boolean(mukhiyaCanonical) && memberCanonical !== mukhiyaCanonical);
   const showGotraControl = Boolean(isMukhiya || isSpouseOrPiharHead || !memberCanonical);
   const showVillageControl = Boolean(
@@ -132,7 +143,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
 
     const gotraChanged = Boolean(gotra && gotra !== toCanonicalGotra(member.gotra));
     const villageChanged = nextVillage !== savedVillage;
-    const cascadeMemberIds = (gotraChanged || villageChanged) && (isMukhiya || isSpouseOrPiharHead) && allMembers.length > 0
+    const cascadeMemberIds = (gotraChanged || villageChanged) && isMukhiya && !isSpouseOrPiharHead && allMembers.length > 0
       ? getCascadeGotraIds(allMembers, member.id, member.gotra)
       : undefined;
 
@@ -146,8 +157,19 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
           phone: mobile, dob: dob || null, age: effectiveAge ?? null, avatarUrl: photoUrl, maritalStatus: status,
         }),
       });
+      if (selectedPartner && onLinkPartner && (status === 'engaged' || status === 'married')) {
+        await onLinkPartner(member.id, selectedPartner.id, status === 'engaged' ? 'Engaged' : 'Married');
+      }
+      const nextRel = roleHi !== member.roleHi ? ROLE_HI_TO_REL[roleHi] : undefined;
+      const didRelink = Boolean(nextRel && onRelinkRelation && focusMemberId && member.id !== focusMemberId);
+      if (didRelink && nextRel && onRelinkRelation && focusMemberId) {
+        await onRelinkRelation(focusMemberId, member.id, nextRel);
+      }
+      const finalUpdated = selectedPartner
+        ? { ...updated, spouseId: selectedPartner.id, spouseName: selectedPartner.nameHi || selectedPartner.nameEn }
+        : updated;
       const shouldOpenBiodata = ['unmarried', 'divorced', 'widowed'].includes(status) && isMarriageAgeEligible(dob, age) && addToMatrimony;
-      onUpdate(updated, shouldOpenBiodata, cascadeMemberIds);
+      onUpdate(finalUpdated, shouldOpenBiodata, cascadeMemberIds, didRelink);
       showToast(isHi ? '✨ सदस्य का विवरण सफलतापूर्वक अपडेट हो गया!' : '✨ Member details updated successfully!', 'success');
       onClose();
     } catch {
@@ -259,6 +281,22 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
               <input type="number" value={age} onChange={(e) => setAge(e.target.value)} min="0" max="110" placeholder={isHi ? 'उदा. 24' : 'e.g. 24'} className={inputCls} />
             </div>
           </div>
+
+          {['engaged', 'married'].includes(status) && (member.spouseId || member.spouseName ? (
+            <div className="p-2.5 rounded-2xl bg-rose-50/90 border border-rose-200 text-xs font-bold text-rose-950 flex items-center justify-between gap-2">
+              <span>{status === 'engaged' ? '💍 मंगेतर:' : '💑 जीवनसाथी:'} {member.spouseName || allMembers.find((m) => m.id === member.spouseId)?.nameHi || 'जुड़े हुए'}</span>
+              <span className="text-[10px] font-extrabold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">{isHi ? 'लिंक है ✓' : 'Linked ✓'}</span>
+            </div>
+          ) : allMembers.length > 0 && (
+            <SpousePickerFlow
+              allMembers={allMembers}
+              excludeMemberId={member.id}
+              targetGender={member.gender === 'F' ? 'M' : 'F'}
+              ownGotra={gotra || member.gotra}
+              selectedPartner={selectedPartner}
+              onSelectPartner={setSelectedPartner}
+            />
+          ))}
 
           {['unmarried', 'divorced', 'widowed'].includes(status) && (!isMarriageAgeEligible(dob, age) ? (
             <div className="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl text-[11px] font-bold text-amber-900 flex items-center gap-2">

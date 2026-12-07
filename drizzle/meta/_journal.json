@@ -36,6 +36,27 @@
       "when": 1796265221278,
       "tag": "0004_first_doorman",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796531424158,
+      "tag": "0005_uneven_nightmare",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1796616770599,
+      "tag": "0006_mixed_silver_fox",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1796617614815,
+      "tag": "0007_overconfident_ser_duncan",
+      "breakpoints": true
     }
   ]
 }

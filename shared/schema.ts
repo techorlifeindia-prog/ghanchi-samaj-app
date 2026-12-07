@@ -114,9 +114,34 @@ export const verificationVouches = pgTable('verification_vouches', {
 export const announcements = pgTable('announcements', {
   id: uuid('id').defaultRandom().primaryKey(),
   title: varchar('title', { length: 200 }).notNull(),
+  details: text('details').default('').notNull(),
   category: varchar('category', { length: 60 }).default('General Notice').notNull(),
   eventDate: varchar('event_date', { length: 40 }).default('').notNull(),
   location: varchar('location', { length: 160 }).default('').notNull(),
   status: varchar('status', { length: 20 }).default('Active').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const pattis = pgTable('pattis', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nameHi: varchar('name_hi', { length: 120 }).notNull(),
+  nameEn: varchar('name_en', { length: 120 }).notNull(),
+  district: varchar('district', { length: 100 }).default('Jalore').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const villages = pgTable('villages', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  pattiId: uuid('patti_id').references(() => pattis.id, { onDelete: 'set null' }),
+  nameHi: varchar('name_hi', { length: 120 }).notNull(),
+  nameEn: varchar('name_en', { length: 120 }).notNull(),
+  district: varchar('district', { length: 100 }).default('Jalore').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const gotras = pgTable('gotras', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nameHi: varchar('name_hi', { length: 80 }).notNull(),
+  nameEn: varchar('name_en', { length: 80 }).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

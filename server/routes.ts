@@ -2,6 +2,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { locationStorage } from "./locationStorage";
 import { issueRealOtp, verifyRealOtp } from "./otpService";
 import { PRIVACY_POLICY_HTML, DELETE_ACCOUNT_HTML, CHILD_SAFETY_HTML } from "./legalPages";
 
@@ -130,6 +131,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ success: true, data: member });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/family-tree/link-spouse", async (req, res) => {
+    try {
+      const { memberId, partnerId, maritalStatus } = req.body || {};
+      const result = await storage.linkFamilySpouse(memberId, partnerId, maritalStatus);
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/family-tree/link-relation", async (req, res) => {
+    try {
+      const { focusId, targetId, relationType, commonFatherName } = req.body || {};
+      const result = await storage.linkFamilyRelation(focusId, targetId, relationType, commonFatherName);
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
     }
   });
 
@@ -277,6 +298,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.put("/api/announcements/:id", async (req, res) => {
+    try {
+      if (!req.body?.title?.trim()) return res.status(400).json({ success: false, error: "Title required" });
+      const updated = await storage.updateAnnouncement(req.params.id, req.body);
+      if (!updated) return res.status(404).json({ success: false, error: "Announcement not found" });
+      res.json({ success: true, data: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   app.delete("/api/announcements/:id", async (req, res) => {
     try {
       await storage.deleteAnnouncement(req.params.id);
@@ -344,6 +376,103 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { memberId } = req.params;
       const audit = await storage.getVerificationAudit(memberId);
       res.json({ success: true, data: audit });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // [GSA-SRV-B-LOC: Patti / Para & Master Village Management Routes]
+  app.get("/api/locations/villages", async (_req, res) => {
+    try {
+      const data = await locationStorage.getAllLocations();
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/admin/pattis", async (req, res) => {
+    try {
+      res.json({ success: true, data: await locationStorage.createPatti(req.body) });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put("/api/admin/pattis/:id", async (req, res) => {
+    try {
+      const data = await locationStorage.updatePatti(req.params.id, req.body);
+      if (!data) return res.status(404).json({ success: false, error: "Patti not found" });
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/admin/pattis/:id", async (req, res) => {
+    try {
+      if (req.headers["x-actor-role"] !== "super_admin") {
+        return res.status(403).json({ success: false, error: "केवल Super Admin ही पट्टी हटा सकता है।" });
+      }
+      res.json({ success: await locationStorage.deletePatti(req.params.id) });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/admin/villages", async (req, res) => {
+    try {
+      res.json({ success: true, data: await locationStorage.createVillage(req.body) });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put("/api/admin/villages/:id", async (req, res) => {
+    try {
+      const data = await locationStorage.updateVillage(req.params.id, req.body);
+      if (!data) return res.status(404).json({ success: false, error: "Village not found" });
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/admin/villages/:id", async (req, res) => {
+    try {
+      if (req.headers["x-actor-role"] !== "super_admin") {
+        return res.status(403).json({ success: false, error: "केवल Super Admin ही गाँव हटा सकता है।" });
+      }
+      res.json({ success: await locationStorage.deleteVillage(req.params.id) });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/admin/gotras", async (req, res) => {
+    try {
+      res.json({ success: true, data: await locationStorage.createGotra(req.body) });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put("/api/admin/gotras/:id", async (req, res) => {
+    try {
+      const data = await locationStorage.updateGotra(req.params.id, req.body);
+      if (!data) return res.status(404).json({ success: false, error: "Gotra not found" });
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/admin/gotras/:id", async (req, res) => {
+    try {
+      if (req.headers["x-actor-role"] !== "super_admin") {
+        return res.status(403).json({ success: false, error: "केवल Super Admin ही गोत्र हटा सकता है।" });
+      }
+      res.json({ success: await locationStorage.deleteGotra(req.params.id) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

@@ -1,7 +1,7 @@
 "use strict";
 // [GSA-SHR-B-SCH-01: Drizzle ORM Database Schema]
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
+exports.gotras = exports.villages = exports.pattis = exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.users = (0, pg_core_1.pgTable)('users', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
@@ -107,9 +107,31 @@ exports.verificationVouches = (0, pg_core_1.pgTable)('verification_vouches', {
 exports.announcements = (0, pg_core_1.pgTable)('announcements', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
     title: (0, pg_core_1.varchar)('title', { length: 200 }).notNull(),
+    details: (0, pg_core_1.text)('details').default('').notNull(),
     category: (0, pg_core_1.varchar)('category', { length: 60 }).default('General Notice').notNull(),
     eventDate: (0, pg_core_1.varchar)('event_date', { length: 40 }).default('').notNull(),
     location: (0, pg_core_1.varchar)('location', { length: 160 }).default('').notNull(),
     status: (0, pg_core_1.varchar)('status', { length: 20 }).default('Active').notNull(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
+});
+exports.pattis = (0, pg_core_1.pgTable)('pattis', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    nameHi: (0, pg_core_1.varchar)('name_hi', { length: 120 }).notNull(),
+    nameEn: (0, pg_core_1.varchar)('name_en', { length: 120 }).notNull(),
+    district: (0, pg_core_1.varchar)('district', { length: 100 }).default('Jalore').notNull(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
+});
+exports.villages = (0, pg_core_1.pgTable)('villages', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    pattiId: (0, pg_core_1.uuid)('patti_id').references(() => exports.pattis.id, { onDelete: 'set null' }),
+    nameHi: (0, pg_core_1.varchar)('name_hi', { length: 120 }).notNull(),
+    nameEn: (0, pg_core_1.varchar)('name_en', { length: 120 }).notNull(),
+    district: (0, pg_core_1.varchar)('district', { length: 100 }).default('Jalore').notNull(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
+});
+exports.gotras = (0, pg_core_1.pgTable)('gotras', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    nameHi: (0, pg_core_1.varchar)('name_hi', { length: 80 }).notNull(),
+    nameEn: (0, pg_core_1.varchar)('name_en', { length: 80 }).notNull(),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
 });

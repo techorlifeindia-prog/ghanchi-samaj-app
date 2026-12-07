@@ -1,6 +1,6 @@
 // [GSA-HOM-F-PG] - Professional Minimalist Samaj Home Screen Component
 import React, { useState, useEffect } from 'react';
-import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck } from 'lucide-react';
+import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { formatAnnouncementCategory } from '../components/admin/AdminAnnouncementsTab';
@@ -20,6 +20,7 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
   const isHi = language === 'hi';
   const [stats, setStats] = useState({ membersCount: 0, villagesCount: 0, matchesCount: 0, isLoading: true });
   const [liveEvents, setLiveEvents] = useState<any[]>([]);
+  const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
 
   useEffect(() => {
     fetch('/api/community/stats')
@@ -111,7 +112,7 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
             const { month, day } = formatEventBadge(ev.eventDate);
             const isAlt = idx % 2 === 1;
             return (
-              <div key={ev.id || ev.title} className={`bg-slate-50/90 rounded-2xl p-3 border border-slate-200/70 flex items-center gap-3.5 transition-all ${isAlt ? 'hover:border-amber-300' : 'hover:border-blue-300'}`}>
+              <div key={ev.id || ev.title} onClick={() => setSelectedNotice(ev)} className={`bg-slate-50/90 rounded-2xl p-3 border border-slate-200/70 flex items-start gap-3.5 transition-all cursor-pointer ${isAlt ? 'hover:border-amber-300' : 'hover:border-blue-300'}`}>
                 <div className={`rounded-xl p-2 h-fit text-center min-w-[48px] shadow-sm font-black shrink-0 ${isAlt ? 'ios-btn-gold text-slate-950 border border-amber-300' : 'bg-blue-600 text-white'}`}>
                   <span className="block text-[9px] font-extrabold uppercase">{month}</span>
                   <span className="block text-sm font-black leading-tight">{day}</span>
@@ -120,16 +121,47 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
                   <span className={`inline-block text-[9.5px] font-extrabold px-2 py-0.2 rounded-full ${isAlt ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'}`}>
                     {formatAnnouncementCategory(ev.category, language)}
                   </span>
-                  <h4 className="font-extrabold text-xs text-slate-900 truncate">{ev.title}</h4>
-                  <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium truncate">
-                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" /> {ev.location}
-                  </p>
+                  <h4 className="font-extrabold text-xs text-slate-900">{ev.title}</h4>
+                  {ev.details && <p className="text-[11px] text-slate-600 line-clamp-2 whitespace-pre-line">{ev.details}</p>}
+                  {ev.location && (
+                    <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium truncate">
+                      <MapPin className="w-3 h-3 text-slate-400 shrink-0" /> {ev.location}
+                    </p>
+                  )}
                 </div>
+                <ChevronRight className="w-4 h-4 text-slate-300 shrink-0 self-center" />
               </div>
             );
           })}
         </div>
       </div>
+
+      {selectedNotice && (
+        <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3" onClick={() => setSelectedNotice(null)}>
+          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/80">
+              <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                {formatAnnouncementCategory(selectedNotice.category, language)}
+              </span>
+              <button onClick={() => setSelectedNotice(null)} className="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-500">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2.5">
+              <h3 className="font-black text-base text-slate-900 leading-snug">{selectedNotice.title}</h3>
+              <div className="flex flex-wrap gap-2 text-[11px] font-bold text-slate-500">
+                {selectedNotice.eventDate && <span>📅 {selectedNotice.eventDate}</span>}
+                {selectedNotice.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3 text-blue-600" /> {selectedNotice.location}</span>}
+              </div>
+              {selectedNotice.details && (
+                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 text-xs text-slate-700 whitespace-pre-line leading-relaxed font-medium">
+                  {selectedNotice.details}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

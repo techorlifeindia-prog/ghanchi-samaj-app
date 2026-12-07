@@ -1,8 +1,11 @@
 // [GSA-LOC-F-CM-01: Shared Datalists & Bilingual Village Combobox Component]
 import React, { useState, useEffect } from 'react';
-import { VILLAGE_OPTIONS, DISTRICT_OPTIONS, STATE_OPTIONS, CITY_OPTIONS, formatVillage } from '../../data/locationGotraData';
+import {
+  VILLAGE_OPTIONS, DISTRICT_OPTIONS, STATE_OPTIONS, CITY_OPTIONS,
+  formatVillage, fetchMasterLocations, getMasterLocationsSnapshot, MasterPatti, MasterVillage,
+} from '../../data/locationGotraData';
 
-const VILLAGE_PAIRS = VILLAGE_OPTIONS.en.map((en, i) => ({ en, hi: VILLAGE_OPTIONS.hi[i] || en }));
+const FALLBACK_PAIRS = VILLAGE_OPTIONS.en.map((en, i) => ({ en, hi: VILLAGE_OPTIONS.hi[i] || en, district: '', pattiId: null as string | null }));
 
 interface VillageInputProps {
   value: string;
@@ -15,15 +18,25 @@ interface VillageInputProps {
 export const VillageInput: React.FC<VillageInputProps> = ({ value, onChange, language, placeholder, className }) => {
   const [text, setText] = useState(() => formatVillage(value, language) || value);
   const [open, setOpen] = useState(false);
+  const [live, setLive] = useState<{ pattis: MasterPatti[]; villages: MasterVillage[] }>(() => getMasterLocationsSnapshot());
+
+  useEffect(() => {
+    fetchMasterLocations().then(setLive).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!open) setText(formatVillage(value, language) || value);
-  }, [value, language, open]);
+  }, [value, language, open, live.villages.length]);
+
+  const pairs = live.villages.length > 0
+    ? live.villages.map((v) => ({ en: v.nameEn, hi: v.nameHi, district: v.district, pattiId: v.pattiId || null }))
+    : FALLBACK_PAIRS;
+  const pattiMap = new Map(live.pattis.map((p) => [p.id, p]));
 
   const q = text.trim().toLowerCase();
   const matches = q
-    ? VILLAGE_PAIRS.filter((v) => v.en.toLowerCase().includes(q) || v.hi.includes(text.trim()))
-    : VILLAGE_PAIRS;
+    ? pairs.filter((v) => v.en.toLowerCase().includes(q) || v.hi.includes(text.trim()))
+    : pairs;
 
   return (
     <div className="relative">
@@ -47,23 +60,27 @@ export const VillageInput: React.FC<VillageInputProps> = ({ value, onChange, lan
         </button>
       )}
       {open && matches.length > 0 && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
-          {matches.map((item) => (
-            <button
-              key={item.en}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                setText(language === 'hi' ? item.hi : item.en);
-                onChange(item.en);
-                setOpen(false);
-              }}
-              className="w-full text-left px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-amber-50 flex items-center justify-between"
-            >
-              <span>{language === 'hi' ? item.hi : item.en}</span>
-              <span className="text-[10px] font-medium text-slate-400">{language === 'hi' ? item.en : item.hi}</span>
-            </button>
-          ))}
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+          {matches.map((item) => {
+            const patti = item.pattiId ? pattiMap.get(item.pattiId) : undefined;
+            const sub = patti ? (language === 'hi' ? patti.nameHi : patti.nameEn) : (language === 'hi' ? item.en : item.hi);
+            return (
+              <button
+                key={`${item.en}-${item.hi}`}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setText(language === 'hi' ? item.hi : item.en);
+                  onChange(item.en);
+                  setOpen(false);
+                }}
+                className="w-full text-left px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-amber-50 flex items-center justify-between gap-2"
+              >
+                <span className="truncate">{language === 'hi' ? item.hi : item.en}</span>
+                <span className="text-[10px] font-medium text-slate-400 truncate shrink-0">{sub}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

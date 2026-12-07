@@ -48,7 +48,7 @@ export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true
   return (
     <div 
       onClick={() => isClickable && onClick && onClick(node.id)}
-      className={`relative bg-white/95 backdrop-blur-md ${isFocus ? 'py-3 px-3.5 min-w-[145px] max-w-[175px] sm:min-w-[165px] sm:max-w-[195px]' : 'py-2 px-2.5 min-w-[125px] max-w-[150px] sm:min-w-[140px] sm:max-w-[165px]'} rounded-2xl border text-center flex flex-col items-center justify-center flex-1 transition-all duration-300 ${isClickable ? 'cursor-pointer hover:scale-105 hover:shadow-lg' : ''} ${borderColor} ${extraClasses} group`}
+      className={`relative bg-white/95 backdrop-blur-md ${isFocus ? 'py-3 px-3.5 w-[148px] sm:w-[172px]' : 'py-2.5 px-2.5 w-[132px] sm:w-[152px]'} shrink-0 snap-start rounded-2xl border text-center flex flex-col items-center justify-center transition-all duration-300 ${isClickable ? 'cursor-pointer hover:scale-[1.03] hover:shadow-lg' : ''} ${borderColor} ${extraClasses} group`}
     >
       {/* Quick Edit Pencil Icon */}
       {onEdit && (
@@ -106,6 +106,11 @@ export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true
           ['माता', 'पिता', 'दादाजी', 'दादीजी', 'पति', 'पत्नी', 'पति/पत्नी', 'स्वयं', 'मुखिया', 'सदस्य', 'परिवार सदस्य'].includes(node.roleHi)) && (
         <span className={`inline-block mt-1 text-[7.5px] sm:text-[8px] font-bold px-1.5 py-0.2 rounded shadow-2xs leading-tight ${node.statusColor}`}>
           {language === 'hi' ? node.statusHi : node.statusEn}
+        </span>
+      )}
+      {node.spouseName && (['बेटा', 'बेटी'].includes(node.roleHi) || node.statusEn === 'Engaged') && (
+        <span className="inline-block mt-0.5 text-[7.5px] font-extrabold text-rose-800 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded-full max-w-full truncate">
+          {node.statusEn === 'Engaged' ? '💍' : '💑'} {node.spouseName}
         </span>
       )}
     </div>

@@ -209,3 +209,68 @@ export const toCanonicalGotra = (val?: string | null): string => {
   const en = formatGotra(val, 'en');
   return GOTRA_OPTIONS.some((g) => g.value === en) ? en : '';
 };
+
+// [GSA-LOC-S-UT-04: Live Master Villages, Pattis & Gotras Sync Cache]
+export interface MasterPatti {
+  id: string;
+  nameHi: string;
+  nameEn: string;
+  district: string;
+}
+
+export interface MasterVillage {
+  id: string;
+  pattiId?: string | null;
+  nameHi: string;
+  nameEn: string;
+  district: string;
+}
+
+export interface MasterGotra {
+  id: string;
+  nameHi: string;
+  nameEn: string;
+}
+
+let cachedPattis: MasterPatti[] = [];
+let cachedVillages: MasterVillage[] = [];
+let cachedGotras: MasterGotra[] = [];
+let loadedPromise: Promise<{ pattis: MasterPatti[]; villages: MasterVillage[]; gotras: MasterGotra[] }> | null = null;
+
+export function syncLocationsCache(pattis: MasterPatti[], villages: MasterVillage[], gotras: MasterGotra[] = []) {
+  cachedPattis = pattis;
+  cachedVillages = villages;
+  villages.forEach((v) => {
+    const pair = { hi: v.nameHi, en: v.nameEn };
+    VILLAGE_MAP[v.nameEn.trim().toLowerCase()] = pair;
+    VILLAGE_MAP[v.nameHi.trim()] = pair;
+  });
+  if (gotras.length > 0) {
+    cachedGotras = gotras;
+    GOTRA_OPTIONS.length = 0;
+    gotras.forEach((g) => {
+      GOTRA_OPTIONS.push({ value: g.nameEn, hi: g.nameHi, en: g.nameEn });
+      const pair = { hi: g.nameHi, en: g.nameEn };
+      GOTRA_MAP[g.nameEn.trim().toLowerCase()] = pair;
+      GOTRA_MAP[g.nameHi.trim()] = pair;
+    });
+  }
+}
+
+export function getMasterLocationsSnapshot() {
+  return { pattis: cachedPattis, villages: cachedVillages, gotras: cachedGotras };
+}
+
+export async function fetchMasterLocations(force = false): Promise<{ pattis: MasterPatti[]; villages: MasterVillage[]; gotras: MasterGotra[] }> {
+  if (!force && loadedPromise) return loadedPromise;
+  loadedPromise = fetch('/api/locations/villages')
+    .then((r) => r.json())
+    .then((d) => {
+      if (d?.success && d.data) {
+        syncLocationsCache(d.data.pattis || [], d.data.villages || [], d.data.gotras || []);
+      }
+      return { pattis: cachedPattis, villages: cachedVillages, gotras: cachedGotras };
+    })
+    .catch(() => ({ pattis: cachedPattis, villages: cachedVillages, gotras: cachedGotras }));
+  return loadedPromise;
+}

@@ -121,6 +121,8 @@ export const calculateLineageGraph = (
     case 'spouse':
     case 'husband':
     case 'wife':
+    case 'fiance':
+    case 'fiancee':
       newMember.spouseId = focusNode.id;
       newMember.parentId = null;
       updatedMembers[focusIndex] = { ...focusNode, spouseId: newMember.id };
@@ -219,11 +221,50 @@ export function computeGenerationMap(members: FamilyMember[], focusId?: string) 
   return { levels, totalGenerations, totalMembers: scoped.length };
 }
 
-// [GSA-FAM-S-UT-03: Cascade Gotra Update Targets Within Same Blood Lineage (Preserving Pihar)]
+// [GSA-FAM-S-UT-03: Cascade Gotra Update Targets Within Same Blood Lineage Only (Never Overwrite Spouses)]
 export function getCascadeGotraIds(members: FamilyMember[], anchorId: string, oldGotra?: string): string[] {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  let root = byId.get(anchorId);
+  if (!root) return [];
+
+  const seenUp = new Set<string>([root.id]);
+  while (root.parentId && byId.has(root.parentId) && !seenUp.has(root.parentId)) {
+    root = byId.get(root.parentId)!;
+    seenUp.add(root.id);
+  }
+
+  const bloodIds = new Set<string>();
+  const queue: FamilyMember[] = [root];
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i];
+    if (bloodIds.has(node.id)) continue;
+    bloodIds.add(node.id);
+    for (const child of members) {
+      const parentOfChild = child.parentId;
+      const isDirectOrSpouseChild =
+        parentOfChild === node.id || (node.spouseId && parentOfChild === node.spouseId);
+      if (isDirectOrSpouseChild && !bloodIds.has(child.id)) {
+        queue.push(child);
+      }
+    }
+  }
+
+  // Married-in wives/mothers/grandmothers keep their own Pihar Gotra & Village
+  const marriedInSpouseIds = new Set<string>();
+  for (const m of members) {
+    if (bloodIds.has(m.id) && m.gender === 'M') {
+      if (m.spouseId) marriedInSpouseIds.add(m.spouseId);
+      members.forEach((p) => {
+        if (p.spouseId === m.id && p.gender === 'F') marriedInSpouseIds.add(p.id);
+      });
+    }
+  }
+
   const prev = (oldGotra || '').trim().toLowerCase();
-  return getActiveLineageMembers(members, anchorId)
+  return members
     .filter((m) => {
+      if (!bloodIds.has(m.id)) return false;
+      if (m.id !== anchorId && marriedInSpouseIds.has(m.id)) return false;
       if (m.id === anchorId) return true;
       const g = (m.gotra || '').trim().toLowerCase();
       return !prev || prev === 'not specified' || !g || g === 'not specified' || g === prev;

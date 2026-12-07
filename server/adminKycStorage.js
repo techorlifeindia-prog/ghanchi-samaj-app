@@ -520,13 +520,30 @@ class AdminKycStorage {
             .insert(schema_1.announcements)
             .values({
             title: (data.title || '').trim(),
+            details: (data.details || '').trim(),
             category: data.category || 'General Notice',
             eventDate: data.eventDate || new Date().toISOString().split('T')[0],
-            location: (data.location || '').trim() || 'Jodhpur',
+            location: (data.location || '').trim(),
             status: 'Active',
         })
             .returning();
         return created;
+    }
+    async updateAnnouncement(id, data) {
+        if (!(0, exports.isUuid)(id))
+            return null;
+        const [updated] = await db_1.db
+            .update(schema_1.announcements)
+            .set({
+            ...(data.title !== undefined && { title: data.title.trim() }),
+            ...(data.details !== undefined && { details: data.details.trim() }),
+            ...(data.category !== undefined && { category: data.category }),
+            ...(data.eventDate !== undefined && { eventDate: data.eventDate }),
+            ...(data.location !== undefined && { location: data.location.trim() }),
+        })
+            .where((0, drizzle_orm_1.eq)(schema_1.announcements.id, id))
+            .returning();
+        return updated || null;
     }
     async deleteAnnouncement(id) {
         if ((0, exports.isUuid)(id))

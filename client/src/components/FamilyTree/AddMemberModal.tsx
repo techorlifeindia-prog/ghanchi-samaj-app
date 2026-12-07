@@ -5,18 +5,22 @@ import { Users, X, CheckCircle2, Heart } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import {
-  FamilyMember, MARITAL_STATUS_OPTIONS, ALWAYS_MARRIED_RELATIONS, FAMILY_RELATION_GROUPS,
+  FamilyMember, MARITAL_STATUS_OPTIONS, ALWAYS_MARRIED_RELATIONS, ENGAGED_RELATIONS, FAMILY_RELATION_GROUPS,
   getStatusMeta, calculateAgeFromDob, isMarriageAgeEligible,
 } from '../../types/family';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { GOTRA_OPTIONS, toCanonicalGotra, formatGotra, formatVillage } from '../../data/locationGotraData';
 import { VillageInput } from '../common/LocationDatalists';
+import { SpousePickerFlow } from './SpousePickerFlow';
 
 export interface FocusContextInfo {
+  focusName?: string;
   focusFatherName?: string;
   focusFatherGotra?: string;
   focusFatherVillage?: string;
   hasParentNode?: boolean;
+  hasFatherNode?: boolean;
+  hasMotherNode?: boolean;
   focusMaleName?: string;
   focusGender?: 'M' | 'F';
   focusGotra?: string;
@@ -25,12 +29,23 @@ export interface FocusContextInfo {
   focusSpouseVillage?: string;
 }
 
+const getSmartDefaultRelation = (ctx?: FocusContextInfo): string => {
+  if (ctx?.hasFatherNode) return ctx?.hasMotherNode ? 'son' : 'mother';
+  return 'father';
+};
+
+const getRelationMeta = (rel: string) =>
+  FAMILY_RELATION_GROUPS.flatMap((g) => g.items).find((o) => o.value === rel);
+
+const SPOUSE_LINK_RELATIONS = ['wife', 'husband', 'spouse', 'fiance', 'fiancee'];
+const PIHAR_SPOUSE_RELATIONS = [...SPOUSE_LINK_RELATIONS, 'mother', 'grandmother'];
+
 const isDifferentGotraRel = (rel: string, gender?: 'M' | 'F') =>
-  ['wife', 'husband', 'spouse'].includes(rel) ||
-  (gender === 'F' && ['father', 'mother', 'grandfather', 'grandmother', 'brother', 'sister'].includes(rel));
+  PIHAR_SPOUSE_RELATIONS.includes(rel) ||
+  (gender === 'F' && ['father', 'grandfather', 'brother', 'sister'].includes(rel));
 
 const getDefaultGotra = (rel: string, ctx?: FocusContextInfo): string => {
-  if (['wife', 'husband', 'spouse'].includes(rel)) return '';
+  if (PIHAR_SPOUSE_RELATIONS.includes(rel)) return '';
   const own = toCanonicalGotra(ctx?.focusGotra);
   const spouse = toCanonicalGotra(ctx?.focusSpouseGotra);
   if (rel === 'son' || rel === 'daughter') return ctx?.focusGender === 'M' ? own : spouse || own;
@@ -42,7 +57,7 @@ const getDefaultGotra = (rel: string, ctx?: FocusContextInfo): string => {
 };
 
 const getDefaultVillage = (rel: string, ctx?: FocusContextInfo): string => {
-  if (['wife', 'husband', 'spouse'].includes(rel)) return '';
+  if (PIHAR_SPOUSE_RELATIONS.includes(rel)) return '';
   const own = (ctx?.focusVillage || '').trim();
   const spouse = (ctx?.focusSpouseVillage || '').trim();
   const fv = (ctx?.focusFatherVillage || '').trim();
@@ -61,12 +76,15 @@ interface AddMemberModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (member: FamilyMember, relationType: string, openBiodata?: boolean) => void;
+  onLinkExistingSpouse?: (partner: FamilyMember, maritalStatus: 'Engaged' | 'Married') => Promise<void>;
+  onLinkExistingRelation?: (target: FamilyMember, relationType: string, commonFatherName?: string) => Promise<void>;
+  allMembers?: FamilyMember[];
   focusId: string;
   isFirstMember?: boolean;
   focusContext?: FocusContextInfo;
 }
 
-export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose, onAdd, focusId, isFirstMember = false, focusContext }) => {
+export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose, onAdd, onLinkExistingSpouse, onLinkExistingRelation, allMembers = [], focusId, isFirstMember = false, focusContext }) => {
   // [GSA-FAM-F-CM-02.A: State & Auto-Defaults]
   const { t, language } = useLanguage();
   const { confirmAction } = useConfirm();
@@ -80,13 +98,33 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
   const [dob, setDob] = useState('');
   const [age, setAge] = useState('');
   const [addToMatrimony, setAddToMatrimony] = useState(true);
+  const [linkMode, setLinkMode] = useState<'pick' | 'manual'>('pick');
+  const [selectedPartner, setSelectedPartner] = useState<FamilyMember | null>(null);
+  const [commonFather, setCommonFather] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const smartRel = getSmartDefaultRelation(focusContext);
+    setRelation(smartRel);
+    setStatus(
+      ENGAGED_RELATIONS.includes(smartRel)
+        ? 'engaged'
+        : ALWAYS_MARRIED_RELATIONS.includes(smartRel)
+          ? 'married'
+          : 'unmarried'
+    );
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
     setFatherName(getDefaultFatherName(relation, focusContext));
     setGotra(getDefaultGotra(relation, focusContext));
     setVillage(getDefaultVillage(relation, focusContext));
-  }, [isOpen, relation, focusContext]);
+    setSelectedPartner(null);
+    setCommonFather(focusContext?.focusFatherName || '');
+    const isSp = SPOUSE_LINK_RELATIONS.includes(relation);
+    setLinkMode(isSp && allMembers.length > 0 ? 'pick' : 'manual');
+  }, [isOpen, relation, focusContext, allMembers.length]);
 
   if (!isOpen) return null;
 
@@ -99,30 +137,73 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
   const needsGotra = isFirstMember || !resolvedGotra;
   const needsVillage = isFirstMember || !resolvedVillage;
   const isPiharRel = isDifferentGotraRel(relation, focusContext?.focusGender);
+  const isSpouseSelect = !isFirstMember && SPOUSE_LINK_RELATIONS.includes(relation);
+  const canPickExisting = !isFirstMember && allMembers.length > 0;
+  const isUsingPicker = canPickExisting && linkMode === 'pick';
+  const selectedRelMeta = getRelationMeta(relation);
+  const relGender: 'M' | 'F' = selectedRelMeta?.gender || 'F';
+  const needsCommonFather = Boolean(
+    isUsingPicker && !isSpouseSelect && ['brother', 'sister'].includes(relation) &&
+    selectedPartner && !focusContext?.hasParentNode && !selectedPartner.parentId
+  );
 
   // [GSA-FAM-F-CM-02.B: Submit Handler]
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUsingPicker) {
+      if (!selectedPartner) return;
+      const targetName = selectedPartner.nameHi || selectedPartner.nameEn;
+      if (isSpouseSelect) {
+        if (!onLinkExistingSpouse) return;
+        const mStatus: 'Engaged' | 'Married' = ENGAGED_RELATIONS.includes(relation) ? 'Engaged' : 'Married';
+        const confirmed = await confirmAction({
+          variant: 'save',
+          title: isHi ? 'सगाई / जीवनसाथी जोड़ें?' : 'Link Spouse / Fiancé(e)?',
+          message: isHi ? `क्या आप "${targetName}" को वंशावली में जोड़ना चाहते हैं?` : `Link "${targetName}" in Family Tree?`,
+          confirmText: isHi ? 'हाँ, लिंक करें' : 'Yes, Link',
+        });
+        if (!confirmed) return;
+        await onLinkExistingSpouse(selectedPartner, mStatus);
+      } else {
+        if (!onLinkExistingRelation) return;
+        const confirmed = await confirmAction({
+          variant: 'save',
+          title: isHi ? 'सदस्य लिंक करें?' : 'Link Relative?',
+          message: isHi
+            ? `क्या आप "${targetName}" को "${focusContext?.focusName || 'चुने हुए सदस्य'}" के ${selectedRelMeta?.roleHi || 'सदस्य'} के रूप में लिंक करना चाहते हैं?`
+            : `Link "${targetName}" as ${selectedRelMeta?.roleEn || 'relative'} of "${focusContext?.focusName || 'selected member'}"?`,
+          confirmText: isHi ? 'हाँ, लिंक करें' : 'Yes, Link',
+        });
+        if (!confirmed) return;
+        await onLinkExistingRelation(selectedPartner, relation, commonFather || selectedPartner.fatherName);
+      }
+      setSelectedPartner(null);
+      onClose();
+      return;
+    }
     if (!name.trim()) return;
     const confirmed = await confirmAction({
       variant: 'save',
       title: isHi ? 'नया सदस्य जोड़ें?' : 'Add Family Member?',
-      message: isHi ? `क्या आप "${name.trim()}" को वंशावली में जोड़कर सुरक्षित करना चाहते हैं?` : `Save and add "${name.trim()}" to the Family Tree?`,
+      message: focusContext?.focusName && selectedRelMeta
+        ? (isHi
+          ? `क्या आप "${name.trim()}" को "${focusContext.focusName}" के ${selectedRelMeta.roleHi} के रूप में जोड़ना चाहते हैं?`
+          : `Save "${name.trim()}" as ${focusContext.focusName}'s ${selectedRelMeta.roleEn}?`)
+        : (isHi ? `क्या आप "${name.trim()}" को वंशावली में जोड़कर सुरक्षित करना चाहते हैं?` : `Save and add "${name.trim()}" to the Family Tree?`),
       confirmText: isHi ? 'हाँ, जोड़ें' : 'Yes, Add',
     });
     if (!confirmed) return;
 
     const meta = getStatusMeta(status);
-    const relMeta = FAMILY_RELATION_GROUPS.flatMap((g) => g.items).find((o) => o.value === relation);
-    const gender: 'M' | 'F' = isFirstMember ? 'M' : relMeta?.gender || 'M';
+    const gender: 'M' | 'F' = isFirstMember ? 'M' : selectedRelMeta?.gender || 'M';
     const effectiveAge = calculateAgeFromDob(dob) ?? (age ? parseInt(age, 10) : undefined);
 
     const newMember: FamilyMember = {
       id: isFirstMember ? 'c1' : Date.now().toString(),
       nameHi: name,
       nameEn: name,
-      roleHi: isFirstMember ? 'मुखिया' : (relMeta?.roleHi || 'सदस्य'),
-      roleEn: isFirstMember ? 'Head' : (relMeta?.roleEn || 'Member'),
+      roleHi: isFirstMember ? 'मुखिया' : (selectedRelMeta?.roleHi || 'सदस्य'),
+      roleEn: isFirstMember ? 'Head' : (selectedRelMeta?.roleEn || 'Member'),
       parentId: isFirstMember ? null : focusId,
       spouseId: null,
       gender,
@@ -141,7 +222,9 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
     };
 
     onAdd(newMember, isFirstMember ? 'self' : relation, isEligibleStatus && isAdult && addToMatrimony);
-    setName(''); setFatherName(''); setMobile(''); setDob(''); setAge(''); setRelation('father'); setStatus('married');
+    setName(''); setFatherName(''); setMobile(''); setDob(''); setAge('');
+    setRelation(getSmartDefaultRelation(focusContext));
+    setStatus('married');
     onClose();
   };
 
@@ -153,22 +236,43 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
           <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-5 h-5" /></button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs font-medium text-slate-700">
-          <div>
-            <label className="block font-bold text-slate-900 mb-1">{isHi ? 'सदस्य का नाम' : 'Full Name'}</label>
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? 'उदा: विक्रम घाँची...' : 'e.g. Vikram Ghanchi...'} className={inputCls} required />
+        {!isFirstMember && focusContext?.focusName && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-xs">
+            <span className="font-bold text-amber-900 truncate">
+              🎯 {isHi ? 'चुने हुए सदस्य:' : 'Selected Member:'}{' '}
+              <strong className="font-black text-slate-900">{focusContext.focusName}</strong>
+            </span>
+            {focusContext.focusGotra && focusContext.focusGotra !== 'Not Specified' && (
+              <span className="text-[10px] font-extrabold text-amber-800 bg-white/90 px-2 py-0.5 rounded-full border border-amber-200 shrink-0">
+                {isHi
+                  ? `${formatGotra(focusContext.focusGotra, 'hi')}${focusContext.focusVillage ? ` • ${formatVillage(focusContext.focusVillage, 'hi')}` : ''}`
+                  : `${focusContext.focusGotra}${focusContext.focusVillage ? ` • ${focusContext.focusVillage}` : ''}`}
+              </span>
+            )}
           </div>
+        )}
 
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs font-medium text-slate-700">
           {!isFirstMember && (
             <div>
-              <label className="block font-bold text-slate-900 mb-1">{isHi ? 'रिश्ता (चुने हुए सदस्य से)' : 'Relation (to selected focus)'}</label>
+              <label className="block font-bold text-slate-900 mb-1">
+                {focusContext?.focusName
+                  ? (isHi ? `"${focusContext.focusName}" से रिश्ता चुनें` : `Relation to "${focusContext.focusName}"`)
+                  : (isHi ? 'रिश्ता (चुने हुए सदस्य से)' : 'Relation (to selected focus)')}
+              </label>
               <select
                 value={relation}
                 onChange={(e) => {
                   const next = e.target.value;
                   setRelation(next);
-                  setStatus(ALWAYS_MARRIED_RELATIONS.includes(next) ? 'married' : 'unmarried');
-                  if (!ALWAYS_MARRIED_RELATIONS.includes(next)) setAddToMatrimony(true);
+                  const nextStatus = ENGAGED_RELATIONS.includes(next)
+                    ? 'engaged'
+                    : ALWAYS_MARRIED_RELATIONS.includes(next)
+                      ? 'married'
+                      : 'unmarried';
+                  setStatus(nextStatus);
+                  setSelectedPartner(null);
+                  if (!ALWAYS_MARRIED_RELATIONS.includes(next) && !ENGAGED_RELATIONS.includes(next)) setAddToMatrimony(true);
                 }}
                 className={inputCls}
               >
@@ -178,6 +282,13 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
                   </optgroup>
                 ))}
               </select>
+              {focusContext?.focusName && selectedRelMeta && (
+                <p className="mt-1.5 text-[10.5px] font-bold text-blue-800 bg-blue-50/80 border border-blue-200/80 rounded-xl px-2.5 py-1">
+                  {isHi
+                    ? `➡️ जुड़ने वाला सदस्य "${focusContext.focusName}" से ${selectedRelMeta.roleHi} के रूप में जुड़ेगा`
+                    : `➡️ New member will link as ${focusContext.focusName}'s ${selectedRelMeta.roleEn}`}
+                </p>
+              )}
               {relation === 'father' && focusContext?.hasParentNode && (
                 <p className="mt-1 text-[10.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1">
                   {isHi ? `ℹ️ पिता (${focusContext.focusFatherName}) वंशावली में पहले से जुड़े हैं` : `ℹ️ Father (${focusContext.focusFatherName}) is already linked in tree`}
@@ -186,7 +297,64 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
             </div>
           )}
 
-          {(isFirstMember || !ALWAYS_MARRIED_RELATIONS.includes(relation)) && (
+          {canPickExisting && (
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              {[
+                { id: 'pick' as const, label: isSpouseSelect ? (isHi ? '🔍 समाज से चुनें' : '🔍 Pick Existing') : (isHi ? '🔍 पहले से मौजूद चुनें' : '🔍 Link Existing') },
+                { id: 'manual' as const, label: isHi ? '➕ नया नाम लिखें' : '➕ Add New' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => { setLinkMode(m.id); if (m.id === 'manual') setSelectedPartner(null); }}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold transition-all ${linkMode === m.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600'}`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {isUsingPicker ? (
+            <div className="space-y-2.5">
+              <SpousePickerFlow
+                allMembers={allMembers}
+                excludeMemberId={focusId}
+                targetGender={relGender}
+                ownGotra={focusContext?.focusGotra}
+                mode={isSpouseSelect ? 'spouse' : 'relative'}
+                relationLabel={isHi ? selectedRelMeta?.roleHi : selectedRelMeta?.roleEn}
+                selectedPartner={selectedPartner}
+                onSelectPartner={(p) => {
+                  setSelectedPartner(p);
+                  if (p?.fatherName && !commonFather) setCommonFather(p.fatherName);
+                }}
+                onSwitchToManual={() => setLinkMode('manual')}
+              />
+              {needsCommonFather && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+                  <label className="block font-bold text-amber-950 text-[11px]">
+                    {isHi ? 'दोनों भाइयों के साझा पिता का नाम' : "Common Father's Name (for linking siblings)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={commonFather}
+                    onChange={(e) => setCommonFather(e.target.value)}
+                    placeholder={isHi ? 'उदा. सुपचन्दजी...' : "Enter father's name..."}
+                    className={inputCls}
+                    required
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div>
+                <label className="block font-bold text-slate-900 mb-1">{isHi ? 'सदस्य का नाम' : 'Full Name'}</label>
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? 'उदा: विक्रम घाँची...' : 'e.g. Vikram Ghanchi...'} className={inputCls} required />
+              </div>
+
+          {(isFirstMember || (!ALWAYS_MARRIED_RELATIONS.includes(relation) && !ENGAGED_RELATIONS.includes(relation))) && (
             <div>
               <label className="block font-bold text-slate-900 mb-1">{isHi ? 'वैवाहिक स्थिति' : 'Marital Status'}</label>
               <select value={status} onChange={(e) => { setStatus(e.target.value); setAddToMatrimony(e.target.value === 'unmarried'); }} className={inputCls}>
@@ -266,7 +434,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
               </div>
             )}
 
-            {!isFirstMember && !['wife', 'husband', 'spouse'].includes(relation) && !resolvedGotra && (
+            {!isFirstMember && !PIHAR_SPOUSE_RELATIONS.includes(relation) && !resolvedGotra && (
               <p className="text-[10.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1">
                 {isHi ? '⚠️ इस सदस्य का गोत्र पहले से दर्ज नहीं है — चुनने पर दोनों में सेव हो जाएगा।' : '⚠️ Focus member has no Gotra yet — selecting one saves it for both.'}
               </p>
@@ -277,11 +445,13 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
               <input type="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="9876543210" maxLength={10} className={inputCls} />
             </div>
           </div>
+          </>
+          )}
 
           <div className="pt-2 flex justify-end gap-2">
             <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">{t('btnCancel')}</button>
-            <button type="submit" className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" />{isHi ? 'सदस्य जोड़ें' : 'Add Member'}
+            <button type="submit" disabled={isUsingPicker && !selectedPartner} className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md flex items-center gap-1.5 disabled:opacity-50">
+              <CheckCircle2 className="w-4 h-4" />{isUsingPicker ? (isHi ? 'लिंक करके जोड़ें' : 'Link Member') : (isHi ? 'सदस्य जोड़ें' : 'Add Member')}
             </button>
           </div>
         </form>

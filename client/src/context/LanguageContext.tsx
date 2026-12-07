@@ -66,6 +66,7 @@ const translations: Record<string, { hi: string; en: string }> = {
   familyTreeHeader: { hi: 'बोराणा परिवार वंशावली (Family Tree)', en: 'Borana Family Tree' },
   familyMeta: { hi: 'मूल निवासी: जोधपुर (राजस्थान) | कुल सदस्य: 8', en: 'Native: Jodhpur (Rajasthan) | Total Members: 8' },
   btnAddMember: { hi: 'सदस्य जोड़ें', en: 'Add Member' },
+  btnCancel: { hi: 'रद्द करें', en: 'Cancel' },
   roleGrandfather: { hi: 'दादा (Grandfather)', en: 'Grandfather' },
   roleGrandmother: { hi: 'दादी (Grandmother)', en: 'Grandmother' },
   roleFather: { hi: 'पिता / मुखिया', en: 'Father / Head' },

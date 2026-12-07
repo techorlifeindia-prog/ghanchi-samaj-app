@@ -8,8 +8,10 @@ import { useToast } from '../context/ToastContext';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
 import { AdminKycTab } from '../components/admin/AdminKycTab';
 import { AdminMembersTab } from '../components/admin/AdminMembersTab';
-import { AdminAnnouncementsTab } from '../components/admin/AdminAnnouncementsTab';
+import { AdminAnnouncementsTab, AnnouncementPayload } from '../components/admin/AdminAnnouncementsTab';
+import { AdminVillagesTab } from '../components/admin/AdminVillagesTab';
 import { AdminEditMemberModal } from '../components/admin/AdminEditMemberModal';
+import { fetchMasterLocations } from '../data/locationGotraData';
 
 export interface AdminMember {
   id: string;
@@ -36,33 +38,31 @@ export interface AdminMember {
   role: string;
 }
 
-export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = ({ onNavigate }) => {
+export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void; onManageFamily?: (member: AdminMember) => void }> = ({ onNavigate, onManageFamily }) => {
   // [GSA-ADM-F-PG-01.A: Portal State & Datasets]
   const { language } = useLanguage();
   const { role } = useAuth();
   const { confirmAction } = useConfirm();
   const { showToast } = useToast();
   const isSuperAdmin = role === 'super_admin';
-  const getInitialAdminTab = (): 'overview' | 'kyc' | 'members' | 'announcements' => {
+  const ADMIN_TABS = ['overview', 'kyc', 'members', 'villages', 'announcements'] as const;
+  type AdminTabKey = typeof ADMIN_TABS[number];
+  const getInitialAdminTab = (): AdminTabKey => {
     try {
       const fullHash = window.location.hash.replace('#', '');
       if (fullHash.startsWith('admin/')) {
-        const sub = fullHash.split('/')[1];
-        if (['overview', 'kyc', 'members', 'announcements'].includes(sub)) {
-          return sub as any;
-        }
+        const sub = fullHash.split('/')[1] as AdminTabKey;
+        if (ADMIN_TABS.includes(sub)) return sub;
       }
-      const saved = localStorage.getItem('gsa_admin_subtab');
-      if (saved && ['overview', 'kyc', 'members', 'announcements'].includes(saved)) {
-        return saved as any;
-      }
+      const saved = localStorage.getItem('gsa_admin_subtab') as AdminTabKey;
+      if (saved && ADMIN_TABS.includes(saved)) return saved;
     } catch (e) {}
     return 'overview';
   };
 
-  const [adminTab, setAdminTabState] = useState<'overview' | 'kyc' | 'members' | 'announcements'>(getInitialAdminTab);
+  const [adminTab, setAdminTabState] = useState<AdminTabKey>(getInitialAdminTab);
 
-  const setAdminTab = (tab: 'overview' | 'kyc' | 'members' | 'announcements') => {
+  const setAdminTab = (tab: AdminTabKey) => {
     setAdminTabState(tab);
     try {
       localStorage.setItem('gsa_admin_subtab', tab);
@@ -74,9 +74,9 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     const handleHashChange = () => {
       const fullHash = window.location.hash.replace('#', '');
       if (fullHash.startsWith('admin/')) {
-        const sub = fullHash.split('/')[1];
-        if (['overview', 'kyc', 'members', 'announcements'].includes(sub)) {
-          setAdminTabState(sub as any);
+        const sub = fullHash.split('/')[1] as AdminTabKey;
+        if (ADMIN_TABS.includes(sub)) {
+          setAdminTabState(sub);
           localStorage.setItem('gsa_admin_subtab', sub);
         }
       }
@@ -98,6 +98,7 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       fetch('/api/admin/members').then((r) => r.json()),
       fetch('/api/admin/kyc-queue').then((r) => r.json()),
       fetch('/api/announcements').then((r) => r.json()),
+      fetchMasterLocations(true),
     ])
       .then(([mData, kData, aData]) => {
         if (mData.success) setMembersList(mData.data);
@@ -203,12 +204,12 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
     }
   };
 
-  const handleCreateAnnouncement = async (title: string, category: string, location: string, eventDate: string) => {
+  const handleCreateAnnouncement = async (payload: AnnouncementPayload) => {
     try {
       const res = await fetch('/api/announcements', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, category, location, eventDate }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (data.success && data.data) {
@@ -217,6 +218,23 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
       }
     } catch {
       showToast(language === 'hi' ? 'सूचना सेव नहीं हो सकी' : 'Failed to publish', 'error');
+    }
+  };
+
+  const handleUpdateAnnouncement = async (id: string, payload: AnnouncementPayload) => {
+    try {
+      const res = await fetch(`/api/announcements/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setAnnouncements((prev) => prev.map((a) => (a.id === id ? data.data : a)));
+        showToast(language === 'hi' ? '✅ सूचना अपडेट हो गई!' : '✅ Announcement updated!', 'success');
+      }
+    } catch {
+      showToast(language === 'hi' ? 'सूचना अपडेट नहीं हो सकी' : 'Update failed', 'error');
     }
   };
 
@@ -257,11 +275,12 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
           )}
         </div>
 
-        <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200">
+        <div className="grid grid-cols-5 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200">
           {([
             ['overview', language === 'hi' ? 'डैशबोर्ड' : 'Overview'],
             ['kyc', 'KYC'],
             ['members', language === 'hi' ? 'सदस्य' : 'Members'],
+            ['villages', language === 'hi' ? 'गाँव-गोत्र' : 'Masters'],
             ['announcements', language === 'hi' ? 'घोषणाएं' : 'Notices'],
           ] as const).map(([key, label]) => (
             <button
@@ -291,15 +310,29 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void }> = 
             isLoading={isLoading}
             isSuperAdmin={isSuperAdmin}
             onEdit={(m) => setEditingMember(m)}
+            onManageFamily={onManageFamily}
             onDelete={handleDeleteMember}
             onToggleAdminRole={handleToggleAdminRole}
             onAddNew={() => setEditingMember({ id: 'new', name: '', gotra: 'Borana', city: 'Jodhpur', phone: '', status: 'pending', role: 'Member', village: '' })}
+          />
+        )}
+        {adminTab === 'villages' && (
+          <AdminVillagesTab
+            isSuperAdmin={isSuperAdmin}
+            actorRole={role}
+            membersList={membersList}
+            onLocationsChanged={() => {
+              fetch('/api/admin/members').then((r) => r.json()).then((d) => {
+                if (d.success) setMembersList(d.data);
+              }).catch(() => {});
+            }}
           />
         )}
         {adminTab === 'announcements' && (
           <AdminAnnouncementsTab
             announcements={announcements}
             onCreate={handleCreateAnnouncement}
+            onUpdate={handleUpdateAnnouncement}
             onDelete={handleDeleteAnnouncement}
           />
         )}

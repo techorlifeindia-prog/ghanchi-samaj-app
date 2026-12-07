@@ -1,6 +1,6 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
@@ -12,6 +12,7 @@ interface AdminMembersTabProps {
   isLoading: boolean;
   isSuperAdmin?: boolean;
   onEdit: (member: AdminMember) => void;
+  onManageFamily?: (member: AdminMember) => void;
   onDelete: (id: string) => void;
   onToggleAdminRole?: (member: AdminMember) => void;
   onAddNew: () => void;
@@ -40,7 +41,7 @@ const displayNameWithoutGotra = (name: string, gotra?: string) => {
   return out || name;
 };
 
-export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onDelete, onToggleAdminRole, onAddNew }) => {
+export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onAddNew }) => {
   const { language } = useLanguage();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
@@ -57,6 +58,12 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         >
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>{m.appRole === 'admin' ? (isHi ? 'एडमिन' : 'Admin') : (isHi ? '+ एडमिन' : '+ Admin')}</span>
+        </button>
+      )}
+      {onManageFamily && (
+        <button type="button" onClick={() => onManageFamily(m)} className="px-2 py-1 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 text-[10px] font-black flex items-center gap-1" title={isHi ? 'परिवार / वंशावली जोड़ें' : 'Manage Family Tree'}>
+          <GitFork className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">{isHi ? 'वंशावली' : 'Tree'}</span>
         </button>
       )}
       <button type="button" onClick={() => onEdit(m)} className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100" title={isHi ? 'संपादित करें' : 'Edit'}>

@@ -1,5 +1,6 @@
 // [GSA-APP-F-PG] - Root Application Shell & Tab Router Component
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { fetchMasterLocations } from './data/locationGotraData';
 import { Navbar } from './components/layout/Navbar';
 import { FloatingAIBot } from './components/layout/FloatingAIBot';
 import { AIAssistantModal } from './components/layout/AIAssistantModal';
@@ -38,8 +39,14 @@ export function MainAppContent() {
   };
 
   const [activeTab, setActiveTabState] = useState<string>(getInitialTab);
+  const [adminTreeTarget, setAdminTreeTarget] = useState<{ id: string; name: string } | null>(null);
+
+  useEffect(() => {
+    fetchMasterLocations().catch(() => {});
+  }, []);
 
   const setActiveTab = (tab: string) => {
+    if (tab !== 'family') setAdminTreeTarget(null);
     setActiveTabState(tab);
     try {
       localStorage.setItem('gsa_active_tab', tab);
@@ -103,14 +110,22 @@ export function MainAppContent() {
 
       <main className={`flex-1 max-w-7xl w-full mx-auto px-[2px] ${activeTab === 'admin' ? 'py-1 pb-2' : 'py-2 pb-28'} lg:pb-10`}>
         {activeTab === 'home' && <Home setActiveTab={setActiveTab} openAIBot={() => setIsAIOpen(true)} />}
-        {activeTab === 'family' && <FamilyTree />}
+        {activeTab === 'family' && (
+          <FamilyTree
+            targetMember={adminTreeTarget}
+            onBackToAdmin={() => { setAdminTreeTarget(null); setActiveTab('admin'); }}
+          />
+        )}
         {activeTab === 'directory' && <Directory />}
         {activeTab === 'matrimony' && <Matrimony />}
         {activeTab === 'business' && <Business />}
         {activeTab === 'profile' && <ProfileKYC />}
         {activeTab === 'admin' && (
           isAdminRole(role) ? (
-            <AdminDashboard onNavigate={setActiveTab} />
+            <AdminDashboard
+              onNavigate={setActiveTab}
+              onManageFamily={(member) => { setAdminTreeTarget({ id: member.id, name: member.name }); setActiveTab('family'); }}
+            />
           ) : (
             <div className="ios-glass-card p-8 text-center space-y-4 max-w-md mx-auto my-12">
               <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto border border-amber-300">🔒</div>
