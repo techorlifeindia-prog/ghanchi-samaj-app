@@ -6,21 +6,23 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { AdminMember } from '../../pages/AdminDashboard';
-import { GOTRA_OPTIONS, toCanonicalGotra, capitalizeWords } from '../../data/locationGotraData';
+import { GOTRA_OPTIONS, toCanonicalGotra, capitalizeWords, isSameSamajMember } from '../../data/locationGotraData';
 import { LocationDatalists, VillageInput } from '../common/LocationDatalists';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 
 interface AdminEditMemberModalProps {
   member: AdminMember | null;
+  existingMembers?: AdminMember[];
   isSuperAdmin?: boolean;
   onClose: () => void;
   onSave: (e: React.FormEvent) => void;
   onChange: (updated: AdminMember) => void;
+  onSelectExisting?: (existing: AdminMember) => void;
   isSaving: boolean;
 }
 
-export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ member, isSuperAdmin = false, onClose, onSave, onChange, isSaving }) => {
+export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ member, existingMembers = [], isSuperAdmin = false, onClose, onSave, onChange, onSelectExisting, isSaving }) => {
   const { language } = useLanguage();
   const { confirmAction } = useConfirm();
   const { showToast } = useToast();
@@ -28,6 +30,10 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
   const isHi = language === 'hi';
 
   if (!member) return null;
+
+  const duplicateMatch = member.id === 'new' && (member.name.trim().length >= 3 || (member.phone || '').replace(/\D/g, '').length >= 10)
+    ? existingMembers.find((m) => m.id !== member.id && isSameSamajMember(m, member))
+    : undefined;
 
   const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -81,6 +87,22 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
         <form onSubmit={handleConfirmSave} className="flex flex-col flex-1 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-4 sm:px-6 space-y-3 text-xs font-medium text-slate-700">
             <LocationDatalists prefix="admin" language={language} />
+
+            {duplicateMatch && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-2.5 flex items-center justify-between gap-2 text-amber-950">
+                <div className="min-w-0">
+                  <div className="font-extrabold text-[11.5px]">⚠️ {isHi ? 'यह सदस्य पहले से दर्ज हैं!' : 'Possible duplicate found!'}</div>
+                  <div className="text-[11px] font-semibold text-amber-900 truncate">
+                    {duplicateMatch.name} {duplicateMatch.guardianName ? `(${duplicateMatch.guardianName})` : ''} {duplicateMatch.village ? `• ${duplicateMatch.village}` : ''}
+                  </div>
+                </div>
+                {onSelectExisting && (
+                  <button type="button" onClick={() => onSelectExisting(duplicateMatch)} className="bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-black px-2.5 py-1.5 rounded-xl shrink-0">
+                    {isHi ? 'इसी को एडिट करें' : 'Edit Existing'}
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Photo Bar */}
             <div className="flex items-center gap-3 bg-amber-50/60 p-2.5 rounded-2xl border border-amber-200/70">

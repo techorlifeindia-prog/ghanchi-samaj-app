@@ -3,6 +3,7 @@ import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Edit3, X, CheckCircle2, Trash2, Camera, Heart, Lock } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { getActorHeaders, useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import {
@@ -41,6 +42,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
 }) => {
   // [GSA-FAM-F-CM-03.A: State & Member Sync]
   const { language } = useLanguage();
+  const { user, role } = useAuth();
   const { showToast } = useToast();
   const { confirmAction } = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -148,15 +150,20 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
       : undefined;
 
     try {
-      await fetch(`/api/family-tree/${member.id}`, {
+      const putRes = await fetch(`/api/family-tree/${member.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, role) },
         body: JSON.stringify({
           name, gender: inferredGender, fatherName, gotra: gotra || undefined, village: nextVillage || undefined,
           cascadeMemberIds, cascadeGotra: gotraChanged, cascadeVillage: villageChanged,
           phone: mobile, dob: dob || null, age: effectiveAge ?? null, avatarUrl: photoUrl, maritalStatus: status,
         }),
       });
+      const putData = await putRes.json().catch(() => ({}));
+      if (!putRes.ok || !putData.success) {
+        showToast(putData.error || (isHi ? 'अपडेट करने का अधिकार नहीं है' : 'Not authorized to update'), 'error');
+        return;
+      }
       if (selectedPartner && onLinkPartner && (status === 'engaged' || status === 'married')) {
         await onLinkPartner(member.id, selectedPartner.id, status === 'engaged' ? 'Engaged' : 'Married');
       }
@@ -189,7 +196,15 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     });
     if (!ok) return;
     try {
-      await fetch(`/api/family-tree/${member.id}`, { method: 'DELETE' });
+      const delRes = await fetch(`/api/family-tree/${member.id}`, {
+        method: 'DELETE',
+        headers: getActorHeaders(user, role),
+      });
+      const delData = await delRes.json().catch(() => ({}));
+      if (!delRes.ok || !delData.success) {
+        showToast(delData.error || (isHi ? 'हटाने का अधिकार नहीं है' : 'Not authorized to delete'), 'error');
+        return;
+      }
       onDelete(member.id);
       showToast(isHi ? 'सदस्य को वंशावली से हटा दिया गया' : 'Member removed from Family Tree', 'info');
       onClose();

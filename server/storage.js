@@ -83,6 +83,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 }
                 return {
                     id: m.id,
+                    userId: m.userId || null,
                     nameEn: m.fullName,
                     nameHi: m.fullName,
                     roleEn: 'Member',
@@ -171,6 +172,17 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 else {
                     targetParentId = null;
                 }
+            }
+            const existingMembers = await db_1.db.select().from(schema_1.memberProfiles);
+            const duplicateRow = existingMembers.find((m) => (0, adminKycStorage_1.isSameMemberIdentity)(m, { name: memberData.nameEn, fatherName: memberData.fatherName, village, gotra }));
+            if (duplicateRow) {
+                return {
+                    id: duplicateRow.id,
+                    nameEn: duplicateRow.fullName,
+                    nameHi: duplicateRow.fullName,
+                    gotra: duplicateRow.paternalGotra,
+                    village: duplicateRow.nativeVillage || '',
+                };
             }
             const parsedAge = memberData.age ? parseInt(memberData.age, 10) : null;
             const [newMember] = await db_1.db

@@ -1,19 +1,22 @@
 // [GSA-FAM-F-HK-01: Family Tree State, Sync & Lineage Hook]
 import { useState, useEffect, useMemo } from 'react';
 import { FamilyMember } from '../types/family';
-import { UserSession } from '../context/AuthContext';
+import { getActorHeaders, isAdminRole, UserSession } from '../context/AuthContext';
 import { calculateLineageGraph, computeGenerationMap } from '../utils/familyTreeGraph';
 
 // [GSA-FAM-F-HK-01.A: Shared Current User Node Matcher]
 function matchesCurrentUser(member: any, user: UserSession | null): boolean {
   if (!user || !member) return false;
-  const userName = (user.name || '').toLowerCase();
+  const userName = (user.name || '').trim().toLowerCase();
+  const userPhone = (user.mobile || '').replace(/\D/g, '').slice(-10);
+  const memberPhone = (member.phone || '').replace(/\D/g, '').slice(-10);
   return Boolean(
+    (member.userId && user.id && member.userId === user.id) ||
     (member.id && user.id && member.id === user.id) ||
     (member.id && user.memberId && member.id === user.memberId) ||
-    (userName && member.nameEn?.toLowerCase() === userName) ||
-    (userName && member.nameHi?.toLowerCase() === userName) ||
-    member.id === 'c1'
+    (userPhone.length === 10 && memberPhone === userPhone) ||
+    (userName && member.nameEn?.trim().toLowerCase() === userName) ||
+    (userName && member.nameHi?.trim().toLowerCase() === userName)
   );
 }
 
@@ -47,8 +50,17 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
         if (active) setIsLoading(false);
       });
 
+    const handleMembersUpdated = () => {
+      fetch('/api/family-tree/1')
+        .then((r) => r.json())
+        .then((d) => { if (active && d.success && Array.isArray(d.data)) setMembers(d.data); })
+        .catch(() => {});
+    };
+    window.addEventListener('gsa:members-updated', handleMembersUpdated);
+
     return () => {
       active = false;
+      window.removeEventListener('gsa:members-updated', handleMembersUpdated);
     };
   }, [user?.photoUrl, user?.name]);
 
@@ -164,7 +176,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     try {
       const res = await fetch('/api/family-tree', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, user?.role) },
         body: JSON.stringify({
           ...preparedMember,
           focusId,
@@ -175,6 +187,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
         }),
       });
       const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Permission denied');
       const refreshRes = await fetch('/api/family-tree/1');
       const refreshData = await refreshRes.json();
 
@@ -195,10 +208,11 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, user?.role) },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (!res.ok || !data.success) return { success: false, error: data.error };
       if (data.success) {
         const refreshRes = await fetch('/api/family-tree/1');
         const refreshData = await refreshRes.json();
@@ -266,6 +280,28 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     return members.find((m: any) => matchesCurrentUser(m, user)) || members[0] || null;
   }, [members, user, targetMemberId]);
 
+  const ownFamilyIds = useMemo(() => {
+    if (isAdminRole(user?.role)) return null;
+    const selfNode = members.find((m: any) => matchesCurrentUser(m, user));
+    const ids = new Set<string>();
+    if (!selfNode) return ids;
+    const byId = new Map(members.map((m) => [m.id, m]));
+    const queue = [selfNode.id];
+    ids.add(selfNode.id);
+    const pushId = (id?: string | null) => { if (id && byId.has(id) && !ids.has(id)) { ids.add(id); queue.push(id); } };
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      const node = byId.get(cur);
+      if (!node) continue;
+      pushId(node.parentId);
+      pushId(node.spouseId);
+      members.forEach((m) => { if (m.parentId === cur || m.spouseId === cur || (node.parentId && m.parentId === node.parentId)) pushId(m.id); });
+    }
+    return ids;
+  }, [members, user]);
+
+  const canManageFocus = isAdminRole(user?.role) || (members.length === 0 && Boolean(user)) || Boolean(ownFamilyIds?.has(focusId));
+
   return {
     members,
     isLoading,
@@ -273,6 +309,8 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     mukhiyaId: mukhiyaNode?.id,
     mukhiyaGotra: mukhiyaNode?.gotra,
     mukhiyaVillage: mukhiyaNode?.village,
+    canManageFocus,
+    canEditNode: (nodeId: string) => isAdminRole(user?.role) || Boolean(ownFamilyIds?.has(nodeId)),
     canGoBack: history.length > 1,
     viewData,
     genStats,

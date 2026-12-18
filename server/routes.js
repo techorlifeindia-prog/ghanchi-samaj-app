@@ -4,6 +4,7 @@ exports.registerRoutes = registerRoutes;
 const http_1 = require("http");
 const storage_1 = require("./storage");
 const locationStorage_1 = require("./locationStorage");
+const aiAssistantService_1 = require("./aiAssistantService");
 const otpService_1 = require("./otpService");
 const legalPages_1 = require("./legalPages");
 async function registerRoutes(app) {
@@ -124,56 +125,105 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    const actorFromReq = (req) => ({
+        role: String(req.headers["x-actor-role"] || req.body?.actorRole || "member"),
+        userId: req.headers["x-actor-id"] ? String(req.headers["x-actor-id"]) : req.body?.actorUserId ? String(req.body.actorUserId) : undefined,
+        phone: req.headers["x-actor-phone"] ? String(req.headers["x-actor-phone"]) : req.body?.actorPhone ? String(req.body.actorPhone) : undefined,
+    });
     app.post("/api/family-tree", async (req, res) => {
         try {
+            const actor = actorFromReq(req);
+            const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
+            const isSelfAdd = req.body?.relationType === "self";
+            (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
             const member = await storage_1.storage.addFamilyMember(req.body);
             res.json({ success: true, data: member });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message });
+            const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;
+            res.status(code).json({ success: false, error: err.message });
         }
     });
     app.post("/api/family-tree/link-spouse", async (req, res) => {
         try {
+            const actor = actorFromReq(req);
+            const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
             const { memberId, partnerId, maritalStatus } = req.body || {};
+            (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [memberId]);
             const result = await storage_1.storage.linkFamilySpouse(memberId, partnerId, maritalStatus);
             res.json({ success: true, data: result });
         }
         catch (err) {
-            res.status(400).json({ success: false, error: err.message });
+            const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 400;
+            res.status(code).json({ success: false, error: err.message });
         }
     });
     app.post("/api/family-tree/link-relation", async (req, res) => {
         try {
+            const actor = actorFromReq(req);
+            const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
             const { focusId, targetId, relationType, commonFatherName } = req.body || {};
+            (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [focusId]);
             const result = await storage_1.storage.linkFamilyRelation(focusId, targetId, relationType, commonFatherName);
             res.json({ success: true, data: result });
         }
         catch (err) {
-            res.status(400).json({ success: false, error: err.message });
+            const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 400;
+            res.status(code).json({ success: false, error: err.message });
         }
     });
     app.put("/api/family-tree/:id", async (req, res) => {
         try {
             const { id } = req.params;
+            const actor = actorFromReq(req);
+            const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
+            (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [id]);
             const updated = await storage_1.storage.updateFamilyMember(id, req.body);
             res.json({ success: true, data: updated });
         }
         catch (err) {
-            res.status(500).json({ success: false, error: err.message });
+            const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;
+            res.status(code).json({ success: false, error: err.message });
         }
     });
     app.delete("/api/family-tree/:id", async (req, res) => {
         try {
             const { id } = req.params;
+            const actor = actorFromReq(req);
+            const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
+            (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [id]);
             const deleted = await storage_1.storage.deleteFamilyMember(id);
             res.json({ success: deleted });
+        }
+        catch (err) {
+            const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;
+            res.status(code).json({ success: false, error: err.message });
+        }
+    });
+    // API Real AI Chat & Action Execution
+    app.post("/api/ai/chat", async (req, res) => {
+        try {
+            const { message, actorRole, language, history, actorUserId, actorPhone } = req.body || {};
+            const result = await (0, aiAssistantService_1.processAiChat)(String(message || ""), String(actorRole || "member"), language === "en" ? "en" : "hi", Array.isArray(history) ? history : [], actorUserId ? String(actorUserId) : undefined, actorPhone ? String(actorPhone) : undefined);
+            res.json({ success: true, ...result });
         }
         catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
-    // API AI Assistant Status Update Mutation
+    app.post("/api/ai/execute", async (req, res) => {
+        try {
+            const actor = actorFromReq(req);
+            const { action, payload } = req.body || {};
+            const result = await (0, aiAssistantService_1.executeAiAction)(action, payload, actor.role, actor.userId, actor.phone);
+            res.json({ success: true, ...result });
+        }
+        catch (err) {
+            const code = err.message?.includes("केवल") || err.message?.includes("Admin") ? 403 : 400;
+            res.status(code).json({ success: false, error: err.message });
+        }
+    });
+    // API AI Assistant Status Update Mutation (Legacy fallback)
     app.post("/api/update-marital-status", async (req, res) => {
         try {
             const { memberName, status } = req.body;
@@ -233,6 +283,20 @@ async function registerRoutes(app) {
         try {
             const newMember = await storage_1.storage.createAdminMember(req.body);
             res.json({ success: true, data: newMember });
+        }
+        catch (err) {
+            const code = err.message?.includes("पहले से दर्ज") ? 409 : 500;
+            res.status(code).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/admin/members/bulk-sync", async (req, res) => {
+        try {
+            if (req.headers["x-actor-role"] !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही Bulk Excel अपलोड कर सकता है।" });
+            }
+            const items = Array.isArray(req.body?.items) ? req.body.items : [];
+            const result = await storage_1.storage.bulkSyncAdminMembers(items);
+            res.json({ success: true, ...result });
         }
         catch (err) {
             res.status(500).json({ success: false, error: err.message });

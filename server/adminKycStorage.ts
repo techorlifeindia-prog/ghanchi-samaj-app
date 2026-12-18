@@ -7,13 +7,40 @@ export const isUuid = (val?: string | null): boolean =>
   Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
 export const cleanPhoneNum = (phone?: string | null): string => {
-  const digits = (phone || '').replace(/\D/g, '');
+  const digits = (phone || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\D/g, '');
   if (digits.length > 10 && (digits.startsWith('91') || digits.startsWith('0'))) return digits.slice(-10);
+  if (digits.length > 15) return digits.slice(-10);
   return digits.length >= 6 ? digits : '';
 };
 
 const stripGuardianPrefix = (text?: string | null): string =>
   (text || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
+
+const normDupStr = (s?: string | null) => (s || '').toLowerCase().trim();
+const skelDupStr = (s?: string | null) => normDupStr(s).replace(/[aeiou\s\-_.]/g, '');
+
+export function isSameMemberIdentity(
+  candidate: { fullName?: string | null; fatherName?: string | null; nativeVillage?: string | null; paternalGotra?: string | null },
+  input: { name?: string | null; fatherName?: string | null; village?: string | null; gotra?: string | null }
+): boolean {
+  const n1 = normDupStr(candidate.fullName), n2 = normDupStr(input.name);
+  if (!n1 || !n2) return false;
+  const s1 = skelDupStr(n1), s2 = skelDupStr(n2);
+  if (n1 !== n2 && !(s1.length >= 5 && s2.length >= 5 && s1 === s2)) return false;
+
+  const f1 = normDupStr(stripGuardianPrefix(candidate.fatherName)), f2 = normDupStr(stripGuardianPrefix(input.fatherName));
+  if (f1 && f2) {
+    if (f1 !== f2 && !f1.includes(f2) && !f2.includes(f1) && !(skelDupStr(f1).length >= 4 && skelDupStr(f1) === skelDupStr(f2))) return false;
+  } else if (f1 !== f2) {
+    return false;
+  }
+
+  const v1 = normDupStr(candidate.nativeVillage), v2 = normDupStr(input.village);
+  const g1 = normDupStr(candidate.paternalGotra), g2 = normDupStr(input.gotra);
+  if (v1 && v2) return v1 === v2 || v1.includes(v2) || v2.includes(v1);
+  if (g1 && g2) return g1 === g2;
+  return Boolean(f1 && f2);
+}
 
 function formatAdminMemberDto(profile: any, phone: string, status: string, guardianOverride?: string, userRole?: string, email?: string) {
   const appRole = userRole === 'admin' ? 'admin' : 'member';
@@ -22,6 +49,7 @@ function formatAdminMemberDto(profile: any, phone: string, status: string, guard
     name: profile.fullName,
     gender: profile.gender || 'M',
     dob: profile.dob || '',
+    age: profile.age ?? undefined,
     bloodGroup: profile.bloodGroup || '',
     guardianName: guardianOverride || profile.fatherName || '',
     gotra: profile.paternalGotra,
@@ -172,6 +200,10 @@ export class AdminKycStorage {
       if (data.name) updateData.fullName = data.name;
       if (data.gender) updateData.gender = data.gender;
       if (data.dob !== undefined) updateData.dob = data.dob || null;
+      if (data.age !== undefined) {
+        const parsedAge = parseInt(String(data.age), 10);
+        updateData.age = !Number.isNaN(parsedAge) && parsedAge > 0 ? parsedAge : null;
+      }
       if (data.bloodGroup !== undefined) updateData.bloodGroup = data.bloodGroup || null;
       if (data.guardianName !== undefined) updateData.fatherName = stripGuardianPrefix(data.guardianName);
       if (data.gotra) updateData.paternalGotra = data.gotra;
@@ -197,8 +229,12 @@ export class AdminKycStorage {
       let userRecord: any = null;
       const requestedRole = data.actorRole === 'super_admin' && (data.appRole === 'admin' || data.appRole === 'member') ? data.appRole : undefined;
       if (profile.userId) {
+        const [curUser] = await db.select().from(users).where(eq(users.id, profile.userId));
         const userUpdate: any = {};
-        if (cleanPhone) userUpdate.phoneNumber = cleanPhone;
+        if (cleanPhone && curUser?.phoneNumber !== cleanPhone) {
+          const [phoneOwner] = await db.select().from(users).where(eq(users.phoneNumber, cleanPhone));
+          if (!phoneOwner) userUpdate.phoneNumber = cleanPhone;
+        }
         if (data.email) userUpdate.email = String(data.email).trim().toLowerCase();
         if (data.status) userUpdate.kycStatus = data.status;
         if (requestedRole) userUpdate.role = requestedRole;
@@ -208,17 +244,22 @@ export class AdminKycStorage {
         const [u] = await db.select().from(users).where(eq(users.id, profile.userId));
         userRecord = u;
       } else if (cleanPhone || data.email) {
-        const [newUser] = await db
-          .insert(users)
-          .values({
-            phoneNumber: cleanPhone || null,
-            email: data.email ? String(data.email).trim().toLowerCase() : null,
-            role: requestedRole || 'member',
-            kycStatus: data.status || 'pending',
-          })
-          .returning();
-        userRecord = newUser;
-        await db.update(memberProfiles).set({ userId: newUser.id }).where(eq(memberProfiles.id, profile.id));
+        const [existingByPhone] = cleanPhone ? await db.select().from(users).where(eq(users.phoneNumber, cleanPhone)) : [null];
+        if (existingByPhone) {
+          userRecord = existingByPhone;
+        } else {
+          const [newUser] = await db
+            .insert(users)
+            .values({
+              phoneNumber: cleanPhone || null,
+              email: data.email ? String(data.email).trim().toLowerCase() : null,
+              role: requestedRole || 'member',
+              kycStatus: data.status || 'pending',
+            })
+            .returning();
+          userRecord = newUser;
+        }
+        await db.update(memberProfiles).set({ userId: userRecord.id }).where(eq(memberProfiles.id, profile.id));
       }
 
       const [freshProfile] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, profile.id));
@@ -248,10 +289,11 @@ export class AdminKycStorage {
             .where(and(ilike(verificationVouches.targetPhone, `%${cleanPhone}%`), eq(verificationVouches.status, 'approved')))
         : [null];
 
+      const isActorAdmin = data.actorRole === 'admin' || data.actorRole === 'super_admin';
       const isAutoVerified = Boolean(approvedVouch);
-      const finalKycStatus = isAutoVerified ? 'verified' : data.status || 'pending';
+      const finalKycStatus = data.status || (isAutoVerified || isActorAdmin ? 'verified' : 'pending');
 
-      let userRecord: any = cleanPhone
+      let userRecord: any = cleanPhone.length >= 10
         ? (await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanPhone}%`)))[0] || null
         : null;
       if (!userRecord && isUuid(data.id)) {
@@ -265,7 +307,7 @@ export class AdminKycStorage {
         const patch: any = {};
         if (cleanPhone && !userRecord.phoneNumber) patch.phoneNumber = cleanPhone;
         if (data.email && !userRecord.email) patch.email = String(data.email).trim().toLowerCase();
-        if (approvedVouch && userRecord.kycStatus !== 'verified') patch.kycStatus = 'verified';
+        if ((approvedVouch || finalKycStatus === 'verified') && userRecord.kycStatus !== 'verified') patch.kycStatus = 'verified';
         if (data.actorRole === 'super_admin' && (data.appRole === 'admin' || data.appRole === 'member')) patch.role = data.appRole;
         if (Object.keys(patch).length > 0) {
           await db.update(users).set(patch).where(eq(users.id, userRecord.id));
@@ -276,14 +318,18 @@ export class AdminKycStorage {
         userRecord = newUser;
       }
 
+      const parsedBulkAge = data.age !== undefined ? parseInt(String(data.age), 10) : NaN;
       const profileFields: any = {
         fullName: data.name,
         gender: data.gender || (data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M'),
         dob: data.dob || null,
+        ...(!Number.isNaN(parsedBulkAge) && parsedBulkAge > 0 ? { age: parsedBulkAge } : {}),
         bloodGroup: data.bloodGroup || null,
         fatherName: stripGuardianPrefix(data.guardianName),
+        ...(isUuid(data.parentId) ? { parentId: data.parentId } : {}),
         paternalGotra: data.gotra || 'Borana',
         nanihalGotra: data.motherGotra || '',
+        nanihalPlace: data.nanihalPlace || '',
         nativeVillage: data.village || '',
         nativeDistrict: data.district || '',
         currentState: data.state || 'Rajasthan',
@@ -302,12 +348,33 @@ export class AdminKycStorage {
         profileFields.verificationMethod = 'peer_vouch';
         profileFields.guarantorPhone = approvedVouch.guarantorPhone;
         profileFields.guarantorName = approvedVouch.guarantorName;
+      } else if (finalKycStatus === 'verified') {
+        profileFields.verifiedAt = new Date();
+        profileFields.verificationMethod = isActorAdmin ? 'admin_entry' : 'manual_verify';
       }
 
-      const [existingProfile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
-      if (existingProfile) {
-        const [updated] = await db.update(memberProfiles).set(profileFields).where(eq(memberProfiles.id, existingProfile.id)).returning();
-        return formatAdminMemberDto(updated, userRecord.phoneNumber || '', userRecord.kycStatus, data.guardianName, userRecord.role, userRecord.email || data.email);
+      if (!isUuid(data.id)) {
+        const allProfiles = await db.select().from(memberProfiles);
+        const dup = allProfiles.find((m) =>
+          isSameMemberIdentity(m, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra })
+        );
+        if (dup) {
+          if (data.mergeIfDuplicate) {
+            const nonEmptyPatch = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== '' && v !== undefined && v !== null));
+            const merged = await this.updateAdminMember(dup.id, nonEmptyPatch);
+            return { ...merged, _merged: true };
+          }
+          throw new Error(`⚠️ "${dup.fullName}" (सुपुत्र/संबंध: ${dup.fatherName || '—'}${dup.nativeVillage ? `, ${dup.nativeVillage}` : ''}) पहले से दर्ज हैं — कृपया नया जोड़ने के बजाय एडिट करें।`);
+        }
+      }
+
+      const existingProfiles = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+      const matchedSameUser = existingProfiles.find((p) =>
+        isSameMemberIdentity(p, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra })
+      );
+      if (matchedSameUser) {
+        const [updated] = await db.update(memberProfiles).set(profileFields).where(eq(memberProfiles.id, matchedSameUser.id)).returning();
+        return { ...formatAdminMemberDto(updated, userRecord.phoneNumber || '', userRecord.kycStatus, data.guardianName, userRecord.role, userRecord.email || data.email), _matchedExisting: true };
       }
 
       const [newProfile] = await db
@@ -564,5 +631,31 @@ export class AdminKycStorage {
   async deleteAnnouncement(id: string): Promise<boolean> {
     if (isUuid(id)) await db.delete(announcements).where(eq(announcements.id, id));
     return true;
+  }
+
+  // [GSA-ADM-B-STORAGE-04: Super Admin Bulk Spreadsheet Sync]
+  async bulkSyncAdminMembers(items: any[]): Promise<{ created: number; updated: number; errors: Array<{ row: number; name: string; error: string }> }> {
+    let created = 0;
+    let updated = 0;
+    const errors: Array<{ row: number; name: string; error: string }> = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i] || {};
+      const name = String(item.name || '').trim();
+      if (!name) continue;
+      try {
+        if (isUuid(item.id)) {
+          await this.updateAdminMember(item.id, { ...item, name });
+          updated++;
+        } else {
+          const saved = await this.createAdminMember({ ...item, name, actorRole: 'super_admin', mergeIfDuplicate: true });
+          if (saved?._merged || saved?._matchedExisting) updated++;
+          else created++;
+        }
+      } catch (err: any) {
+        errors.push({ row: item._row || i + 1, name, error: err?.message || 'Save failed' });
+      }
+    }
+    return { created, updated, errors };
   }
 }

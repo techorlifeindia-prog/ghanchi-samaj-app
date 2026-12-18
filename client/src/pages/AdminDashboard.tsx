@@ -10,6 +10,7 @@ import { AdminKycTab } from '../components/admin/AdminKycTab';
 import { AdminMembersTab } from '../components/admin/AdminMembersTab';
 import { AdminAnnouncementsTab, AnnouncementPayload } from '../components/admin/AdminAnnouncementsTab';
 import { AdminVillagesTab } from '../components/admin/AdminVillagesTab';
+import { AdminBulkSpreadsheetModal } from '../components/admin/AdminBulkSpreadsheetModal';
 import { AdminEditMemberModal } from '../components/admin/AdminEditMemberModal';
 import { fetchMasterLocations } from '../data/locationGotraData';
 
@@ -20,6 +21,7 @@ export interface AdminMember {
   gotra: string;
   motherGotra?: string;
   dob?: string;
+  age?: number;
   bloodGroup?: string;
   village?: string;
   district?: string;
@@ -38,7 +40,12 @@ export interface AdminMember {
   role: string;
 }
 
-export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void; onManageFamily?: (member: AdminMember) => void }> = ({ onNavigate, onManageFamily }) => {
+export const AdminDashboard: React.FC<{
+  onNavigate?: (tab: string) => void;
+  onManageFamily?: (member: AdminMember) => void;
+  aiMemberDraft?: any;
+  onClearAiDraft?: () => void;
+}> = ({ onNavigate, onManageFamily, aiMemberDraft, onClearAiDraft }) => {
   // [GSA-ADM-F-PG-01.A: Portal State & Datasets]
   const { language } = useLanguage();
   const { role } = useAuth();
@@ -89,9 +96,41 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void; onMa
   const [membersList, setMembersList] = useState<AdminMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [editingMember, setEditingMember] = useState<AdminMember | null>(null);
+  const [isBulkSheetOpen, setIsBulkSheetOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const [announcements, setAnnouncements] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!aiMemberDraft) return;
+    setAdminTabState('members');
+    const existing = aiMemberDraft.duplicateOf?.id
+      ? membersList.find((m) => m.id === aiMemberDraft.duplicateOf.id)
+      : undefined;
+    setEditingMember(existing ? {
+      ...existing,
+      city: existing.city || aiMemberDraft.city || '',
+      phone: existing.phone || aiMemberDraft.phone || '',
+      occupation: existing.occupation || aiMemberDraft.occupation || '',
+      motherGotra: existing.motherGotra || aiMemberDraft.motherGotra || '',
+    } : {
+      id: 'new',
+      name: aiMemberDraft.name || '',
+      guardianName: aiMemberDraft.guardianName || '',
+      gotra: aiMemberDraft.gotra || 'Borana',
+      motherGotra: aiMemberDraft.motherGotra || '',
+      village: aiMemberDraft.village || '',
+      district: aiMemberDraft.district || '',
+      city: aiMemberDraft.city || '',
+      phone: aiMemberDraft.phone || '',
+      gender: aiMemberDraft.gender === 'F' ? 'F' : 'M',
+      age: aiMemberDraft.age,
+      occupation: aiMemberDraft.occupation || '',
+      status: 'verified',
+      role: 'Member',
+    });
+    onClearAiDraft?.();
+  }, [aiMemberDraft, membersList]);
 
   useEffect(() => {
     Promise.all([
@@ -107,6 +146,12 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void; onMa
         setIsLoading(false);
       })
       .catch(() => setIsLoading(false));
+
+    const onUpdated = () => {
+      fetch('/api/admin/members').then((r) => r.json()).then((d) => { if (d.success) setMembersList(d.data); }).catch(() => {});
+    };
+    window.addEventListener('gsa:members-updated', onUpdated);
+    return () => window.removeEventListener('gsa:members-updated', onUpdated);
   }, []);
 
   const handleKycAction = async (id: string, status: 'verified' | 'rejected') => {
@@ -313,7 +358,8 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void; onMa
             onManageFamily={onManageFamily}
             onDelete={handleDeleteMember}
             onToggleAdminRole={handleToggleAdminRole}
-            onAddNew={() => setEditingMember({ id: 'new', name: '', gotra: 'Borana', city: 'Jodhpur', phone: '', status: 'pending', role: 'Member', village: '' })}
+            onAddNew={() => setEditingMember({ id: 'new', name: '', gotra: 'Borana', city: 'Jodhpur', phone: '', status: 'verified', role: 'Member', village: '' })}
+            onOpenBulkSheet={() => setIsBulkSheetOpen(true)}
           />
         )}
         {adminTab === 'villages' && (
@@ -340,12 +386,27 @@ export const AdminDashboard: React.FC<{ onNavigate?: (tab: string) => void; onMa
 
       <AdminEditMemberModal
         member={editingMember}
+        existingMembers={membersList}
         isSuperAdmin={isSuperAdmin}
         onClose={() => setEditingMember(null)}
         onSave={handleSaveMember}
         onChange={(updated) => setEditingMember(updated)}
+        onSelectExisting={(existing) => setEditingMember(existing)}
         isSaving={isSaving}
       />
+
+      {isSuperAdmin && (
+        <AdminBulkSpreadsheetModal
+          isOpen={isBulkSheetOpen}
+          onClose={() => setIsBulkSheetOpen(false)}
+          existingMembers={membersList}
+          actorRole={role}
+          onSynced={async () => {
+            const res = await fetch('/api/admin/members').then((r) => r.json()).catch(() => null);
+            if (res?.success) setMembersList(res.data);
+          }}
+        />
+      )}
     </div>
   );
 };

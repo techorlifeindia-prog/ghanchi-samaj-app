@@ -46,12 +46,16 @@ export const CITY_OPTIONS = {
 const GOTRA_MAP: Record<string, { hi: string; en: string }> = {
   'borana': { hi: 'बोराणा', en: 'Borana' },
   'बोराणा': { hi: 'बोराणा', en: 'Borana' },
+  'बोराना': { hi: 'बोराणा', en: 'Borana' },
   'solanki': { hi: 'सोलंकी', en: 'Solanki' },
   'सोलंकी': { hi: 'सोलंकी', en: 'Solanki' },
+  'सोलकी': { hi: 'सोलंकी', en: 'Solanki' },
   'panwar': { hi: 'पंवार', en: 'Panwar' },
   'पंवार': { hi: 'पंवार', en: 'Panwar' },
   'rathore': { hi: 'राठौड़', en: 'Rathore' },
   'राठौड़': { hi: 'राठौड़', en: 'Rathore' },
+  'राठौड़': { hi: 'राठौड़', en: 'Rathore' },
+  'राठौर': { hi: 'राठौड़', en: 'Rathore' },
   'bhati': { hi: 'भाटी', en: 'Bhati' },
   'भाटी': { hi: 'भाटी', en: 'Bhati' },
   'chauhan': { hi: 'चौहान', en: 'Chauhan' },
@@ -76,10 +80,12 @@ const VILLAGE_MAP: Record<string, { hi: string; en: string }> = {
   'aakoli': { hi: 'आकोली', en: 'Akoli' },
   'akoli': { hi: 'आकोली', en: 'Akoli' },
   'आकोली': { hi: 'आकोली', en: 'Akoli' },
+  'अकोली': { hi: 'आकोली', en: 'Akoli' },
   'bagra': { hi: 'बागरा', en: 'Bagra' },
   'बागरा': { hi: 'बागरा', en: 'Bagra' },
   'siyana': { hi: 'सियाणा', en: 'Siyana' },
   'सियाणा': { hi: 'सियाणा', en: 'Siyana' },
+  'सियाना': { hi: 'सियाणा', en: 'Siyana' },
   'dhanpur': { hi: 'धानपुर', en: 'Dhanpur' },
   'धानपुर': { hi: 'धानपुर', en: 'Dhanpur' },
   'raipuriya': { hi: 'रायपुरिया', en: 'Raipuriya' },
@@ -88,24 +94,38 @@ const VILLAGE_MAP: Record<string, { hi: string; en: string }> = {
   'बिबलसर': { hi: 'बिबलसर', en: 'Bibalsar' },
   'dudsi': { hi: 'डूडसी', en: 'Dudsi' },
   'डूडसी': { hi: 'डूडसी', en: 'Dudsi' },
+  'डुडसी': { hi: 'डूडसी', en: 'Dudsi' },
   'nagani': { hi: 'नागणी', en: 'Nagani' },
   'नागणी': { hi: 'नागणी', en: 'Nagani' },
+  'नागनी': { hi: 'नागणी', en: 'Nagani' },
   'maylawas': { hi: 'मायलावास', en: 'Maylawas' },
+  'mailawas': { hi: 'मायलावास', en: 'Maylawas' },
   'मायलावास': { hi: 'मायलावास', en: 'Maylawas' },
   'mok': { hi: 'मोक', en: 'Mok' },
   'मोक': { hi: 'मोक', en: 'Mok' },
+  'मौक': { hi: 'मोक', en: 'Mok' },
+  'मोंक': { hi: 'मोक', en: 'Mok' },
   'revatda': { hi: 'रेवतड़ा', en: 'Revatda' },
+  'rewatra': { hi: 'रेवतड़ा', en: 'Revatda' },
   'रेवतड़ा': { hi: 'रेवतड़ा', en: 'Revatda' },
+  'रेवतडा': { hi: 'रेवतड़ा', en: 'Revatda' },
   'santhu': { hi: 'साँथू', en: 'Santhu' },
   'साँथू': { hi: 'साँथू', en: 'Santhu' },
+  'सांथू': { hi: 'साँथू', en: 'Santhu' },
+  'सांथु': { hi: 'साँथू', en: 'Santhu' },
+  'साँथु': { hi: 'साँथू', en: 'Santhu' },
   'chura': { hi: 'चूरा', en: 'Chura' },
   'चूरा': { hi: 'चूरा', en: 'Chura' },
+  'चुरा': { hi: 'चूरा', en: 'Chura' },
   'dhansa': { hi: 'धाणसा', en: 'Dhansa' },
   'धाणसा': { hi: 'धाणसा', en: 'Dhansa' },
+  'धानसा': { hi: 'धाणसा', en: 'Dhansa' },
   'bakra': { hi: 'बाकरा', en: 'Bakra' },
   'बाकरा': { hi: 'बाकरा', en: 'Bakra' },
+  'बाकरा गाँव': { hi: 'बाकरा', en: 'Bakra' },
   'serna': { hi: 'सेरणा', en: 'Serna' },
   'सेरणा': { hi: 'सेरणा', en: 'Serna' },
+  'सेरना': { hi: 'सेरणा', en: 'Serna' },
   'ahore': { hi: 'आहोर', en: 'Ahore' },
   'आहोर': { hi: 'आहोर', en: 'Ahore' },
   'bhinmal': { hi: 'भीनमाल', en: 'Bhinmal' },
@@ -146,21 +166,26 @@ const DISTRICT_MAP: Record<string, { hi: string; en: string }> = {
   'पुणे': { hi: 'पुणे', en: 'Pune' }
 };
 
+const cleanLocKey = (s?: string | null) =>
+  (s || '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF\u00A0]/g, ' ').replace(/\s+/g, ' ').trim();
+
 // [GSA-LOC-S-UT-03: Dynamic Bilingual Formatters]
 export const formatGotra = (gotra?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
-  if (!gotra) return '';
-  const key = gotra.trim().toLowerCase();
-  const match = GOTRA_MAP[key] || GOTRA_MAP[gotra.trim()];
+  const clean = cleanLocKey(gotra);
+  if (!clean) return '';
+  const key = clean.toLowerCase();
+  const match = GOTRA_MAP[key] || GOTRA_MAP[clean];
   if (match) return match[lang];
-  return gotra.trim();
+  return clean;
 };
 
 export const formatVillage = (village?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
-  if (!village) return '';
-  const key = village.trim().toLowerCase();
-  const match = VILLAGE_MAP[key] || VILLAGE_MAP[village.trim()];
+  const clean = cleanLocKey(village);
+  if (!clean) return '';
+  const key = clean.toLowerCase();
+  const match = VILLAGE_MAP[key] || VILLAGE_MAP[clean];
   if (match) return match[lang];
-  return village.trim();
+  return clean;
 };
 
 export const formatDistrict = (district?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
@@ -273,4 +298,31 @@ export async function fetchMasterLocations(force = false): Promise<{ pattis: Mas
     })
     .catch(() => ({ pattis: cachedPattis, villages: cachedVillages, gotras: cachedGotras }));
   return loadedPromise;
+}
+
+const normTxt = (s?: string | null) => (s || '').toLowerCase().replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
+const skelTxt = (s?: string | null) => normTxt(s).replace(/[aeiou\s\-_.]/g, '');
+
+export function isSameSamajMember(
+  a: { name?: string; guardianName?: string; village?: string; gotra?: string; phone?: string },
+  b: { name?: string; guardianName?: string; village?: string; gotra?: string; phone?: string }
+): boolean {
+  const p1 = (a.phone || '').replace(/\D/g, '').slice(-10);
+  const p2 = (b.phone || '').replace(/\D/g, '').slice(-10);
+  if (p1.length === 10 && p1 === p2) return true;
+  const n1 = normTxt(a.name), n2 = normTxt(b.name);
+  if (!n1 || !n2) return false;
+  const s1 = skelTxt(n1), s2 = skelTxt(n2);
+  if (n1 !== n2 && !(s1.length >= 5 && s2.length >= 5 && s1 === s2)) return false;
+  const f1 = normTxt(a.guardianName), f2 = normTxt(b.guardianName);
+  if (f1 && f2) {
+    if (f1 !== f2 && !f1.includes(f2) && !f2.includes(f1) && !(skelTxt(f1).length >= 4 && skelTxt(f1) === skelTxt(f2))) return false;
+  } else if (f1 !== f2) {
+    return false;
+  }
+  const v1 = normTxt(a.village), v2 = normTxt(b.village);
+  const g1 = toCanonicalGotra(a.gotra || '').toLowerCase(), g2 = toCanonicalGotra(b.gotra || '').toLowerCase();
+  if (v1 && v2) return v1 === v2 || v1.includes(v2) || v2.includes(v1);
+  if (g1 && g2) return g1 === g2;
+  return Boolean(f1 && f2);
 }

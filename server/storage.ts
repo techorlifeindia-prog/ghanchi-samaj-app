@@ -3,7 +3,7 @@ import { memberProfiles, matrimonialProfiles, users } from '../shared/schema';
 import { MaritalStatus } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, inArray } from 'drizzle-orm';
-import { AdminKycStorage, isUuid, cleanPhoneNum } from './adminKycStorage';
+import { AdminKycStorage, isUuid, cleanPhoneNum, isSameMemberIdentity } from './adminKycStorage';
 
 export interface IStorage {
   getMemberProfiles(query?: string, gotra?: string): Promise<any[]>;
@@ -109,6 +109,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
 
           return {
             id: m.id,
+            userId: m.userId || null,
             nameEn: m.fullName,
             nameHi: m.fullName,
             roleEn: 'Member',
@@ -195,6 +196,20 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         } else {
           targetParentId = null;
         }
+      }
+
+      const existingMembers = await db.select().from(memberProfiles);
+      const duplicateRow = existingMembers.find((m) =>
+        isSameMemberIdentity(m, { name: memberData.nameEn, fatherName: memberData.fatherName, village, gotra })
+      );
+      if (duplicateRow) {
+        return {
+          id: duplicateRow.id,
+          nameEn: duplicateRow.fullName,
+          nameHi: duplicateRow.fullName,
+          gotra: duplicateRow.paternalGotra,
+          village: duplicateRow.nativeVillage || '',
+        };
       }
 
       const parsedAge = memberData.age ? parseInt(memberData.age, 10) : null;

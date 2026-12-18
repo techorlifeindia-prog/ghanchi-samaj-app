@@ -1,8 +1,8 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
+import { formatGotra, formatVillage, formatDistrict, formatCity, isSameSamajMember } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { AdminMember } from '../../pages/AdminDashboard';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -16,6 +16,7 @@ interface AdminMembersTabProps {
   onDelete: (id: string) => void;
   onToggleAdminRole?: (member: AdminMember) => void;
   onAddNew: () => void;
+  onOpenBulkSheet?: () => void;
 }
 
 const cleanVal = (v?: string) => {
@@ -41,10 +42,11 @@ const displayNameWithoutGotra = (name: string, gotra?: string) => {
   return out || name;
 };
 
-export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onAddNew }) => {
+export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onAddNew, onOpenBulkSheet }) => {
   const { language } = useLanguage();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
+  const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
   const renderActions = (m: AdminMember) => (
@@ -77,14 +79,28 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
     </div>
   );
 
+  const duplicateIds = useMemo(() => {
+    const dups = new Set<string>();
+    for (let i = 0; i < membersList.length; i++) {
+      for (let j = i + 1; j < membersList.length; j++) {
+        if (isSameSamajMember(membersList[i], membersList[j])) {
+          dups.add(membersList[i].id);
+          dups.add(membersList[j].id);
+        }
+      }
+    }
+    return dups;
+  }, [membersList]);
+
   const filteredMembers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return membersList;
-    return membersList.filter((m) =>
+    const base = onlyDuplicates ? membersList.filter((m) => duplicateIds.has(m.id)) : membersList;
+    if (!q) return base;
+    return base.filter((m) =>
       [m.name, m.gotra, formatGotra(m.gotra, 'hi'), m.village, m.city, m.role, m.phone, m.email]
         .some((f) => (f || '').toLowerCase().includes(q))
     );
-  }, [membersList, searchTerm]);
+  }, [membersList, searchTerm, onlyDuplicates, duplicateIds]);
 
   const statusBadge = (status: string) =>
     status === 'verified' ? (
@@ -115,6 +131,28 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
             {filteredMembers.length}
           </span>
         </div>
+        {duplicateIds.size > 0 && (
+          <button
+            type="button"
+            onClick={() => setOnlyDuplicates((d) => !d)}
+            className={`px-2.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyDuplicates ? 'bg-rose-600 text-white border-rose-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}`}
+            title={isHi ? 'डुप्लीकेट सदस्य अलग देखें' : 'Show Duplicate Members'}
+          >
+            <span>🔁 {duplicateIds.size}</span>
+            <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Duplicates'}</span>
+          </button>
+        )}
+        {isSuperAdmin && onOpenBulkSheet && (
+          <button
+            type="button"
+            onClick={onOpenBulkSheet}
+            className="px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm shrink-0"
+            title={isHi ? 'Excel से बल्क सदस्य अपलोड करें (केवल Super Admin)' : 'Bulk Spreadsheet Manager (Super Admin Only)'}
+          >
+            <Grid3X3 className="w-4 h-4" />
+            <span className="hidden sm:inline">{isHi ? 'Bulk Excel' : 'Bulk Sheet'}</span>
+          </button>
+        )}
         <button onClick={onAddNew} className="ios-btn-primary px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm shrink-0">
           <UserPlus className="w-4 h-4" />
           <span>{isHi ? 'नया सदस्य' : 'Add'}</span>
@@ -156,6 +194,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                               </span>
                             )}
                             {statusBadge(m.status)}
+                            {duplicateIds.has(m.id) && (
+                              <span className="bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold shrink-0">
+                                🔁 {isHi ? 'डुप्लीकेट' : 'Dup'}
+                              </span>
+                            )}
                             {m.appRole === 'admin' && (
                               <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded-md text-[9.5px] font-black shrink-0">
                                 🛡️ {isHi ? 'एडमिन' : 'Admin'}

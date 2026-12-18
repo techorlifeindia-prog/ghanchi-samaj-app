@@ -40,6 +40,16 @@ export function MainAppContent() {
 
   const [activeTab, setActiveTabState] = useState<string>(getInitialTab);
   const [adminTreeTarget, setAdminTreeTarget] = useState<{ id: string; name: string } | null>(null);
+  const [aiAdminDraft, setAiAdminDraft] = useState<any>(null);
+
+  useEffect(() => {
+    const handleOpenAdminForm = (e: any) => {
+      setAiAdminDraft(e.detail || {});
+      setActiveTab('admin');
+    };
+    window.addEventListener('gsa:open-admin-member-form', handleOpenAdminForm);
+    return () => window.removeEventListener('gsa:open-admin-member-form', handleOpenAdminForm);
+  }, []);
 
   useEffect(() => {
     fetchMasterLocations().catch(() => {});
@@ -125,6 +135,8 @@ export function MainAppContent() {
             <AdminDashboard
               onNavigate={setActiveTab}
               onManageFamily={(member) => { setAdminTreeTarget({ id: member.id, name: member.name }); setActiveTab('family'); }}
+              aiMemberDraft={aiAdminDraft}
+              onClearAiDraft={() => setAiAdminDraft(null)}
             />
           ) : (
             <div className="ios-glass-card p-8 text-center space-y-4 max-w-md mx-auto my-12">

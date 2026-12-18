@@ -127,6 +127,8 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
     mukhiyaId,
     mukhiyaGotra,
     mukhiyaVillage,
+    canManageFocus,
+    canEditNode,
     canGoBack,
     viewData,
     genStats,
@@ -264,14 +266,20 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 px-3 py-1.5 rounded-xl transition-all border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95"
-            title={language === 'hi' ? 'परिवार का सदस्य जोड़ें' : 'Add Family Member'}
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span>{language === 'hi' ? 'सदस्य जोड़ें' : 'Add Member'}</span>
-          </button>
+          {canManageFocus ? (
+            <button
+              onClick={() => setIsAddModalOpen(true)}
+              className="text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 px-3 py-1.5 rounded-xl transition-all border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95"
+              title={language === 'hi' ? 'परिवार का सदस्य जोड़ें' : 'Add Family Member'}
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+              <span>{language === 'hi' ? 'सदस्य जोड़ें' : 'Add Member'}</span>
+            </button>
+          ) : (
+            <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-xl">
+              {language === 'hi' ? '🔒 केवल देखने हेतु' : '🔒 Read-Only'}
+            </span>
+          )}
 
           <button
             onClick={resetToSelf}
@@ -311,7 +319,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
                     isFocus={isCurrentFocus}
                     isClickable={!isCurrentFocus}
                     onClick={isCurrentFocus ? undefined : navigateToNode}
-                    onEdit={setEditingMember}
+                    onEdit={canEditNode(node.id) ? setEditingMember : undefined}
                   />
                 );
               });
