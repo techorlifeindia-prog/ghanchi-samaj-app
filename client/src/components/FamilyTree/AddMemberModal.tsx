@@ -81,14 +81,17 @@ interface AddMemberModalProps {
   allMembers?: FamilyMember[];
   focusId: string;
   isFirstMember?: boolean;
+  defaultName?: string;
+  defaultPhone?: string;
   focusContext?: FocusContextInfo;
 }
 
-export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose, onAdd, onLinkExistingSpouse, onLinkExistingRelation, allMembers = [], focusId, isFirstMember = false, focusContext }) => {
+export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose, onAdd, onLinkExistingSpouse, onLinkExistingRelation, allMembers = [], focusId, isFirstMember = false, defaultName = '', defaultPhone = '', focusContext }) => {
   // [GSA-FAM-F-CM-02.A: State & Auto-Defaults]
   const { t, language } = useLanguage();
   const { confirmAction } = useConfirm();
   const [name, setName] = useState('');
+  const [selfGender, setSelfGender] = useState<'M' | 'F'>('M');
   const [relation, setRelation] = useState('father');
   const [status, setStatus] = useState('married');
   const [fatherName, setFatherName] = useState('');
@@ -104,6 +107,13 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
 
   useEffect(() => {
     if (!isOpen) return;
+    if (isFirstMember) {
+      setRelation('self');
+      setStatus('unmarried');
+      if (defaultName && !name) setName(defaultName);
+      if (defaultPhone && !mobile) setMobile(defaultPhone.replace(/\D/g, '').slice(-10));
+      return;
+    }
     const smartRel = getSmartDefaultRelation(focusContext);
     setRelation(smartRel);
     setStatus(
@@ -113,7 +123,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
           ? 'married'
           : 'unmarried'
     );
-  }, [isOpen]);
+  }, [isOpen, isFirstMember]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -195,7 +205,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
     if (!confirmed) return;
 
     const meta = getStatusMeta(status);
-    const gender: 'M' | 'F' = isFirstMember ? 'M' : selectedRelMeta?.gender || 'M';
+    const gender: 'M' | 'F' = isFirstMember ? selfGender : selectedRelMeta?.gender || 'M';
     const effectiveAge = calculateAgeFromDob(dob) ?? (age ? parseInt(age, 10) : undefined);
 
     const newMember: FamilyMember = {
@@ -350,9 +360,18 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
           ) : (
             <>
               <div>
-                <label className="block font-bold text-slate-900 mb-1">{isHi ? 'सदस्य का नाम' : 'Full Name'}</label>
+                <label className="block font-bold text-slate-900 mb-1">{isFirstMember ? (isHi ? 'आपका पूरा नाम (स्वयं)*' : 'Your Full Name*') : (isHi ? 'सदस्य का नाम' : 'Full Name')}</label>
                 <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? 'उदा: विक्रम घाँची...' : 'e.g. Vikram Ghanchi...'} className={inputCls} required />
               </div>
+              {isFirstMember && (
+                <div>
+                  <label className="block font-bold text-slate-900 mb-1">{isHi ? 'लिंग (Gender)' : 'Gender'}</label>
+                  <select value={selfGender} onChange={(e) => setSelfGender(e.target.value as 'M' | 'F')} className={inputCls}>
+                    <option value="M">{isHi ? 'पुरुष (Male)' : 'Male'}</option>
+                    <option value="F">{isHi ? 'महिला (Female)' : 'Female'}</option>
+                  </select>
+                </div>
+              )}
 
           {(isFirstMember || (!ALWAYS_MARRIED_RELATIONS.includes(relation) && !ENGAGED_RELATIONS.includes(relation))) && (
             <div>

@@ -138,7 +138,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const scope = await resolveActorFamilyScope(actor.role, actor.userId, actor.phone);
       const isSelfAdd = req.body?.relationType === "self";
       assertCanMutateFamilyTargets(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
-      const member = await storage.addFamilyMember(req.body);
+      const member = await storage.addFamilyMember({ ...req.body, actorUserId: actor.userId, actorPhone: actor.phone });
       res.json({ success: true, data: member });
     } catch (err: any) {
       const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;

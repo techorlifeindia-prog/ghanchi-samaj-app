@@ -145,7 +145,9 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       await db.update(users).set({ phoneNumber: cleanPhone }).where(eq(users.id, profile.userId)).catch(() => {});
     } else {
       const [existingUser] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanPhone}%`));
-      if (!existingUser) {
+      if (existingUser) {
+        await db.update(memberProfiles).set({ userId: existingUser.id }).where(eq(memberProfiles.id, memberId));
+      } else {
         const [newUser] = await db.insert(users).values({ phoneNumber: cleanPhone, role: 'member', kycStatus: 'pending' }).returning();
         await db.update(memberProfiles).set({ userId: newUser.id }).where(eq(memberProfiles.id, memberId));
       }
@@ -212,10 +214,24 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         };
       }
 
+      let selfUserId: string | null = null;
+      if (memberData.relationType === 'self') {
+        const cleanActorPhone = cleanPhoneNum(memberData.actorPhone);
+        if (isUuid(memberData.actorUserId)) {
+          const [u] = await db.select().from(users).where(eq(users.id, memberData.actorUserId));
+          if (u) selfUserId = u.id;
+        }
+        if (!selfUserId && cleanActorPhone.length >= 10) {
+          const [u] = await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanActorPhone}%`));
+          if (u) selfUserId = u.id;
+        }
+      }
+
       const parsedAge = memberData.age ? parseInt(memberData.age, 10) : null;
       const [newMember] = await db
         .insert(memberProfiles)
         .values({
+          ...(selfUserId ? { userId: selfUserId } : {}),
           fullName: memberData.nameEn || 'Unknown',
           gender: memberData.gender || 'M',
           dob: memberData.dob || null,
@@ -257,6 +273,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
 
       return {
         id: newMember.id,
+        userId: newMember.userId || null,
         nameEn: newMember.fullName,
         nameHi: newMember.fullName,
         roleEn: memberData.roleEn || 'Family Member',

@@ -23,9 +23,9 @@ function matchesCurrentUser(member: any, user: UserSession | null): boolean {
 export function useFamilyTree(user: UserSession | null, targetMemberId?: string) {
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [history, setHistory] = useState<string[]>(['c1']);
+  const [history, setHistory] = useState<string[]>([]);
 
-  const focusId = history[history.length - 1];
+  const focusId = history[history.length - 1] || '';
 
   // [GSA-FAM-F-HK-01.B: Initial Fetch & Photo Sync with Auth User]
   useEffect(() => {
@@ -42,7 +42,9 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
         if (syncedMembers.length > 0) {
           const targetNode = targetMemberId ? syncedMembers.find((m: any) => m.id === targetMemberId) : null;
           const selfNode = syncedMembers.find((m: any) => matchesCurrentUser(m, user));
-          setHistory([targetNode ? targetNode.id : selfNode ? selfNode.id : syncedMembers[0].id]);
+          setHistory(targetNode ? [targetNode.id] : selfNode ? [selfNode.id] : []);
+        } else {
+          setHistory([]);
         }
       })
       .catch((err) => console.error('Failed to load family tree from server', err))
@@ -62,7 +64,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
       active = false;
       window.removeEventListener('gsa:members-updated', handleMembersUpdated);
     };
-  }, [user?.photoUrl, user?.name]);
+  }, [user?.id, user?.mobile, user?.photoUrl, user?.name, targetMemberId]);
 
   useEffect(() => {
     if (!targetMemberId || members.length === 0) return;
@@ -166,10 +168,11 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
       (!relative.village || (relative.gender === 'F' && !['son', 'daughter', 'self'].includes(relationType)))
     );
 
+    const shouldInitFocus = !focusId || members.length === 0 || relationType === 'self';
     const nextGraph = calculateLineageGraph(members, focusId, newMember, relationType);
     const preparedMember = nextGraph.find((m) => m.id === newMember.id) || newMember;
     setMembers(nextGraph);
-    if (members.length === 0 || relationType === 'self') {
+    if (shouldInitFocus) {
       setHistory([newMember.id]);
     }
 
@@ -193,7 +196,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
 
       if (refreshData.success) {
         setMembers(refreshData.data);
-        if ((members.length === 0 || relationType === 'self') && data.data?.id) {
+        if (shouldInitFocus && data.data?.id) {
           setHistory([data.data.id]);
         }
       }
@@ -263,12 +266,12 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
   };
 
   const resetToSelf = () => {
-    if (members.length > 0) {
-      const selfNode = members.find((m: any) => matchesCurrentUser(m, user));
-      setHistory([selfNode ? selfNode.id : members[0].id]);
-    } else {
-      setHistory(['c1']);
+    if (targetMemberId && members.some((m) => m.id === targetMemberId)) {
+      setHistory([targetMemberId]);
+      return;
     }
+    const selfNode = members.find((m: any) => matchesCurrentUser(m, user));
+    setHistory(selfNode ? [selfNode.id] : []);
   };
 
   const genStats = useMemo(() => computeGenerationMap(members, focusId), [members, focusId]);
@@ -277,7 +280,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
       const tNode = members.find((m) => m.id === targetMemberId);
       if (tNode) return tNode;
     }
-    return members.find((m: any) => matchesCurrentUser(m, user)) || members[0] || null;
+    return members.find((m: any) => matchesCurrentUser(m, user)) || null;
   }, [members, user, targetMemberId]);
 
   const ownFamilyIds = useMemo(() => {
@@ -300,7 +303,8 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     return ids;
   }, [members, user]);
 
-  const canManageFocus = isAdminRole(user?.role) || (members.length === 0 && Boolean(user)) || Boolean(ownFamilyIds?.has(focusId));
+  const hasSelfNode = members.some((m: any) => matchesCurrentUser(m, user));
+  const canManageFocus = isAdminRole(user?.role) || (!targetMemberId && !hasSelfNode && Boolean(user)) || Boolean(ownFamilyIds?.has(focusId));
 
   return {
     members,

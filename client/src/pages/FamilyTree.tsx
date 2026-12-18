@@ -281,30 +281,42 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
             </span>
           )}
 
-          <button
-            onClick={resetToSelf}
-            className="text-xs font-bold text-amber-800 bg-amber-100/80 hover:bg-amber-200 px-2.5 py-1.5 rounded-xl transition-all border border-amber-200 flex items-center gap-1"
-          >
-            <span>🎯</span>
-            <span className="hidden sm:inline">{language === 'hi' ? 'मुख्य केंद्र' : 'Reset View'}</span>
-          </button>
+          {!isTreeEmpty && (
+            <button
+              onClick={resetToSelf}
+              className="text-xs font-bold text-amber-800 bg-amber-100/80 hover:bg-amber-200 px-2.5 py-1.5 rounded-xl transition-all border border-amber-200 flex items-center gap-1"
+            >
+              <span>🎯</span>
+              <span className="hidden sm:inline">{language === 'hi' ? 'मुख्य केंद्र' : 'Reset View'}</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* [GSA-FAM-F-PG-03: Generational Lineage View] */}
       {isTreeEmpty || !viewData ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center px-4 ios-glass-card m-4">
-          <div className="w-16 h-16 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mb-4 border border-amber-200">
+        <div className="flex flex-col items-center justify-center py-16 text-center px-4 ios-glass-card m-4 space-y-3">
+          <div className="w-16 h-16 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center border border-amber-200">
             <Users className="w-8 h-8" />
           </div>
-          <h3 className="text-lg font-black text-slate-900 mb-1">
-            {language === 'hi' ? 'आपका फैमिली ट्री खाली है' : 'Your Family Tree is Empty'}
+          <h3 className="text-lg font-black text-slate-900">
+            {language === 'hi' ? 'आपकी स्वयं की वंशावली अभी खाली है' : 'Your Family Tree is Empty'}
           </h3>
           <p className="text-sm text-slate-500 font-medium max-w-xs mx-auto">
             {language === 'hi'
-              ? 'ऊपर दिए गए (+) बटन पर क्लिक करके अपने परिवार का पहला सदस्य जोड़ें।'
-              : 'Click the Add Member button above to add the first member of your family.'}
+              ? 'यहाँ केवल आपकी अपनी वंशावली दिखाई जाएगी। शुरू करने के लिए नीचे बटन दबाकर स्वयं को जोड़ें।'
+              : 'Only your own family tree is shown here. Click below to add yourself and start your tree.'}
           </p>
+          {canManageFocus && (
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(true)}
+              className="mt-1 px-4 py-2.5 rounded-2xl text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 border border-amber-300 shadow-sm flex items-center gap-1.5 active:scale-95"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>{language === 'hi' ? 'स्वयं को जोड़कर वंशावली शुरू करें' : 'Add Yourself to Start Tree'}</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center gap-5 py-4">
@@ -399,6 +411,9 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
         }}
         allMembers={members}
         focusId={focusId}
+        isFirstMember={!targetMember && !viewData}
+        defaultName={user?.name || ''}
+        defaultPhone={user?.mobile || ''}
       />
 
       <AddBiodataModal

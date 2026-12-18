@@ -121,7 +121,10 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
         }
         else {
             const [existingUser] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.phoneNumber, `%${cleanPhone}%`));
-            if (!existingUser) {
+            if (existingUser) {
+                await db_1.db.update(schema_1.memberProfiles).set({ userId: existingUser.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, memberId));
+            }
+            else {
                 const [newUser] = await db_1.db.insert(schema_1.users).values({ phoneNumber: cleanPhone, role: 'member', kycStatus: 'pending' }).returning();
                 await db_1.db.update(schema_1.memberProfiles).set({ userId: newUser.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, memberId));
             }
@@ -184,10 +187,25 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     village: duplicateRow.nativeVillage || '',
                 };
             }
+            let selfUserId = null;
+            if (memberData.relationType === 'self') {
+                const cleanActorPhone = (0, adminKycStorage_1.cleanPhoneNum)(memberData.actorPhone);
+                if ((0, adminKycStorage_1.isUuid)(memberData.actorUserId)) {
+                    const [u] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.eq)(schema_1.users.id, memberData.actorUserId));
+                    if (u)
+                        selfUserId = u.id;
+                }
+                if (!selfUserId && cleanActorPhone.length >= 10) {
+                    const [u] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.phoneNumber, `%${cleanActorPhone}%`));
+                    if (u)
+                        selfUserId = u.id;
+                }
+            }
             const parsedAge = memberData.age ? parseInt(memberData.age, 10) : null;
             const [newMember] = await db_1.db
                 .insert(schema_1.memberProfiles)
                 .values({
+                ...(selfUserId ? { userId: selfUserId } : {}),
                 fullName: memberData.nameEn || 'Unknown',
                 gender: memberData.gender || 'M',
                 dob: memberData.dob || null,
@@ -228,6 +246,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             }
             return {
                 id: newMember.id,
+                userId: newMember.userId || null,
                 nameEn: newMember.fullName,
                 nameHi: newMember.fullName,
                 roleEn: memberData.roleEn || 'Family Member',

@@ -136,7 +136,7 @@ async function registerRoutes(app) {
             const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
             const isSelfAdd = req.body?.relationType === "self";
             (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
-            const member = await storage_1.storage.addFamilyMember(req.body);
+            const member = await storage_1.storage.addFamilyMember({ ...req.body, actorUserId: actor.userId, actorPhone: actor.phone });
             res.json({ success: true, data: member });
         }
         catch (err) {
