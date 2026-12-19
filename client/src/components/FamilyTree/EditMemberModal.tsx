@@ -23,6 +23,8 @@ interface EditMemberModalProps {
   member: FamilyMember | null;
   onUpdate: (updatedMember: FamilyMember, openBiodata?: boolean, cascadeGotraIds?: string[], skipLocalMerge?: boolean) => void;
   onLinkPartner?: (memberId: string, partnerId: string, maritalStatus: 'Engaged' | 'Married') => Promise<any>;
+  onUnlinkPartner?: (memberId: string, nextStatus?: string) => Promise<any>;
+  onRefreshTree?: () => Promise<void>;
   onRelinkRelation?: (focusMemberId: string, targetId: string, relationType: string) => Promise<any>;
   focusMemberId?: string;
   onDelete?: (memberId: string) => void;
@@ -38,7 +40,7 @@ const ROLE_HI_TO_REL: Record<string, string> = {
 };
 
 export const EditMemberModal: React.FC<EditMemberModalProps> = ({
-  isOpen, onClose, member, onUpdate, onLinkPartner, onRelinkRelation, focusMemberId, onDelete, isMukhiya = false, mukhiyaGotra, mukhiyaVillage, allMembers = [],
+  isOpen, onClose, member, onUpdate, onLinkPartner, onUnlinkPartner, onRefreshTree, onRelinkRelation, focusMemberId, onDelete, isMukhiya = false, mukhiyaGotra, mukhiyaVillage, allMembers = [],
 }) => {
   // [GSA-FAM-F-CM-03.A: State & Member Sync]
   const { language } = useLanguage();
@@ -101,6 +103,33 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     isMukhiya || isSpouseOrPiharHead || !savedVillage ||
     (mukhiyaVillage && memberCanonical && mukhiyaCanonical && memberCanonical !== mukhiyaCanonical && savedVillage.toLowerCase() === mukhiyaVillage.trim().toLowerCase())
   );
+
+  const linkedPartner = (member.spouseId && allMembers.find((m) => m.id === member.spouseId)) || allMembers.find((m) => m.spouseId === member.id);
+  const linkedPartnerName = member.spouseName || linkedPartner?.nameHi || linkedPartner?.nameEn || '';
+  const hasLinkedSpouse = Boolean(linkedPartner || member.spouseId || member.spouseName);
+
+  const handleUnlinkSpouse = async () => {
+    if (!onUnlinkPartner) return;
+    const ok = await confirmAction({
+      variant: 'delete',
+      title: isHi ? 'जीवनसाथी लिंक हटाएं?' : 'Unlink Spouse / Fiance?',
+      message: isHi ? `क्या आप "${name}" और "${linkedPartnerName || 'साथी'}" का जीवनसाथी लिंक हटाना चाहते हैं?` : `Unlink "${name}" from "${linkedPartnerName || 'partner'}"?`,
+      confirmText: isHi ? 'हाँ, लिंक हटाएं' : 'Yes, Unlink',
+    });
+    if (!ok) return;
+    setIsSubmitting(true);
+    try {
+      const res = await onUnlinkPartner(member.id, status === 'divorced' ? 'Divorced' : 'Never Married');
+      if (res?.success === false) {
+        showToast(res.error || (isHi ? 'लिंक हटाने में समस्या आई' : 'Failed to unlink'), 'error');
+        return;
+      }
+      showToast(isHi ? 'जीवनसाथी लिंक हटा दिया गया' : 'Spouse link removed', 'success');
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   // [GSA-FAM-F-CM-03.B: Photo Upload Handler]
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -172,11 +201,15 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
       if (didRelink && nextRel && onRelinkRelation && focusMemberId) {
         await onRelinkRelation(focusMemberId, member.id, nextRel);
       }
+      const unlinkedByStatus = hasLinkedSpouse && (status === 'divorced' || status === 'unmarried');
+      if (unlinkedByStatus && onRefreshTree) await onRefreshTree();
       const finalUpdated = selectedPartner
         ? { ...updated, spouseId: selectedPartner.id, spouseName: selectedPartner.nameHi || selectedPartner.nameEn }
-        : updated;
+        : unlinkedByStatus
+          ? { ...updated, spouseId: null, spouseName: undefined }
+          : updated;
       const shouldOpenBiodata = ['unmarried', 'divorced', 'widowed'].includes(status) && isMarriageAgeEligible(dob, age) && addToMatrimony;
-      onUpdate(finalUpdated, shouldOpenBiodata, cascadeMemberIds, didRelink);
+      onUpdate(finalUpdated, shouldOpenBiodata, cascadeMemberIds, didRelink || unlinkedByStatus);
       showToast(isHi ? '✨ सदस्य का विवरण सफलतापूर्वक अपडेट हो गया!' : '✨ Member details updated successfully!', 'success');
       onClose();
     } catch {
@@ -297,10 +330,17 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             </div>
           </div>
 
-          {['engaged', 'married'].includes(status) && (member.spouseId || member.spouseName ? (
+          {['engaged', 'married'].includes(status) && (hasLinkedSpouse ? (
             <div className="p-2.5 rounded-2xl bg-rose-50/90 border border-rose-200 text-xs font-bold text-rose-950 flex items-center justify-between gap-2">
-              <span>{status === 'engaged' ? '💍 मंगेतर:' : '💑 जीवनसाथी:'} {member.spouseName || allMembers.find((m) => m.id === member.spouseId)?.nameHi || 'जुड़े हुए'}</span>
-              <span className="text-[10px] font-extrabold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">{isHi ? 'लिंक है ✓' : 'Linked ✓'}</span>
+              <span className="truncate">{status === 'engaged' ? '💍 मंगेतर:' : '💑 जीवनसाथी:'} {linkedPartnerName || 'जुड़े हुए'}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-extrabold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">{isHi ? 'लिंक है ✓' : 'Linked ✓'}</span>
+                {onUnlinkPartner && (
+                  <button type="button" onClick={handleUnlinkSpouse} disabled={isSubmitting} className="text-[10px] font-extrabold text-rose-700 bg-white hover:bg-rose-100 px-2 py-0.5 rounded-full border border-rose-300">
+                    {isHi ? 'लिंक हटाएं' : 'Unlink'}
+                  </button>
+                )}
+              </div>
             </div>
           ) : allMembers.length > 0 && (
             <SpousePickerFlow
@@ -312,6 +352,14 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
               onSelectPartner={setSelectedPartner}
             />
           ))}
+
+          {hasLinkedSpouse && (status === 'divorced' || status === 'unmarried') && (
+            <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">
+              {isHi
+                ? `ℹ️ सुरक्षित करते ही "${linkedPartnerName || 'साथी'}" के साथ जुड़ा जीवनसाथी लिंक स्वतः हट जाएगा।`
+                : `ℹ️ Saving will automatically unlink "${linkedPartnerName || 'partner'}" on both profiles.`}
+            </div>
+          )}
 
           {['unmarried', 'divorced', 'widowed'].includes(status) && (!isMarriageAgeEligible(dob, age) ? (
             <div className="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl text-[11px] font-bold text-amber-900 flex items-center gap-2">

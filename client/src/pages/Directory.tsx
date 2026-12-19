@@ -3,7 +3,6 @@ import React, { useEffect, useRef } from 'react';
 import { Search, Users, Loader2, X, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
-import { GOTRA_OPTIONS, VILLAGE_OPTIONS } from '../data/locationGotraData';
 import { DirectoryMemberCard } from '../components/directory/DirectoryMemberCard';
 
 export const Directory: React.FC = () => {
@@ -21,6 +20,8 @@ export const Directory: React.FC = () => {
     setSelectedGotra,
     selectedVillage,
     setSelectedVillage,
+    availableGotras,
+    availableVillages,
     hasActiveFilter,
     resetFilters,
   } = useDirectoryMembers(language);
@@ -92,7 +93,7 @@ export const Directory: React.FC = () => {
             className="col-span-1 bg-white/80 border border-slate-200 text-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate"
           >
             <option value="">{t('allGotra')}</option>
-            {GOTRA_OPTIONS.map((g) => (
+            {availableGotras.map((g) => (
               <option key={g.value} value={g.value}>
                 {language === 'hi' ? g.hi : g.en}
               </option>
@@ -105,7 +106,7 @@ export const Directory: React.FC = () => {
             className="col-span-1 bg-white/80 border border-slate-200 text-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate"
           >
             <option value="">{language === 'hi' ? 'सभी गाँव' : 'All Villages'}</option>
-            {VILLAGE_OPTIONS[language].map((v) => (
+            {availableVillages.map((v) => (
               <option key={v} value={v}>{v}</option>
             ))}
           </select>

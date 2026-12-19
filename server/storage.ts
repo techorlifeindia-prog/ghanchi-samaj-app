@@ -339,6 +339,38 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
   }
 
+  private async upsertMatrimonialStatus(memberId: string, dbStatus: string, preserveAvailability = true) {
+    if (!isUuid(memberId)) return;
+    const [existing] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.memberId, memberId));
+    if (existing) {
+      const available = dbStatus === 'Never Married'
+        ? true
+        : ['Engaged', 'Married'].includes(dbStatus)
+          ? false
+          : preserveAvailability ? existing.availableForMarriage : false;
+      await db.update(matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where(eq(matrimonialProfiles.id, existing.id));
+    } else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
+      await db.insert(matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => {});
+    }
+  }
+
+  async unlinkFamilySpouse(memberId: string, partnerNextStatus?: string): Promise<string[]> {
+    if (!isUuid(memberId)) return [];
+    const [member] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, memberId));
+    const reversePartners = await db.select({ id: memberProfiles.id }).from(memberProfiles).where(eq(memberProfiles.spouseId, memberId));
+    const partnerIds = Array.from(new Set([
+      ...(member?.spouseId && isUuid(member.spouseId) ? [member.spouseId] : []),
+      ...reversePartners.map((p) => p.id),
+    ])).filter((pid) => pid !== memberId);
+
+    const clearIds = [memberId, ...partnerIds];
+    await db.update(memberProfiles).set({ spouseId: null, spouseName: null }).where(inArray(memberProfiles.id, clearIds));
+    if (partnerNextStatus) {
+      for (const pid of partnerIds) await this.upsertMatrimonialStatus(pid, partnerNextStatus);
+    }
+    return partnerIds;
+  }
+
   private async syncMemberMaritalStatus(memberId: string, rawStatus?: string) {
     if (!isUuid(memberId) || !rawStatus) return;
     const norm = rawStatus.toLowerCase();
@@ -348,12 +380,9 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       : (norm.includes('unmarried') || norm.includes('never')) ? 'Never Married'
       : 'Married';
 
-    const [existing] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.memberId, memberId));
-    if (existing) {
-      const available = dbStatus === 'Never Married' ? true : ['Engaged', 'Married'].includes(dbStatus) ? false : existing.availableForMarriage;
-      await db.update(matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where(eq(matrimonialProfiles.id, existing.id));
-    } else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
-      await db.insert(matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => {});
+    await this.upsertMatrimonialStatus(memberId, dbStatus);
+    if (dbStatus === 'Divorced' || dbStatus === 'Never Married') {
+      await this.unlinkFamilySpouse(memberId, dbStatus);
     }
   }
 

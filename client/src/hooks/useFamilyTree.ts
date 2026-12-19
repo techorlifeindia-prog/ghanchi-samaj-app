@@ -228,8 +228,19 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     }
   };
 
+  const refreshTree = async () => {
+    try {
+      const refreshRes = await fetch('/api/family-tree/1');
+      const refreshData = await refreshRes.json();
+      if (refreshData.success) setMembers(refreshData.data);
+    } catch {}
+  };
+
   const handleLinkSpouse = (memberId: string, partnerId: string, maritalStatus = 'Engaged') =>
     postAndRefreshTree('/api/family-tree/link-spouse', { memberId, partnerId, maritalStatus });
+
+  const handleUnlinkSpouse = (memberId: string, nextStatus = 'Never Married') =>
+    postAndRefreshTree('/api/family-tree/unlink-spouse', { memberId, nextStatus });
 
   const handleLinkRelation = (fId: string, targetId: string, relationType: string, commonFatherName?: string) =>
     postAndRefreshTree('/api/family-tree/link-relation', { focusId: fId, targetId, relationType, commonFatherName });
@@ -320,9 +331,11 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     genStats,
     handleAddMember,
     handleLinkSpouse,
+    handleUnlinkSpouse,
     handleLinkRelation,
     handleUpdateMember,
     handleDeleteMember,
+    refreshTree,
     navigateToNode,
     goBack,
     resetToSelf,

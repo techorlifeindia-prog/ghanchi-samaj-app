@@ -158,6 +158,22 @@ async function registerRoutes(app) {
             res.status(code).json({ success: false, error: err.message });
         }
     });
+    app.post("/api/family-tree/unlink-spouse", async (req, res) => {
+        try {
+            const actor = actorFromReq(req);
+            const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
+            const { memberId, nextStatus } = req.body || {};
+            (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [memberId]);
+            const dbStatus = String(nextStatus || '').toLowerCase().includes('divorc') ? 'Divorced' : 'Never Married';
+            const unlinked = await storage_1.storage.unlinkFamilySpouse(memberId, dbStatus);
+            await storage_1.storage.updateFamilyMember(memberId, { maritalStatus: dbStatus });
+            res.json({ success: true, data: { memberId, unlinked } });
+        }
+        catch (err) {
+            const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 400;
+            res.status(code).json({ success: false, error: err.message });
+        }
+    });
     app.post("/api/family-tree/link-relation", async (req, res) => {
         try {
             const actor = actorFromReq(req);

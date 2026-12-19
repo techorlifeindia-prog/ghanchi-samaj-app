@@ -1,10 +1,14 @@
 // [GSA-DIR-F-HK-01: Directory Data Fetch, SWR Cache & Progressive Filter Hook]
 import { useState, useEffect, useMemo } from 'react';
+import { toBilingualConsonantSkeleton } from '@shared/types';
 import { getMemberAvatar } from '../utils/avatarHelper';
 import {
   formatGotra as utilFormatGotra,
   formatVillage as utilFormatVillage,
   formatDistrict as utilFormatDistrict,
+  GOTRA_OPTIONS,
+  VILLAGE_OPTIONS,
+  OptionItem,
 } from '../data/locationGotraData';
 
 const CACHE_TTL_MS = 60_000;
@@ -193,8 +197,8 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
   const [members, setMembers] = useState<any[]>(() => cachedMembers || []);
   const [isLoading, setIsLoading] = useState(!cachedMembers);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedGotra, setSelectedGotra] = useState('');
-  const [selectedVillage, setSelectedVillage] = useState('');
+  const [selectedGotra, setSelectedGotraState] = useState('');
+  const [selectedVillage, setSelectedVillageState] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH);
 
   useEffect(() => {
@@ -217,59 +221,127 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
 
   const { marriedIds, parentIds, spouseById } = useMemo(() => buildFamilyStatusSets(members), [members]);
 
+  const matchesVillage = (m: any, villageQuery: string) => {
+    if (!villageQuery) return true;
+    const raw = m.nativeVillage || m.village || '';
+    const vHi = utilFormatVillage(raw, 'hi').toLowerCase();
+    const vEn = utilFormatVillage(raw, 'en').toLowerCase();
+    const qHi = utilFormatVillage(villageQuery, 'hi').toLowerCase();
+    const qEn = utilFormatVillage(villageQuery, 'en').toLowerCase();
+    return vHi === qHi || vEn === qEn || raw.toLowerCase() === villageQuery.toLowerCase();
+  };
+
+  const matchesGotra = (m: any, gotraQuery: string) => {
+    if (!gotraQuery) return true;
+    const raw = m.paternalGotra || m.gotra || '';
+    const gHi = utilFormatGotra(raw, 'hi').toLowerCase();
+    const gEn = utilFormatGotra(raw, 'en').toLowerCase();
+    const qHi = utilFormatGotra(gotraQuery, 'hi').toLowerCase();
+    const qEn = utilFormatGotra(gotraQuery, 'en').toLowerCase();
+    return gHi === qHi || gEn === qEn || raw.toLowerCase() === gotraQuery.toLowerCase();
+  };
+
+  const availableGotras: OptionItem[] = useMemo(() => {
+    if (!selectedVillage && members.length === 0) return GOTRA_OPTIONS;
+    const pool = selectedVillage ? members.filter((m) => matchesVillage(m, selectedVillage)) : members;
+    const byKey = new Map<string, OptionItem>();
+    for (const m of pool) {
+      const raw = (m.paternalGotra || m.gotra || '').replace(/\s*\([^)]*\)$/, '').trim();
+      if (!raw || /^(not specified|घाँची|ghanchi|-|n\/a)$/i.test(raw)) continue;
+      const en = utilFormatGotra(raw, 'en');
+      const hi = utilFormatGotra(raw, 'hi');
+      const key = en.toLowerCase();
+      if (key && !byKey.has(key)) byKey.set(key, { value: en, en, hi });
+    }
+    return Array.from(byKey.values()).sort((a, b) =>
+      (language === 'hi' ? a.hi : a.en).localeCompare(language === 'hi' ? b.hi : b.en, language === 'hi' ? 'hi' : 'en')
+    );
+  }, [members, selectedVillage, language]);
+
+  const availableVillages: string[] = useMemo(() => {
+    if (!selectedGotra && members.length === 0) return VILLAGE_OPTIONS[language];
+    const pool = selectedGotra ? members.filter((m) => matchesGotra(m, selectedGotra)) : members;
+    const seen = new Map<string, string>();
+    for (const m of pool) {
+      const raw = (m.nativeVillage || m.village || '').trim();
+      if (!raw || /^(not specified|-|n\/a)$/i.test(raw)) continue;
+      const enKey = utilFormatVillage(raw, 'en').toLowerCase();
+      if (enKey && !seen.has(enKey)) seen.set(enKey, utilFormatVillage(raw, language));
+    }
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, language === 'hi' ? 'hi' : 'en'));
+  }, [members, selectedGotra, language]);
+
+  const setSelectedGotra = (nextGotra: string) => {
+    setSelectedGotraState(nextGotra);
+    if (nextGotra && selectedVillage && members.length > 0) {
+      const comboExists = members.some((m) => matchesGotra(m, nextGotra) && matchesVillage(m, selectedVillage));
+      if (!comboExists) setSelectedVillageState('');
+    }
+  };
+
+  const setSelectedVillage = (nextVillage: string) => {
+    setSelectedVillageState(nextVillage);
+    if (nextVillage && selectedGotra && members.length > 0) {
+      const comboExists = members.some((m) => matchesVillage(m, nextVillage) && matchesGotra(m, selectedGotra));
+      if (!comboExists) setSelectedGotraState('');
+    }
+  };
+
   const filteredRaw = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return members.filter((m) => {
+    const base = members.filter((m) => matchesGotra(m, selectedGotra) && matchesVillage(m, selectedVillage));
+    if (!q) return base;
+
+    const compact = (s?: string | null) => (s || '').toLowerCase().replace(/\s+/g, '');
+    const qCompact = compact(q);
+    const stripped = qCompact.replace(/(जी|ji)$/, '');
+    const qBase = stripped.length >= 3 ? stripped : qCompact;
+    const qSkel = q.length >= 3 ? toBilingualConsonantSkeleton(q) : '';
+
+    const fieldScore = (val?: string | null): number => {
+      if (!val) return 0;
+      const lower = val.toLowerCase();
+      const comp = compact(val);
+      if (lower.startsWith(q) || comp.startsWith(qCompact)) return 3;
+      if (lower.includes(q) || comp.includes(qCompact) || (qBase.length >= 3 && comp.includes(qBase))) return 2;
+      if (qSkel.length >= 3) {
+        const sk = toBilingualConsonantSkeleton(val);
+        if (sk.startsWith(qSkel)) return 2;
+        if (sk.includes(qSkel)) return 1;
+      }
+      return 0;
+    };
+
+    const scored: Array<{ m: any; score: number }> = [];
+    for (const m of base) {
+      const spouseMember = spouseById.get(m.id);
+      const nameScore = Math.max(fieldScore(m.fullName), fieldScore(m.name));
+      const guardianScore = Math.max(fieldScore(m.fatherName), fieldScore(m.spouseName), fieldScore(spouseMember?.fullName));
+
       const mGotraRaw = m.paternalGotra || m.gotra || '';
-      const mGotraHi = utilFormatGotra(mGotraRaw, 'hi').toLowerCase();
-      const mGotraEn = utilFormatGotra(mGotraRaw, 'en').toLowerCase();
       const mVillageRaw = m.nativeVillage || m.village || '';
-      const mVillageHi = utilFormatVillage(mVillageRaw, 'hi').toLowerCase();
-      const mVillageEn = utilFormatVillage(mVillageRaw, 'en').toLowerCase();
+      const mCityRaw = m.currentCity || m.city || spouseMember?.currentCity || '';
+      const otherText = [
+        utilFormatGotra(mGotraRaw, 'hi'),
+        utilFormatGotra(mGotraRaw, 'en'),
+        utilFormatVillage(mVillageRaw, 'hi'),
+        utilFormatVillage(mVillageRaw, 'en'),
+        utilFormatDistrict(mCityRaw, 'hi'),
+        utilFormatDistrict(mCityRaw, 'en'),
+        m.professionDetails,
+        m.companyName,
+        m.phone,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const otherScore = fieldScore(otherText);
 
-      if (selectedGotra) {
-        const selHi = utilFormatGotra(selectedGotra, 'hi').toLowerCase();
-        const selEn = utilFormatGotra(selectedGotra, 'en').toLowerCase();
-        if (mGotraHi !== selHi && mGotraEn !== selEn && mGotraRaw.toLowerCase() !== selectedGotra.toLowerCase()) {
-          return false;
-        }
-      }
+      const score = nameScore * 100 + guardianScore * 10 + otherScore;
+      if (score > 0) scored.push({ m, score });
+    }
 
-      if (selectedVillage) {
-        const selVHi = utilFormatVillage(selectedVillage, 'hi').toLowerCase();
-        const selVEn = utilFormatVillage(selectedVillage, 'en').toLowerCase();
-        if (mVillageHi !== selVHi && mVillageEn !== selVEn && mVillageRaw.toLowerCase() !== selectedVillage.toLowerCase()) {
-          return false;
-        }
-      }
-
-      if (q) {
-        const spouseMember = spouseById.get(m.id);
-        const mCityRaw = m.currentCity || m.city || spouseMember?.currentCity || '';
-        const searchable = [
-          m.fullName,
-          m.name,
-          m.fatherName,
-          m.spouseName,
-          spouseMember?.fullName,
-          mGotraHi,
-          mGotraEn,
-          mVillageHi,
-          mVillageEn,
-          utilFormatDistrict(mCityRaw, 'hi'),
-          utilFormatDistrict(mCityRaw, 'en'),
-          m.professionDetails,
-          m.companyName,
-          m.phone,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!searchable.includes(q)) return false;
-      }
-
-      return true;
-    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((item) => item.m);
   }, [members, searchTerm, selectedGotra, selectedVillage, spouseById]);
 
   const formattedMembers = useMemo(
@@ -279,8 +351,8 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
 
   const resetFilters = () => {
     setSearchTerm('');
-    setSelectedGotra('');
-    setSelectedVillage('');
+    setSelectedGotraState('');
+    setSelectedVillageState('');
   };
 
   return {
@@ -295,6 +367,8 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
     setSelectedGotra,
     selectedVillage,
     setSelectedVillage,
+    availableGotras,
+    availableVillages,
     hasActiveFilter: Boolean(searchTerm || selectedGotra || selectedVillage),
     resetFilters,
   };

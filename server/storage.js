@@ -324,6 +324,39 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             return { id, ...data };
         }
     }
+    async upsertMatrimonialStatus(memberId, dbStatus, preserveAvailability = true) {
+        if (!(0, adminKycStorage_1.isUuid)(memberId))
+            return;
+        const [existing] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, memberId));
+        if (existing) {
+            const available = dbStatus === 'Never Married'
+                ? true
+                : ['Engaged', 'Married'].includes(dbStatus)
+                    ? false
+                    : preserveAvailability ? existing.availableForMarriage : false;
+            await db_1.db.update(schema_1.matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, existing.id));
+        }
+        else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
+            await db_1.db.insert(schema_1.matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => { });
+        }
+    }
+    async unlinkFamilySpouse(memberId, partnerNextStatus) {
+        if (!(0, adminKycStorage_1.isUuid)(memberId))
+            return [];
+        const [member] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, memberId));
+        const reversePartners = await db_1.db.select({ id: schema_1.memberProfiles.id }).from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.spouseId, memberId));
+        const partnerIds = Array.from(new Set([
+            ...(member?.spouseId && (0, adminKycStorage_1.isUuid)(member.spouseId) ? [member.spouseId] : []),
+            ...reversePartners.map((p) => p.id),
+        ])).filter((pid) => pid !== memberId);
+        const clearIds = [memberId, ...partnerIds];
+        await db_1.db.update(schema_1.memberProfiles).set({ spouseId: null, spouseName: null }).where((0, drizzle_orm_1.inArray)(schema_1.memberProfiles.id, clearIds));
+        if (partnerNextStatus) {
+            for (const pid of partnerIds)
+                await this.upsertMatrimonialStatus(pid, partnerNextStatus);
+        }
+        return partnerIds;
+    }
     async syncMemberMaritalStatus(memberId, rawStatus) {
         if (!(0, adminKycStorage_1.isUuid)(memberId) || !rawStatus)
             return;
@@ -333,13 +366,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 : norm.includes('widow') ? 'Widowed'
                     : (norm.includes('unmarried') || norm.includes('never')) ? 'Never Married'
                         : 'Married';
-        const [existing] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, memberId));
-        if (existing) {
-            const available = dbStatus === 'Never Married' ? true : ['Engaged', 'Married'].includes(dbStatus) ? false : existing.availableForMarriage;
-            await db_1.db.update(schema_1.matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, existing.id));
-        }
-        else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
-            await db_1.db.insert(schema_1.matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => { });
+        await this.upsertMatrimonialStatus(memberId, dbStatus);
+        if (dbStatus === 'Divorced' || dbStatus === 'Never Married') {
+            await this.unlinkFamilySpouse(memberId, dbStatus);
         }
     }
     async linkFamilySpouse(memberId, partnerId, maritalStatus = 'Engaged') {

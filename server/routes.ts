@@ -160,6 +160,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/family-tree/unlink-spouse", async (req, res) => {
+    try {
+      const actor = actorFromReq(req);
+      const scope = await resolveActorFamilyScope(actor.role, actor.userId, actor.phone);
+      const { memberId, nextStatus } = req.body || {};
+      assertCanMutateFamilyTargets(scope, [memberId]);
+      const dbStatus = String(nextStatus || '').toLowerCase().includes('divorc') ? 'Divorced' : 'Never Married';
+      const unlinked = await storage.unlinkFamilySpouse(memberId, dbStatus);
+      await storage.updateFamilyMember(memberId, { maritalStatus: dbStatus });
+      res.json({ success: true, data: { memberId, unlinked } });
+    } catch (err: any) {
+      const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 400;
+      res.status(code).json({ success: false, error: err.message });
+    }
+  });
+
   app.post("/api/family-tree/link-relation", async (req, res) => {
     try {
       const actor = actorFromReq(req);

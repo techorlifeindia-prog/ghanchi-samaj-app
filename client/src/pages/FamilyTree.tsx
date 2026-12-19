@@ -111,7 +111,7 @@ const ScrollableGenGroup: React.FC<{
   );
 };
 
-export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAdmin }) => {
+export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAdmin: _onBackToAdmin }) => {
   // [GSA-FAM-F-PG-01: Hooks & Modal State]
   const { language } = useLanguage();
   const { user } = useAuth();
@@ -134,9 +134,11 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
     genStats,
     handleAddMember,
     handleLinkSpouse,
+    handleUnlinkSpouse,
     handleLinkRelation,
     handleUpdateMember,
     handleDeleteMember,
+    refreshTree,
     navigateToNode,
     goBack,
     resetToSelf,
@@ -229,20 +231,8 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
 
   return (
     <div className="relative min-h-[calc(100vh-140px)] pb-32 max-w-4xl mx-auto flex flex-col justify-between">
-      {targetMember && (
-        <div className="mb-2 px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-2 shadow-xs">
-          <span className="text-[11px] font-black text-amber-950 truncate">
-            🛡️ {language === 'hi' ? `एडमिन मोड: "${targetMember.name}" की वंशावली` : `Admin Mode: "${targetMember.name}" Family Tree`}
-          </span>
-          {onBackToAdmin && (
-            <button type="button" onClick={onBackToAdmin} className="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10.5px] font-black shrink-0">
-              ← {language === 'hi' ? 'एडमिन पैनल' : 'Back to Admin'}
-            </button>
-          )}
-        </div>
-      )}
-      {/* [GSA-FAM-F-PG-02: Top Header Control Bar] */}
-      <div className="flex items-center justify-between py-2.5 mb-2 sticky top-0 z-20 backdrop-blur-md bg-white/40 rounded-2xl px-3 border border-white/60 shadow-sm">
+      {/* [GSA-FAM-F-PG-02: Unified Compact Control Header] */}
+      <div className="flex items-center justify-between py-2 px-2.5 sm:px-3 mb-2 backdrop-blur-md bg-white/75 rounded-2xl border border-slate-200/70 shadow-xs gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {canGoBack && (
             <button
@@ -250,12 +240,14 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
               className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1 text-xs font-bold shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
-              {language === 'hi' ? 'पीछे' : 'Back'}
+              <span className="hidden sm:inline">{language === 'hi' ? 'पीछे' : 'Back'}</span>
             </button>
           )}
           <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-slate-900 truncate leading-snug pt-0.5">
-              {language === 'hi' ? 'पारिवारिक वंशावली' : 'Family Tree'}
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">
+              {targetMember
+                ? (language === 'hi' ? `🛡️ "${targetMember.name.trim()}" की वंशावली` : `🛡️ ${targetMember.name.trim()} Tree`)
+                : (language === 'hi' ? 'पारिवारिक वंशावली' : 'Family Tree')}
             </h2>
             {!isTreeEmpty && (
               <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-800 bg-amber-50/90 px-2 py-0.5 rounded-full border border-amber-200/80 mt-0.5">
@@ -265,18 +257,18 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {canManageFocus ? (
             <button
               onClick={() => setIsAddModalOpen(true)}
-              className="text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 px-3 py-1.5 rounded-xl transition-all border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95"
+              className="text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 px-2.5 sm:px-3 py-1.5 rounded-xl transition-all border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95"
               title={language === 'hi' ? 'परिवार का सदस्य जोड़ें' : 'Add Family Member'}
             >
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
               <span>{language === 'hi' ? 'सदस्य जोड़ें' : 'Add Member'}</span>
             </button>
           ) : (
-            <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-xl">
+            <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-1 rounded-xl">
               {language === 'hi' ? '🔒 केवल देखने हेतु' : '🔒 Read-Only'}
             </span>
           )}
@@ -284,7 +276,8 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
           {!isTreeEmpty && (
             <button
               onClick={resetToSelf}
-              className="text-xs font-bold text-amber-800 bg-amber-100/80 hover:bg-amber-200 px-2.5 py-1.5 rounded-xl transition-all border border-amber-200 flex items-center gap-1"
+              className="text-xs font-bold text-amber-800 bg-amber-100/80 hover:bg-amber-200 px-2 py-1.5 rounded-xl transition-all border border-amber-200 flex items-center gap-1"
+              title={language === 'hi' ? 'मुख्य केंद्र' : 'Reset View'}
             >
               <span>🎯</span>
               <span className="hidden sm:inline">{language === 'hi' ? 'मुख्य केंद्र' : 'Reset View'}</span>
@@ -435,6 +428,8 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
           allMembers={members}
           focusMemberId={focusId}
           onLinkPartner={handleLinkSpouse}
+          onUnlinkPartner={handleUnlinkSpouse}
+          onRefreshTree={refreshTree}
           onRelinkRelation={handleLinkRelation}
           onUpdate={(updated, openBiodata, cascadeIds, skipLocalMerge) => {
             if (!skipLocalMerge) handleUpdateMember(updated, cascadeIds);
