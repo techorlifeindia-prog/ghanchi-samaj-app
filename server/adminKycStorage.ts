@@ -351,6 +351,8 @@ export class AdminKycStorage {
       } else if (finalKycStatus === 'verified') {
         profileFields.verifiedAt = new Date();
         profileFields.verificationMethod = isActorAdmin ? 'admin_entry' : 'manual_verify';
+      } else if (!isActorAdmin) {
+        profileFields.verificationMethod = 'self_signup_pending';
       }
 
       if (!isUuid(data.id)) {
@@ -429,6 +431,11 @@ export class AdminKycStorage {
   async updateKYCStatus(userId: string, status: string): Promise<boolean> {
     try {
       await db.update(users).set({ kycStatus: status }).where(eq(users.id, userId));
+      await db.update(memberProfiles).set(
+        status === 'verified'
+          ? { verifiedAt: new Date(), verificationMethod: 'admin_kyc' }
+          : { verifiedAt: null, verificationMethod: 'rejected' }
+      ).where(eq(memberProfiles.userId, userId));
       return true;
     } catch (err) {
       console.error('DB Error in updateKYCStatus:', err);

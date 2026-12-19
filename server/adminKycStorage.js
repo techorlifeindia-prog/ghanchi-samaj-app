@@ -366,6 +366,9 @@ class AdminKycStorage {
                 profileFields.verifiedAt = new Date();
                 profileFields.verificationMethod = isActorAdmin ? 'admin_entry' : 'manual_verify';
             }
+            else if (!isActorAdmin) {
+                profileFields.verificationMethod = 'self_signup_pending';
+            }
             if (!(0, exports.isUuid)(data.id)) {
                 const allProfiles = await db_1.db.select().from(schema_1.memberProfiles);
                 const dup = allProfiles.find((m) => isSameMemberIdentity(m, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra }));
@@ -435,6 +438,9 @@ class AdminKycStorage {
     async updateKYCStatus(userId, status) {
         try {
             await db_1.db.update(schema_1.users).set({ kycStatus: status }).where((0, drizzle_orm_1.eq)(schema_1.users.id, userId));
+            await db_1.db.update(schema_1.memberProfiles).set(status === 'verified'
+                ? { verifiedAt: new Date(), verificationMethod: 'admin_kyc' }
+                : { verifiedAt: null, verificationMethod: 'rejected' }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userId));
             return true;
         }
         catch (err) {

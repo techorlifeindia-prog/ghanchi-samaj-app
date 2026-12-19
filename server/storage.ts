@@ -740,6 +740,12 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
 
     const [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+    if (profile && !isSuper && userRecord.kycStatus !== 'verified' && userRecord.kycStatus !== 'rejected' && profile.verificationMethod !== 'self_signup_pending') {
+      [userRecord] = await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, userRecord.id)).returning();
+      if (!profile.verifiedAt) {
+        await db.update(memberProfiles).set({ verifiedAt: new Date(), verificationMethod: 'otp_pre_registered' }).where(eq(memberProfiles.id, profile.id));
+      }
+    }
     return {
       id: profile?.id || userRecord.id,
       name: profile?.fullName || (isSuper ? 'मुख्य व्यवस्थापक' : ''),

@@ -726,6 +726,12 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .returning();
         }
         const [profile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
+        if (profile && !isSuper && userRecord.kycStatus !== 'verified' && userRecord.kycStatus !== 'rejected' && profile.verificationMethod !== 'self_signup_pending') {
+            [userRecord] = await db_1.db.update(schema_1.users).set({ kycStatus: 'verified' }).where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id)).returning();
+            if (!profile.verifiedAt) {
+                await db_1.db.update(schema_1.memberProfiles).set({ verifiedAt: new Date(), verificationMethod: 'otp_pre_registered' }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
+            }
+        }
         return {
             id: profile?.id || userRecord.id,
             name: profile?.fullName || (isSuper ? 'मुख्य व्यवस्थापक' : ''),
