@@ -364,8 +364,10 @@ export async function processAiChat(
         const parsedAge = md.age !== null && md.age !== undefined ? parseInt(String(md.age), 10) : NaN;
         const resolvedGuardian = fatherMatch?.fullName || md.guardianName || '';
         const dupMatch = activeMembers.find((m) =>
-          isSameMemberIdentity(m, { name: md.name.trim(), fatherName: resolvedGuardian, village: resolvedVillage, gotra: resolvedGotra })
-          || (resolvedPhone && m.userId && cleanPhoneNum(userById.get(m.userId)?.phoneNumber) === resolvedPhone)
+          isSameMemberIdentity(
+            { ...m, phone: m.userId ? cleanPhoneNum(userById.get(m.userId)?.phoneNumber) : '' },
+            { name: md.name.trim(), fatherName: resolvedGuardian, village: resolvedVillage, gotra: resolvedGotra, phone: resolvedPhone }
+          )
         );
 
         return {

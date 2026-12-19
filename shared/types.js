@@ -2,6 +2,8 @@
 // [GSA-SHR-B-TYP-01: Shared Types & Gotra Enums]
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GHANCHI_GOTRAS = void 0;
+exports.toBilingualConsonantSkeleton = toBilingualConsonantSkeleton;
+exports.isSameMemberIdentity = isSameMemberIdentity;
 exports.GHANCHI_GOTRAS = [
     "बोराणा (Borana)",
     "सोलंकी (Solanki)",
@@ -19,3 +21,69 @@ exports.GHANCHI_GOTRAS = [
     "काटारिया (Katariya)",
     "भाटीवाल (Bhatiwal)"
 ];
+// [GSA-SHR-S-UT-02: Shared Hindi-English Bilingual Identity & Consonant Skeleton Matcher]
+const HI_CONSONANTS = {
+    क: 'k', ख: 'k', ग: 'g', घ: 'g', ङ: 'n',
+    च: 'c', छ: 'c', ज: 'j', झ: 'j', ञ: 'n',
+    ट: 't', ठ: 't', ड: 'd', ढ: 'd', ण: 'n',
+    त: 't', थ: 't', द: 'd', ध: 'd', न: 'n',
+    प: 'p', फ: 'p', ब: 'b', भ: 'b', म: 'm',
+    य: 'y', र: 'r', ल: 'l', व: 'v',
+    श: 's', ष: 's', स: 's', ह: 'h',
+    ड़: 'r', ढ़: 'r', 'ं': 'n', 'ँ': 'n',
+};
+function toBilingualConsonantSkeleton(raw) {
+    const s = (raw || '')
+        .normalize('NFC')
+        .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '')
+        .replace(/^(s\/o|d\/o|w\/o|c\/o|shrimati|shri|smt\.?|mr\.?|mrs\.?|ms\.?|late|श्रीमती|श्रीमति|सुश्री|श्री|स्वर्गीय|स्व\.?)\s+/gi, '')
+        .replace(/(जी|ji)\s*$/gi, '')
+        .replace(/[\u093C\u094D]/g, '')
+        .toLowerCase()
+        .trim();
+    if (!s)
+        return '';
+    let latin = '';
+    for (const ch of s)
+        latin += HI_CONSONANTS[ch] ?? ch;
+    return latin
+        .replace(/(ch|kh|gh|jh|th|dh|ph|bh|sh)/g, (m) => m[0])
+        .replace(/w/g, 'v')
+        .replace(/m(?=[pbtdkgcj])/g, 'n')
+        .replace(/[aeiou\u0900-\u097F\s\-_.()]/g, '');
+}
+const sameNameOrPrefix = (a, b, minLen = 4) => Boolean(a && b && (a === b || (Math.min(a.length, b.length) >= minLen && (a.startsWith(b) || b.startsWith(a)))));
+function isSameMemberIdentity(candidate, input) {
+    const s1 = toBilingualConsonantSkeleton(candidate.fullName);
+    const s2 = toBilingualConsonantSkeleton(input.name);
+    if (!s1 || !s2 || !sameNameOrPrefix(s1, s2, 4))
+        return false;
+    const p1 = (candidate.phone || '').replace(/\D/g, '').slice(-10);
+    const p2 = (input.phone || '').replace(/\D/g, '').slice(-10);
+    const samePhone = p1.length === 10 && p2.length === 10 && p1 === p2;
+    const f1 = toBilingualConsonantSkeleton(candidate.fatherName);
+    const f2 = toBilingualConsonantSkeleton(input.fatherName);
+    if (f1 && f2) {
+        const fExactOrSub = f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.includes(f2) || f2.includes(f1)));
+        if (!fExactOrSub)
+            return false;
+    }
+    else if (f1 !== f2) {
+        if (!samePhone)
+            return false;
+    }
+    else if (samePhone) {
+        return true;
+    }
+    const v1 = toBilingualConsonantSkeleton(candidate.nativeVillage);
+    const v2 = toBilingualConsonantSkeleton(input.village);
+    if (v1 && v2)
+        return v1 === v2 || v1.includes(v2) || v2.includes(v1);
+    if (samePhone)
+        return true;
+    const g1 = toBilingualConsonantSkeleton(candidate.paternalGotra);
+    const g2 = toBilingualConsonantSkeleton(input.gotra);
+    if (g1 && g2)
+        return g1 === g2;
+    return Boolean(f1 && f2);
+}

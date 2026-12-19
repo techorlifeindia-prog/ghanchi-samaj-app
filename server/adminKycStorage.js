@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AdminKycStorage = exports.cleanPhoneNum = exports.isUuid = void 0;
-exports.isSameMemberIdentity = isSameMemberIdentity;
+exports.AdminKycStorage = exports.isSameMemberIdentity = exports.cleanPhoneNum = exports.isUuid = void 0;
 // [GSA-ADM-B-STORAGE: Admin Member Management, KYC & Peer Vouch Storage]
 const schema_1 = require("../shared/schema");
+const types_1 = require("../shared/types");
+Object.defineProperty(exports, "isSameMemberIdentity", { enumerable: true, get: function () { return types_1.isSameMemberIdentity; } });
 const db_1 = require("./db");
 const drizzle_orm_1 = require("drizzle-orm");
 const isUuid = (val) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
@@ -18,31 +19,6 @@ const cleanPhoneNum = (phone) => {
 };
 exports.cleanPhoneNum = cleanPhoneNum;
 const stripGuardianPrefix = (text) => (text || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
-const normDupStr = (s) => (s || '').toLowerCase().trim();
-const skelDupStr = (s) => normDupStr(s).replace(/[aeiou\s\-_.]/g, '');
-function isSameMemberIdentity(candidate, input) {
-    const n1 = normDupStr(candidate.fullName), n2 = normDupStr(input.name);
-    if (!n1 || !n2)
-        return false;
-    const s1 = skelDupStr(n1), s2 = skelDupStr(n2);
-    if (n1 !== n2 && !(s1.length >= 5 && s2.length >= 5 && s1 === s2))
-        return false;
-    const f1 = normDupStr(stripGuardianPrefix(candidate.fatherName)), f2 = normDupStr(stripGuardianPrefix(input.fatherName));
-    if (f1 && f2) {
-        if (f1 !== f2 && !f1.includes(f2) && !f2.includes(f1) && !(skelDupStr(f1).length >= 4 && skelDupStr(f1) === skelDupStr(f2)))
-            return false;
-    }
-    else if (f1 !== f2) {
-        return false;
-    }
-    const v1 = normDupStr(candidate.nativeVillage), v2 = normDupStr(input.village);
-    const g1 = normDupStr(candidate.paternalGotra), g2 = normDupStr(input.gotra);
-    if (v1 && v2)
-        return v1 === v2 || v1.includes(v2) || v2.includes(v1);
-    if (g1 && g2)
-        return g1 === g2;
-    return Boolean(f1 && f2);
-}
 function formatAdminMemberDto(profile, phone, status, guardianOverride, userRole, email) {
     const appRole = userRole === 'admin' ? 'admin' : 'member';
     return {
@@ -371,7 +347,7 @@ class AdminKycStorage {
             }
             if (!(0, exports.isUuid)(data.id)) {
                 const allProfiles = await db_1.db.select().from(schema_1.memberProfiles);
-                const dup = allProfiles.find((m) => isSameMemberIdentity(m, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra }));
+                const dup = allProfiles.find((m) => (0, types_1.isSameMemberIdentity)({ ...m, phone: m.userId === userRecord.id ? (userRecord.phoneNumber || '') : '' }, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra, phone: cleanPhone }));
                 if (dup) {
                     if (data.mergeIfDuplicate) {
                         const nonEmptyPatch = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== '' && v !== undefined && v !== null));
@@ -382,7 +358,7 @@ class AdminKycStorage {
                 }
             }
             const existingProfiles = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
-            const matchedSameUser = existingProfiles.find((p) => isSameMemberIdentity(p, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra }));
+            const matchedSameUser = existingProfiles.find((p) => (0, types_1.isSameMemberIdentity)(p, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra }));
             if (matchedSameUser) {
                 const [updated] = await db_1.db.update(schema_1.memberProfiles).set(profileFields).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, matchedSameUser.id)).returning();
                 return { ...formatAdminMemberDto(updated, userRecord.phoneNumber || '', userRecord.kycStatus, data.guardianName, userRecord.role, userRecord.email || data.email), _matchedExisting: true };

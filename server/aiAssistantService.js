@@ -317,8 +317,7 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
                 const resolvedPhone = (0, adminKycStorage_1.cleanPhoneNum)(md.phone) || (0, adminKycStorage_1.cleanPhoneNum)((combinedSearchText.match(/\b\d{10}\b/) || [])[0] || '');
                 const parsedAge = md.age !== null && md.age !== undefined ? parseInt(String(md.age), 10) : NaN;
                 const resolvedGuardian = fatherMatch?.fullName || md.guardianName || '';
-                const dupMatch = activeMembers.find((m) => (0, adminKycStorage_1.isSameMemberIdentity)(m, { name: md.name.trim(), fatherName: resolvedGuardian, village: resolvedVillage, gotra: resolvedGotra })
-                    || (resolvedPhone && m.userId && (0, adminKycStorage_1.cleanPhoneNum)(userById.get(m.userId)?.phoneNumber) === resolvedPhone));
+                const dupMatch = activeMembers.find((m) => (0, adminKycStorage_1.isSameMemberIdentity)({ ...m, phone: m.userId ? (0, adminKycStorage_1.cleanPhoneNum)(userById.get(m.userId)?.phoneNumber) : '' }, { name: md.name.trim(), fatherName: resolvedGuardian, village: resolvedVillage, gotra: resolvedGotra, phone: resolvedPhone }));
                 return {
                     text: dupMatch
                         ? (isHi

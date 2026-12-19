@@ -300,29 +300,14 @@ export async function fetchMasterLocations(force = false): Promise<{ pattis: Mas
   return loadedPromise;
 }
 
-const normTxt = (s?: string | null) => (s || '').toLowerCase().replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
-const skelTxt = (s?: string | null) => normTxt(s).replace(/[aeiou\s\-_.]/g, '');
+import { isSameMemberIdentity } from '@shared/types';
 
 export function isSameSamajMember(
   a: { name?: string; guardianName?: string; village?: string; gotra?: string; phone?: string },
   b: { name?: string; guardianName?: string; village?: string; gotra?: string; phone?: string }
 ): boolean {
-  const p1 = (a.phone || '').replace(/\D/g, '').slice(-10);
-  const p2 = (b.phone || '').replace(/\D/g, '').slice(-10);
-  if (p1.length === 10 && p1 === p2) return true;
-  const n1 = normTxt(a.name), n2 = normTxt(b.name);
-  if (!n1 || !n2) return false;
-  const s1 = skelTxt(n1), s2 = skelTxt(n2);
-  if (n1 !== n2 && !(s1.length >= 5 && s2.length >= 5 && s1 === s2)) return false;
-  const f1 = normTxt(a.guardianName), f2 = normTxt(b.guardianName);
-  if (f1 && f2) {
-    if (f1 !== f2 && !f1.includes(f2) && !f2.includes(f1) && !(skelTxt(f1).length >= 4 && skelTxt(f1) === skelTxt(f2))) return false;
-  } else if (f1 !== f2) {
-    return false;
-  }
-  const v1 = normTxt(a.village), v2 = normTxt(b.village);
-  const g1 = toCanonicalGotra(a.gotra || '').toLowerCase(), g2 = toCanonicalGotra(b.gotra || '').toLowerCase();
-  if (v1 && v2) return v1 === v2 || v1.includes(v2) || v2.includes(v1);
-  if (g1 && g2) return g1 === g2;
-  return Boolean(f1 && f2);
+  return isSameMemberIdentity(
+    { fullName: a.name, fatherName: a.guardianName, nativeVillage: formatVillage(a.village, 'en') || a.village, paternalGotra: toCanonicalGotra(a.gotra) || a.gotra, phone: a.phone },
+    { name: b.name, fatherName: b.guardianName, village: formatVillage(b.village, 'en') || b.village, gotra: toCanonicalGotra(b.gotra) || b.gotra, phone: b.phone }
+  );
 }

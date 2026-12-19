@@ -1,5 +1,6 @@
 // [GSA-ADM-B-STORAGE: Admin Member Management, KYC & Peer Vouch Storage]
 import { memberProfiles, kycVerifications, users, verificationVouches, announcements } from '../shared/schema';
+import { isSameMemberIdentity } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, desc } from 'drizzle-orm';
 
@@ -16,31 +17,7 @@ export const cleanPhoneNum = (phone?: string | null): string => {
 const stripGuardianPrefix = (text?: string | null): string =>
   (text || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
 
-const normDupStr = (s?: string | null) => (s || '').toLowerCase().trim();
-const skelDupStr = (s?: string | null) => normDupStr(s).replace(/[aeiou\s\-_.]/g, '');
-
-export function isSameMemberIdentity(
-  candidate: { fullName?: string | null; fatherName?: string | null; nativeVillage?: string | null; paternalGotra?: string | null },
-  input: { name?: string | null; fatherName?: string | null; village?: string | null; gotra?: string | null }
-): boolean {
-  const n1 = normDupStr(candidate.fullName), n2 = normDupStr(input.name);
-  if (!n1 || !n2) return false;
-  const s1 = skelDupStr(n1), s2 = skelDupStr(n2);
-  if (n1 !== n2 && !(s1.length >= 5 && s2.length >= 5 && s1 === s2)) return false;
-
-  const f1 = normDupStr(stripGuardianPrefix(candidate.fatherName)), f2 = normDupStr(stripGuardianPrefix(input.fatherName));
-  if (f1 && f2) {
-    if (f1 !== f2 && !f1.includes(f2) && !f2.includes(f1) && !(skelDupStr(f1).length >= 4 && skelDupStr(f1) === skelDupStr(f2))) return false;
-  } else if (f1 !== f2) {
-    return false;
-  }
-
-  const v1 = normDupStr(candidate.nativeVillage), v2 = normDupStr(input.village);
-  const g1 = normDupStr(candidate.paternalGotra), g2 = normDupStr(input.gotra);
-  if (v1 && v2) return v1 === v2 || v1.includes(v2) || v2.includes(v1);
-  if (g1 && g2) return g1 === g2;
-  return Boolean(f1 && f2);
-}
+export { isSameMemberIdentity };
 
 function formatAdminMemberDto(profile: any, phone: string, status: string, guardianOverride?: string, userRole?: string, email?: string) {
   const appRole = userRole === 'admin' ? 'admin' : 'member';
@@ -358,7 +335,10 @@ export class AdminKycStorage {
       if (!isUuid(data.id)) {
         const allProfiles = await db.select().from(memberProfiles);
         const dup = allProfiles.find((m) =>
-          isSameMemberIdentity(m, { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra })
+          isSameMemberIdentity(
+            { ...m, phone: m.userId === userRecord.id ? (userRecord.phoneNumber || '') : '' },
+            { name: data.name, fatherName: data.guardianName, village: data.village, gotra: data.gotra, phone: cleanPhone }
+          )
         );
         if (dup) {
           if (data.mergeIfDuplicate) {

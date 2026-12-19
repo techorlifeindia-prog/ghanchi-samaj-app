@@ -1,6 +1,7 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo, useEffect } from 'react';
 import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown } from 'lucide-react';
+import { toBilingualConsonantSkeleton } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
@@ -83,20 +84,53 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   );
 
   const duplicateIds = useMemo(() => {
-    const skel = (s?: string | null) => (s || '').toLowerCase().replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').replace(/[aeiou\s\-_.]/g, '').trim();
     const groups = new Map<string, string[]>();
+    const phoneGroups = new Map<string, string[]>();
     for (const m of membersList) {
-      const n = skel(m.name);
-      const f = skel(m.guardianName);
-      if (n.length < 3 || f.length < 3) continue;
-      const v = skel(m.village);
-      const key = `${n}|${f}|${v || skel(m.gotra)}`;
+      const n = toBilingualConsonantSkeleton(m.name);
+      if (n.length < 3) continue;
+      const p = (m.phone || '').replace(/\D/g, '').slice(-10);
+      if (p.length === 10) {
+        const pb = phoneGroups.get(p);
+        if (pb) pb.push(m.id);
+        else phoneGroups.set(p, [m.id]);
+      }
+      const f = toBilingualConsonantSkeleton(m.guardianName);
+      if (f.length < 2) continue;
+      const v = toBilingualConsonantSkeleton(formatVillage(m.village, 'en') || m.village);
+      const key = `${n}|${v || toBilingualConsonantSkeleton(m.gotra)}`;
       const bucket = groups.get(key);
       if (bucket) bucket.push(m.id);
       else groups.set(key, [m.id]);
     }
     const dups = new Set<string>();
-    groups.forEach((ids) => { if (ids.length > 1) ids.forEach((id) => dups.add(id)); });
+    const byId = new Map(membersList.map((m) => [m.id, m]));
+    groups.forEach((ids) => {
+      if (ids.length < 2) return;
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const f1 = toBilingualConsonantSkeleton(byId.get(ids[i])?.guardianName);
+          const f2 = toBilingualConsonantSkeleton(byId.get(ids[j])?.guardianName);
+          if (f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.includes(f2) || f2.includes(f1)))) {
+            dups.add(ids[i]);
+            dups.add(ids[j]);
+          }
+        }
+      }
+    });
+    phoneGroups.forEach((ids) => {
+      if (ids.length < 2) return;
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const n1 = toBilingualConsonantSkeleton(byId.get(ids[i])?.name);
+          const n2 = toBilingualConsonantSkeleton(byId.get(ids[j])?.name);
+          if (n1 === n2 || (Math.min(n1.length, n2.length) >= 4 && (n1.startsWith(n2) || n2.startsWith(n1)))) {
+            dups.add(ids[i]);
+            dups.add(ids[j]);
+          }
+        }
+      }
+    });
     return dups;
   }, [membersList]);
 
