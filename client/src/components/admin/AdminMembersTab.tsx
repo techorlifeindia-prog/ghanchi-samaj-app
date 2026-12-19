@@ -1,8 +1,8 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
-import React, { useState, useMemo } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3 } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatGotra, formatVillage, formatDistrict, formatCity, isSameSamajMember } from '../../data/locationGotraData';
+import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { AdminMember } from '../../pages/AdminDashboard';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -47,7 +47,10 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
+
+  useEffect(() => { setVisibleLimit(50); }, [searchTerm, onlyDuplicates]);
 
   const renderActions = (m: AdminMember) => (
     <div className="flex items-center justify-end gap-1 shrink-0">
@@ -80,15 +83,20 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   );
 
   const duplicateIds = useMemo(() => {
-    const dups = new Set<string>();
-    for (let i = 0; i < membersList.length; i++) {
-      for (let j = i + 1; j < membersList.length; j++) {
-        if (isSameSamajMember(membersList[i], membersList[j])) {
-          dups.add(membersList[i].id);
-          dups.add(membersList[j].id);
-        }
-      }
+    const skel = (s?: string | null) => (s || '').toLowerCase().replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').replace(/[aeiou\s\-_.]/g, '').trim();
+    const groups = new Map<string, string[]>();
+    for (const m of membersList) {
+      const n = skel(m.name);
+      const f = skel(m.guardianName);
+      if (n.length < 3 || f.length < 3) continue;
+      const v = skel(m.village);
+      const key = `${n}|${f}|${v || skel(m.gotra)}`;
+      const bucket = groups.get(key);
+      if (bucket) bucket.push(m.id);
+      else groups.set(key, [m.id]);
     }
+    const dups = new Set<string>();
+    groups.forEach((ids) => { if (ids.length > 1) ids.forEach((id) => dups.add(id)); });
     return dups;
   }, [membersList]);
 
@@ -101,6 +109,9 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         .some((f) => (f || '').toLowerCase().includes(q))
     );
   }, [membersList, searchTerm, onlyDuplicates, duplicateIds]);
+
+  const visibleMembers = useMemo(() => filteredMembers.slice(0, visibleLimit), [filteredMembers, visibleLimit]);
+  const hasMoreMembers = visibleLimit < filteredMembers.length;
 
   const statusBadge = (status: string) =>
     status === 'verified' ? (
@@ -167,7 +178,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         ) : (
           <>
             <div className="block md:hidden space-y-2.5">
-              {filteredMembers.map((m) => {
+              {visibleMembers.map((m) => {
                 const guardian = formatGuardian(cleanVal(m.guardianName), language);
                 const metaItems = [
                   cleanVal(m.village) && `🏡 ${formatVillage(m.village, language)}`,
@@ -237,7 +248,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
-                  {filteredMembers.map((m) => (
+                  {visibleMembers.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/50">
                       <td className="p-3">
                         <div className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -263,6 +274,18 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                 </tbody>
               </table>
             </div>
+            {hasMoreMembers && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((n) => n + 50)}
+                  className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-extrabold text-blue-700 shadow-2xs flex items-center gap-1.5"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                  <span>{isHi ? `और देखें (${visibleMembers.length}/${filteredMembers.length})` : `Load More (${visibleMembers.length}/${filteredMembers.length})`}</span>
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

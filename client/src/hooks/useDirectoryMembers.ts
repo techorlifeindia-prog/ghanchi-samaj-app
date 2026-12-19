@@ -1,4 +1,4 @@
-// [GSA-DIR-F-HK-01: Directory Data Fetch, Formatting & Bilingual Filter Hook]
+// [GSA-DIR-F-HK-01: Directory Data Fetch, SWR Cache & Progressive Filter Hook]
 import { useState, useEffect, useMemo } from 'react';
 import { getMemberAvatar } from '../utils/avatarHelper';
 import {
@@ -6,6 +6,58 @@ import {
   formatVillage as utilFormatVillage,
   formatDistrict as utilFormatDistrict,
 } from '../data/locationGotraData';
+
+const CACHE_TTL_MS = 60_000;
+const PAGE_BATCH = 40;
+let cachedMembers: any[] | null = null;
+let cacheTime = 0;
+let inflightFetch: Promise<any[]> | null = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('gsa:members-updated', () => {
+    cachedMembers = null;
+    cacheTime = 0;
+  });
+}
+
+export async function fetchCommunityMembers(force = false): Promise<any[]> {
+  if (!force && cachedMembers && Date.now() - cacheTime < CACHE_TTL_MS) {
+    return cachedMembers;
+  }
+  if (!force && inflightFetch) return inflightFetch;
+
+  inflightFetch = fetch('/api/members')
+    .then((res) => (res.ok ? res.json() : null))
+    .then((json) => {
+      if (!json?.data) return cachedMembers || [];
+      const communityMembers = (json.data || []).filter((m: any) => {
+        const name = (m.fullName || m.name || '').toLowerCase();
+        const role = (m.role || '').toLowerCase();
+        return !name.includes('admin') && !name.includes('एडमिन') && role !== 'admin';
+      });
+      cachedMembers = communityMembers;
+      cacheTime = Date.now();
+      return communityMembers;
+    })
+    .catch((err) => {
+      console.error('Failed to fetch directory members:', err);
+      return cachedMembers || [];
+    })
+    .finally(() => {
+      inflightFetch = null;
+    });
+
+  return inflightFetch;
+}
+
+export const invalidateCommunityMembersCache = () => {
+  cachedMembers = null;
+  cacheTime = 0;
+};
+
+export const prefetchCommunityMembers = () => {
+  fetchCommunityMembers().catch(() => {});
+};
 
 export interface FormattedDirectoryMember {
   id: string;
@@ -136,96 +188,94 @@ function formatDirectoryMember(
   };
 }
 
-// [GSA-DIR-F-HK-01.B: Fetch & Bilingual Search Hook]
+// [GSA-DIR-F-HK-01.B: SWR Fetch, Progressive Slicing & Bilingual Search Hook]
 export function useDirectoryMembers(language: 'hi' | 'en') {
-  const [members, setMembers] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [members, setMembers] = useState<any[]>(() => cachedMembers || []);
+  const [isLoading, setIsLoading] = useState(!cachedMembers);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGotra, setSelectedGotra] = useState('');
   const [selectedVillage, setSelectedVillage] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH);
 
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
-    fetch('/api/members')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!active || !json) return;
-        const communityMembers = (json.data || []).filter((m: any) => {
-          const name = (m.fullName || m.name || '').toLowerCase();
-          const role = (m.role || '').toLowerCase();
-          return !name.includes('admin') && !name.includes('एडमिन') && role !== 'admin';
-        });
-        setMembers(communityMembers);
-      })
-      .catch((err) => console.error('Failed to fetch directory members:', err))
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-
-    return () => {
-      active = false;
+    const load = (force = false) => {
+      if (!cachedMembers) setIsLoading(true);
+      fetchCommunityMembers(force)
+        .then((list) => { if (active) setMembers(list); })
+        .finally(() => { if (active) setIsLoading(false); });
     };
+    load(Boolean(cachedMembers && Date.now() - cacheTime >= CACHE_TTL_MS));
+    const onUpdated = () => load(true);
+    window.addEventListener('gsa:members-updated', onUpdated);
+    return () => { active = false; window.removeEventListener('gsa:members-updated', onUpdated); };
   }, []);
+
+  useEffect(() => {
+    setVisibleLimit(PAGE_BATCH);
+  }, [searchTerm, selectedGotra, selectedVillage]);
 
   const { marriedIds, parentIds, spouseById } = useMemo(() => buildFamilyStatusSets(members), [members]);
 
-  const formattedMembers = useMemo(() => {
+  const filteredRaw = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return members
-      .filter((m) => {
-        const mGotraRaw = m.paternalGotra || m.gotra || '';
-        const mGotraHi = utilFormatGotra(mGotraRaw, 'hi').toLowerCase();
-        const mGotraEn = utilFormatGotra(mGotraRaw, 'en').toLowerCase();
-        const mVillageRaw = m.nativeVillage || m.village || '';
-        const mVillageHi = utilFormatVillage(mVillageRaw, 'hi').toLowerCase();
-        const mVillageEn = utilFormatVillage(mVillageRaw, 'en').toLowerCase();
+    return members.filter((m) => {
+      const mGotraRaw = m.paternalGotra || m.gotra || '';
+      const mGotraHi = utilFormatGotra(mGotraRaw, 'hi').toLowerCase();
+      const mGotraEn = utilFormatGotra(mGotraRaw, 'en').toLowerCase();
+      const mVillageRaw = m.nativeVillage || m.village || '';
+      const mVillageHi = utilFormatVillage(mVillageRaw, 'hi').toLowerCase();
+      const mVillageEn = utilFormatVillage(mVillageRaw, 'en').toLowerCase();
 
-        if (selectedGotra) {
-          const selHi = utilFormatGotra(selectedGotra, 'hi').toLowerCase();
-          const selEn = utilFormatGotra(selectedGotra, 'en').toLowerCase();
-          if (mGotraHi !== selHi && mGotraEn !== selEn && mGotraRaw.toLowerCase() !== selectedGotra.toLowerCase()) {
-            return false;
-          }
+      if (selectedGotra) {
+        const selHi = utilFormatGotra(selectedGotra, 'hi').toLowerCase();
+        const selEn = utilFormatGotra(selectedGotra, 'en').toLowerCase();
+        if (mGotraHi !== selHi && mGotraEn !== selEn && mGotraRaw.toLowerCase() !== selectedGotra.toLowerCase()) {
+          return false;
         }
+      }
 
-        if (selectedVillage) {
-          const selVHi = utilFormatVillage(selectedVillage, 'hi').toLowerCase();
-          const selVEn = utilFormatVillage(selectedVillage, 'en').toLowerCase();
-          if (mVillageHi !== selVHi && mVillageEn !== selVEn && mVillageRaw.toLowerCase() !== selectedVillage.toLowerCase()) {
-            return false;
-          }
+      if (selectedVillage) {
+        const selVHi = utilFormatVillage(selectedVillage, 'hi').toLowerCase();
+        const selVEn = utilFormatVillage(selectedVillage, 'en').toLowerCase();
+        if (mVillageHi !== selVHi && mVillageEn !== selVEn && mVillageRaw.toLowerCase() !== selectedVillage.toLowerCase()) {
+          return false;
         }
+      }
 
-        if (q) {
-          const spouseMember = spouseById.get(m.id);
-          const mCityRaw = m.currentCity || m.city || spouseMember?.currentCity || '';
-          const searchable = [
-            m.fullName,
-            m.name,
-            m.fatherName,
-            m.spouseName,
-            spouseMember?.fullName,
-            mGotraHi,
-            mGotraEn,
-            mVillageHi,
-            mVillageEn,
-            utilFormatDistrict(mCityRaw, 'hi'),
-            utilFormatDistrict(mCityRaw, 'en'),
-            m.professionDetails,
-            m.companyName,
-            m.phone,
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase();
-          if (!searchable.includes(q)) return false;
-        }
+      if (q) {
+        const spouseMember = spouseById.get(m.id);
+        const mCityRaw = m.currentCity || m.city || spouseMember?.currentCity || '';
+        const searchable = [
+          m.fullName,
+          m.name,
+          m.fatherName,
+          m.spouseName,
+          spouseMember?.fullName,
+          mGotraHi,
+          mGotraEn,
+          mVillageHi,
+          mVillageEn,
+          utilFormatDistrict(mCityRaw, 'hi'),
+          utilFormatDistrict(mCityRaw, 'en'),
+          m.professionDetails,
+          m.companyName,
+          m.phone,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!searchable.includes(q)) return false;
+      }
 
-        return true;
-      })
-      .map((m) => formatDirectoryMember(m, language, marriedIds, parentIds, spouseById));
-  }, [members, searchTerm, selectedGotra, selectedVillage, language, marriedIds, parentIds, spouseById]);
+      return true;
+    });
+  }, [members, searchTerm, selectedGotra, selectedVillage, spouseById]);
+
+  const formattedMembers = useMemo(
+    () => filteredRaw.slice(0, visibleLimit).map((m) => formatDirectoryMember(m, language, marriedIds, parentIds, spouseById)),
+    [filteredRaw, visibleLimit, language, marriedIds, parentIds, spouseById]
+  );
 
   const resetFilters = () => {
     setSearchTerm('');
@@ -235,7 +285,10 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
 
   return {
     isLoading,
+    totalCount: filteredRaw.length,
     formattedMembers,
+    hasMore: visibleLimit < filteredRaw.length,
+    loadMore: () => setVisibleLimit((n) => n + PAGE_BATCH),
     searchTerm,
     setSearchTerm,
     selectedGotra,

@@ -1,12 +1,13 @@
 // [GSA-BIZ-F-PG: Community Business Directory Page Connected to Live Member DB]
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Edit3 } from 'lucide-react';
+import { Briefcase, ChevronDown, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Edit3 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { formatVillage, formatDistrict, formatCity, formatNameWithGotra, capitalizeWords } from '../data/locationGotraData';
+import { fetchCommunityMembers } from '../hooks/useDirectoryMembers';
 
 interface BusinessItem {
   id: string; title: string; owner: string; rawOwner: string; category: string;
@@ -33,6 +34,8 @@ export const Business: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(40);
+  const sentinelRef = useRef<HTMLDivElement>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState({ title: '', owner: user?.name || '', category: CATEGORIES[0], city: '', address: '', phone: cleanDigits(user?.mobile) });
@@ -49,13 +52,10 @@ export const Business: React.FC = () => {
     setIsAddOpen(true);
   };
 
-  const loadBusinesses = async () => {
+  const loadBusinesses = async (force = false) => {
     try {
-      const res = await fetch('/api/members');
-      const result = await res.json();
-      if (!result.success || !Array.isArray(result.data)) return;
-
-      const items: BusinessItem[] = result.data
+      const list = await fetchCommunityMembers(force);
+      const items: BusinessItem[] = list
         .filter((m: any) => {
           const raw = (m.companyName || m.professionDetails || m.professionType || '').trim();
           return raw && !['not specified', 'member', 'n/a'].includes(raw.toLowerCase());
@@ -94,12 +94,24 @@ export const Business: React.FC = () => {
   };
 
   useEffect(() => { loadBusinesses(); }, [language]);
+  useEffect(() => { setVisibleLimit(40); }, [searchQuery, selectedCity]);
 
   const cityOptions = useMemo(() => Array.from(new Set(businesses.map((b) => b.city).filter(Boolean))), [businesses]);
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return businesses.filter((b) => (!selectedCity || b.city === selectedCity) && (!q || `${b.title} ${b.owner} ${b.city} ${b.address}`.toLowerCase().includes(q)));
   }, [businesses, searchQuery, selectedCity]);
+  const visibleBusinesses = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
+  const hasMoreBiz = visibleLimit < filtered.length;
+
+  useEffect(() => {
+    if (!hasMoreBiz || !sentinelRef.current) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) setVisibleLimit((n) => n + 40);
+    }, { rootMargin: '250px' });
+    io.observe(sentinelRef.current);
+    return () => io.disconnect();
+  }, [hasMoreBiz]);
 
   // [GSA-BIZ-F-PG-02: Persist Business to Member Database]
   const handleSave = async (e: React.FormEvent) => {
@@ -127,7 +139,8 @@ export const Business: React.FC = () => {
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Failed to save');
-      await loadBusinesses();
+      await loadBusinesses(true);
+      window.dispatchEvent(new CustomEvent('gsa:members-updated'));
       showToast(isHi ? '✨ व्यवसाय सफलतापूर्वक जुड़ गया!' : '✨ Business saved!', 'success');
       setIsAddOpen(false);
     } catch (err: any) {
@@ -184,8 +197,9 @@ export const Business: React.FC = () => {
       ) : filtered.length === 0 ? (
         <div className="ios-glass-card p-8 text-center space-y-2"><Store className="w-9 h-9 text-slate-300 mx-auto" /><p className="text-xs font-bold text-slate-600">{isHi ? 'कोई व्यवसाय दर्ज नहीं मिला।' : 'No businesses listed yet.'}</p></div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {filtered.map((b) => (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {visibleBusinesses.map((b) => (
             <div key={b.id} className="ios-glass-card p-4 space-y-2.5 hover:border-emerald-400 transition-all">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-black text-sm sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
@@ -227,7 +241,16 @@ export const Business: React.FC = () => {
               </div>
             </div>
           ))}
-        </div>
+          </div>
+          {hasMoreBiz && (
+            <div ref={sentinelRef} className="flex justify-center pt-2">
+              <button type="button" onClick={() => setVisibleLimit((n) => n + 40)} className="px-4 py-2 rounded-xl bg-white/90 hover:bg-white border border-slate-200 text-xs font-extrabold text-emerald-700 shadow-2xs flex items-center gap-1.5">
+                <ChevronDown className="w-4 h-4" />
+                <span>{isHi ? `और व्यवसाय दिखाएँ (${visibleBusinesses.length}/${filtered.length})` : `Load More (${visibleBusinesses.length}/${filtered.length})`}</span>
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {/* [GSA-BIZ-F-PG-05: Add / Edit Business Modal] */}

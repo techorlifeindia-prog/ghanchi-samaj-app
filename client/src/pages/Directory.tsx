@@ -1,6 +1,6 @@
 // [GSA-DIR-F-PG: Samaj Member Directory Page Orchestrator]
-import React from 'react';
-import { Search, Users, Loader2, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { Search, Users, Loader2, X, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
 import { GOTRA_OPTIONS, VILLAGE_OPTIONS } from '../data/locationGotraData';
@@ -11,7 +11,10 @@ export const Directory: React.FC = () => {
   const { t, language } = useLanguage();
   const {
     isLoading,
+    totalCount,
     formattedMembers,
+    hasMore,
+    loadMore,
     searchTerm,
     setSearchTerm,
     selectedGotra,
@@ -21,6 +24,16 @@ export const Directory: React.FC = () => {
     hasActiveFilter,
     resetFilters,
   } = useDirectoryMembers(language);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!hasMore || !sentinelRef.current) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) loadMore();
+    }, { rootMargin: '250px' });
+    io.observe(sentinelRef.current);
+    return () => io.disconnect();
+  }, [hasMore, loadMore]);
 
   return (
     <div className="space-y-3.5 sm:space-y-4 max-w-6xl mx-auto pb-24 sm:pb-8">
@@ -35,7 +48,7 @@ export const Directory: React.FC = () => {
               {language === 'hi' ? 'सदस्य डायरेक्टरी' : 'Member Directory'}
             </h2>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-100/80 text-blue-900 border border-blue-200/80 shrink-0">
-              {formattedMembers.length} {language === 'hi' ? 'सदस्य' : 'Members'}
+              {totalCount} {language === 'hi' ? 'सदस्य' : 'Members'}
             </span>
           </div>
 
@@ -105,7 +118,7 @@ export const Directory: React.FC = () => {
           <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
           <p className="text-xs text-slate-500 font-medium">डेटा लोड हो रहा है... (Loading Directory)</p>
         </div>
-      ) : formattedMembers.length === 0 ? (
+      ) : totalCount === 0 ? (
         <div className="ios-glass-card p-10 text-center flex flex-col items-center justify-center gap-2">
           <Users className="w-10 h-10 text-slate-300 mb-1" />
           <h3 className="font-bold text-slate-700 text-sm">
@@ -116,11 +129,25 @@ export const Directory: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
-          {formattedMembers.map((member) => (
-            <DirectoryMemberCard key={member.id} member={member} language={language} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+            {formattedMembers.map((member) => (
+              <DirectoryMemberCard key={member.id} member={member} language={language} />
+            ))}
+          </div>
+          {hasMore && (
+            <div ref={sentinelRef} className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={loadMore}
+                className="px-4 py-2 rounded-xl bg-white/90 hover:bg-white border border-slate-200 text-xs font-extrabold text-blue-700 shadow-2xs flex items-center gap-1.5"
+              >
+                <ChevronDown className="w-4 h-4" />
+                <span>{language === 'hi' ? `और सदस्य दिखाएँ (${formattedMembers.length}/${totalCount})` : `Load More (${formattedMembers.length}/${totalCount})`}</span>
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

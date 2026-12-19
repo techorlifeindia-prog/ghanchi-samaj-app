@@ -13,6 +13,7 @@ import { AdminVillagesTab } from '../components/admin/AdminVillagesTab';
 import { AdminBulkSpreadsheetModal } from '../components/admin/AdminBulkSpreadsheetModal';
 import { AdminEditMemberModal } from '../components/admin/AdminEditMemberModal';
 import { fetchMasterLocations } from '../data/locationGotraData';
+import { invalidateCommunityMembersCache } from '../hooks/useDirectoryMembers';
 
 export interface AdminMember {
   id: string;
@@ -193,6 +194,7 @@ export const AdminDashboard: React.FC<{
           setMembersList(prev => prev.map(m => m.id === editingMember.id ? data.data : m));
         }
         setEditingMember(null);
+        invalidateCommunityMembersCache();
         showToast(language === 'hi' ? 'सदस्य का विवरण सहेजा गया!' : 'Member details saved!', 'success');
       } else {
         showToast(data.error || 'Failed to save', 'error');
@@ -216,6 +218,7 @@ export const AdminDashboard: React.FC<{
       console.error(err);
     }
     setMembersList(prev => prev.filter(m => m.id !== id));
+    invalidateCommunityMembersCache();
     if (editingMember?.id === id) setEditingMember(null);
     showToast(language === 'hi' ? '🗑️ सदस्य हटा दिया गया।' : '🗑️ Member deleted.', 'success');
   };
@@ -402,6 +405,7 @@ export const AdminDashboard: React.FC<{
           existingMembers={membersList}
           actorRole={role}
           onSynced={async () => {
+            invalidateCommunityMembersCache();
             const res = await fetch('/api/admin/members').then((r) => r.json()).catch(() => null);
             if (res?.success) setMembersList(res.data);
           }}
