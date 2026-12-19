@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, ChevronDown, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Edit3 } from 'lucide-react';
+import { prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -98,8 +99,21 @@ export const Business: React.FC = () => {
 
   const cityOptions = useMemo(() => Array.from(new Set(businesses.map((b) => b.city).filter(Boolean))), [businesses]);
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return businesses.filter((b) => (!selectedCity || b.city === selectedCity) && (!q || `${b.title} ${b.owner} ${b.city} ${b.address}`.toLowerCase().includes(q)));
+    const byCity = businesses.filter((b) => !selectedCity || b.city === selectedCity);
+    const pq = prepareBilingualQuery(searchQuery);
+    if (!pq) return byCity;
+    return byCity
+      .map((b) => ({
+        b,
+        score: scoreBilingualFields(pq, {
+          primary: [b.title, b.owner, b.rawOwner],
+          secondary: [b.city, b.address],
+          meta: [b.nativeLabel, b.phone],
+        }),
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.b);
   }, [businesses, searchQuery, selectedCity]);
   const visibleBusinesses = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
   const hasMoreBiz = visibleLimit < filtered.length;

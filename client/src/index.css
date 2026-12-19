@@ -234,3 +234,13 @@ body,
 .ios-field-group:focus-within .ios-field-label {
   color: #2563eb;
 }
+
+/* Global Devanagari Matra Clipping Guard (prevents उ/ऊ/ऋ/्र cut-off inside .truncate) */
+body {
+  line-height: 1.5;
+}
+
+.truncate {
+  padding-top: 0.08em;
+  padding-bottom: 0.2em;
+}

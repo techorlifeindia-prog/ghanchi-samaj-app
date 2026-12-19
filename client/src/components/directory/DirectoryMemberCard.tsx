@@ -33,7 +33,7 @@ export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member
 
         <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 leading-snug truncate">
+            <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 leading-normal truncate">
               {member.displayName}
             </h3>
             {member.isVerified && (
@@ -54,9 +54,9 @@ export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member
           {detailRows.map((row) => {
             const IconComponent = row.icon;
             return (
-              <p key={row.label} className="text-[11px] sm:text-xs text-slate-600 flex items-center gap-1 font-medium leading-tight truncate">
+              <p key={row.label} className="text-[11px] sm:text-xs text-slate-600 flex items-center gap-1 font-medium leading-normal min-w-0">
                 <IconComponent className={`w-3 h-3 ${row.color} shrink-0`} />
-                <span className="text-slate-400 font-normal text-[10px] sm:text-[11px]">{row.label}</span>
+                <span className="text-slate-400 font-normal text-[10px] sm:text-[11px] shrink-0">{row.label}</span>
                 <span className="font-semibold text-slate-800 truncate">{row.value}</span>
               </p>
             );

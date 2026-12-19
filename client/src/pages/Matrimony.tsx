@@ -187,62 +187,55 @@ export const Matrimony: React.FC = () => {
 
   return (
     <div className="space-y-3 pb-20 max-w-7xl mx-auto">
-      {/* Smart Compact Micro-Header */}
-      <div className="ios-glass-card p-3 sm:p-3.5 bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-amber-500/10 border border-rose-200/60 shadow-xs flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200 shadow-2xs">
-            <Heart className="w-4 h-4 fill-rose-600" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm sm:text-base font-black text-slate-900 tracking-tight truncate">
-                {language === 'hi' ? 'श्री घाँची समाज वैवाहिक मंच' : 'Ghanchi Samaj Matrimonial Portal'}
-              </h1>
-              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100/90 text-rose-800 border border-rose-200 shrink-0">
-                {filteredProfiles.length} {language === 'hi' ? 'रिश्ते' : 'Matches'}
-              </span>
+      {/* Unified Compact Matrimony Header & Gotra Rule Strip */}
+      <div className="ios-glass-card p-2.5 sm:p-3 bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-amber-500/10 border border-rose-200/60 shadow-xs space-y-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
+              <Heart className="w-3.5 h-3.5 fill-rose-600" />
             </div>
-            <p className="text-[10px] sm:text-[11px] text-slate-500 font-semibold truncate">
-              {language === 'hi' ? '2-गोत्र परिहार नियम आधारित पवित्र संबंध' : '2-Gotra exclusion verified authentic matches'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative w-full sm:w-56">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={language === 'hi' ? 'नाम, गोत्र या शहर खोजें...' : 'Search by Name, Gotra, City...'}
-              className="w-full bg-white/95 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs placeholder:text-slate-400 font-medium"
-            />
+            <h1 className="text-sm sm:text-base font-black text-slate-900 tracking-tight truncate">
+              {language === 'hi' ? 'वैवाहिक मंच' : 'Matrimony Portal'}
+            </h1>
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100/90 text-rose-800 border border-rose-200 shrink-0">
+              {filteredProfiles.length} {language === 'hi' ? 'रिश्ते' : 'Matches'}
+            </span>
           </div>
 
           <button
             type="button"
             onClick={() => setIsAddBiodataModalOpen(true)}
-            className="px-3 py-1.5 rounded-xl text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95 shrink-0"
+            className="sm:order-3 px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95 shrink-0"
             title={language === 'hi' ? 'नया वैवाहिक बायोडाटा जोड़ें' : 'Add Matrimonial Biodata'}
           >
             <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span className="whitespace-nowrap">{language === 'hi' ? 'बायोडाटा जोड़ें' : 'Add Biodata'}</span>
+            <span className="whitespace-nowrap">{language === 'hi' ? 'बायोडाटा' : 'Add Biodata'}</span>
           </button>
-        </div>
-      </div>
 
-      {/* 2-Gotra Samaj Rule Panel */}
-      <GotraExclusionPanel
-        isGotraRuleActive={isGotraRuleActive}
-        setIsGotraRuleActive={setIsGotraRuleActive}
-        gotraExclusionLevel={gotraExclusionLevel}
-        setGotraExclusionLevel={setGotraExclusionLevel}
-        userPaternalGotra={userPaternalGotra}
-        setUserPaternalGotra={setUserPaternalGotra}
-        userMotherGotra={userMotherGotra}
-        setUserMotherGotra={setUserMotherGotra}
-      />
+          <div className="relative w-full sm:w-56 sm:order-2 sm:ml-auto">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={language === 'hi' ? 'नाम, गोत्र या शहर खोजें...' : 'Search Name, Gotra, City...'}
+              className="w-full bg-white/95 border border-slate-200 rounded-xl pl-8 pr-3 py-1 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs placeholder:text-slate-400 font-medium"
+            />
+          </div>
+        </div>
+
+        {/* 2-Gotra Samaj Rule Strip */}
+        <GotraExclusionPanel
+          isGotraRuleActive={isGotraRuleActive}
+          setIsGotraRuleActive={setIsGotraRuleActive}
+          gotraExclusionLevel={gotraExclusionLevel}
+          setGotraExclusionLevel={setGotraExclusionLevel}
+          userPaternalGotra={userPaternalGotra}
+          setUserPaternalGotra={setUserPaternalGotra}
+          userMotherGotra={userMotherGotra}
+          setUserMotherGotra={setUserMotherGotra}
+        />
+      </div>
 
       {/* Profiles Grid */}
       {isLoading ? (

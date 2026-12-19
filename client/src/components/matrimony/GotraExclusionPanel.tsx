@@ -1,6 +1,6 @@
 // [GSA-MAT-F-CM: Gotra Exclusion Panel] - Samaj 2-Gotra Marriage Exclusion Component
 import React, { useState } from 'react';
-import { ShieldCheck, ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface GotraExclusionPanelProps {
@@ -34,15 +34,13 @@ export const GotraExclusionPanel: React.FC<GotraExclusionPanelProps> = ({
 
   return (
     // [GSA-MAT-F-CM-02: Smart Compact Gotra Strip with Accordion Drawer]
-    <div className="bg-gradient-to-r from-amber-50/95 via-orange-50/80 to-amber-50/95 p-2.5 sm:p-3 rounded-2xl border border-amber-200/90 shadow-2xs transition-all">
+    <div className="bg-amber-50/90 px-2 py-1.5 rounded-xl border border-amber-200/80 transition-all">
       {/* Micro Status Summary Row */}
       <div className="flex items-center justify-between gap-2 flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-            <ShieldCheck className="w-3.5 h-3.5" />
-          </div>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <div className="min-w-0">
-            <span className="text-xs font-black text-amber-950 truncate block">
+            <span className="text-[11px] font-black text-amber-950 truncate block">
               {isGotraRuleActive 
                 ? (language === 'hi' 
                     ? `${gotraExclusionLevel}-गोत्र परिहार: ${userPaternalGotra}${gotraExclusionLevel === '2' ? ` + ${userMotherGotra}` : ''}`
@@ -57,7 +55,7 @@ export const GotraExclusionPanel: React.FC<GotraExclusionPanelProps> = ({
           <button
             type="button"
             onClick={() => setIsGotraRuleActive(!isGotraRuleActive)}
-            className={`text-[10px] font-black px-2.5 py-1 rounded-xl border transition-all active:scale-95 ${
+            className={`text-[10px] font-black px-2 py-0.5 rounded-lg border transition-all active:scale-95 ${
               isGotraRuleActive 
                 ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-2xs font-extrabold' 
                 : 'bg-white text-slate-600 border-slate-200'
@@ -69,7 +67,7 @@ export const GotraExclusionPanel: React.FC<GotraExclusionPanelProps> = ({
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="text-[10px] font-black text-amber-900 bg-amber-100/90 hover:bg-amber-200 px-2.5 py-1 rounded-xl border border-amber-300 transition-all flex items-center gap-1 active:scale-95"
+            className="text-[10px] font-black text-amber-900 bg-amber-100/90 hover:bg-amber-200 px-2 py-0.5 rounded-lg border border-amber-300 transition-all flex items-center gap-1 active:scale-95"
             title={language === 'hi' ? 'गोत्र नियम बदलें' : 'Change Gotra Settings'}
           >
             <SlidersHorizontal className="w-3 h-3 text-amber-800" />

@@ -22,13 +22,13 @@ export type GotraType = typeof GHANCHI_GOTRAS[number];
 
 export type MaritalStatus = 'unmarried' | 'engaged' | 'married' | 'divorced' | 'widowed';
 
-export type ProfessionCategory = 
-  | 'Business / Shop' 
-  | 'Private Job' 
-  | 'Government Job' 
-  | 'Self Employed / Professional' 
-  | 'Student' 
-  | 'Housewife' 
+export type ProfessionCategory =
+  | 'Business / Shop'
+  | 'Private Job'
+  | 'Government Job'
+  | 'Self Employed / Professional'
+  | 'Student'
+  | 'Housewife'
   | 'Retired';
 
 export interface MemberProfile {
@@ -134,21 +134,88 @@ export function isSameMemberIdentity(
   const f1 = toBilingualConsonantSkeleton(candidate.fatherName);
   const f2 = toBilingualConsonantSkeleton(input.fatherName);
   if (f1 && f2) {
-    const fExactOrSub = f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.includes(f2) || f2.includes(f1)));
-    if (!fExactOrSub) return false;
+    const fExactOrPrefix = f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.startsWith(f2) || f2.startsWith(f1)));
+    if (!fExactOrPrefix) return false;
   } else if (f1 !== f2) {
     if (!samePhone) return false;
   } else if (samePhone) {
     return true;
   }
 
+  const g1 = toBilingualConsonantSkeleton(candidate.paternalGotra);
+  const g2 = toBilingualConsonantSkeleton(input.gotra);
+  if (g1 && g2 && g1 !== g2) return false;
+
   const v1 = toBilingualConsonantSkeleton(candidate.nativeVillage);
   const v2 = toBilingualConsonantSkeleton(input.village);
   if (v1 && v2) return v1 === v2 || v1.includes(v2) || v2.includes(v1);
   if (samePhone) return true;
 
-  const g1 = toBilingualConsonantSkeleton(candidate.paternalGotra);
-  const g2 = toBilingualConsonantSkeleton(input.gotra);
   if (g1 && g2) return g1 === g2;
   return Boolean(f1 && f2);
+}
+
+// [GSA-SHR-S-UT-03: Unified Bilingual Phonetic Search & Relevance Engine]
+export interface PreparedBilingualQuery {
+  q: string;
+  qCompact: string;
+  qBase: string;
+  qSkel: string;
+  qStemSkel: string;
+}
+
+const stripHonorificPrefix = (s: string) =>
+  s.replace(/^(s\/o|d\/o|w\/o|c\/o|shrimati|shri|smt\.?|mr\.?|mrs\.?|ms\.?|late|श्रीमती|श्रीमति|सुश्री|श्री|स्वर्गीय|स्व\.?)\s*/i, '');
+
+const stripIndicSearchStem = (s: string) =>
+  stripHonorificPrefix(s.trim())
+    .replace(/(जी|ji)\s*$/i, '')
+    .replace(/(ram|lal|bhai|das|chand|mal|devi|bai|kumari|ben|राम|लाल|भाई|दास|चंद|मल|देवी|बाई|कुमारी|बेन)\s*$/i, '')
+    .trim();
+
+export function prepareBilingualQuery(rawQuery: string): PreparedBilingualQuery | null {
+  const q = (rawQuery || '').trim().toLowerCase();
+  if (!q) return null;
+  const qCompact = q.replace(/\s+/g, '');
+  const stripped = qCompact.replace(/(जी|ji)$/, '');
+  const qBase = stripped.length >= 3 ? stripped : qCompact;
+  const qSkel = q.length >= 3 ? toBilingualConsonantSkeleton(q) : '';
+  const qStemSkel = q.length >= 4 ? toBilingualConsonantSkeleton(stripIndicSearchStem(q)) : '';
+  return { q, qCompact, qBase, qSkel, qStemSkel };
+}
+
+export function scoreBilingualText(pq: PreparedBilingualQuery, fieldVal?: string | null): number {
+  if (!fieldVal) return 0;
+  const lower = fieldVal.toLowerCase().trim();
+  if (!lower) return 0;
+  const comp = lower.replace(/\s+/g, '');
+  const compNoHon = stripHonorificPrefix(lower).replace(/\s+/g, '');
+
+  if (lower.startsWith(pq.q) || comp.startsWith(pq.qCompact) || compNoHon.startsWith(pq.qCompact)) return 4;
+  if (lower.includes(pq.q) || comp.includes(pq.qCompact) || (pq.qBase.length >= 3 && comp.includes(pq.qBase))) return 3;
+
+  const fSkel = pq.qSkel.length >= 2 || pq.qStemSkel.length >= 2 ? toBilingualConsonantSkeleton(fieldVal) : '';
+  if (!fSkel) return 0;
+
+  if (pq.qSkel.length >= 2 && (fSkel === pq.qSkel || fSkel.startsWith(pq.qSkel))) return 3;
+  if (pq.qSkel.length >= 3 && fSkel.includes(pq.qSkel)) return 2;
+  if (pq.qStemSkel.length >= 2 && (fSkel === pq.qStemSkel || (pq.qStemSkel.length >= 3 && fSkel.startsWith(pq.qStemSkel)))) return 1;
+  return 0;
+}
+
+export function scoreBilingualFields(
+  pq: PreparedBilingualQuery,
+  groups: { primary?: Array<string | null | undefined>; secondary?: Array<string | null | undefined>; meta?: Array<string | null | undefined> }
+): number {
+  const maxOf = (arr?: Array<string | null | undefined>) => {
+    let best = 0;
+    if (!arr) return 0;
+    for (const val of arr) {
+      const s = scoreBilingualText(pq, val);
+      if (s > best) best = s;
+      if (best === 4) break;
+    }
+    return best;
+  };
+  return maxOf(groups.primary) * 100 + maxOf(groups.secondary) * 10 + maxOf(groups.meta);
 }

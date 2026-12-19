@@ -1,7 +1,7 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown } from 'lucide-react';
-import { toBilingualConsonantSkeleton } from '@shared/types';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, MoreVertical } from 'lucide-react';
+import { toBilingualConsonantSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
@@ -50,40 +50,70 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   useEffect(() => { setVisibleLimit(50); }, [searchTerm, onlyDuplicates]);
 
-  const renderActions = (m: AdminMember) => (
-    <div className="flex items-center justify-end gap-1 shrink-0">
-      {isSuperAdmin && onToggleAdminRole && (
-        <button
-          type="button"
-          onClick={() => onToggleAdminRole(m)}
-          className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition-colors ${m.appRole === 'admin' ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200' : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-800'}`}
-          title={m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin')}
-        >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>{m.appRole === 'admin' ? (isHi ? 'एडमिन' : 'Admin') : (isHi ? '+ एडमिन' : '+ Admin')}</span>
-        </button>
-      )}
-      {onManageFamily && (
-        <button type="button" onClick={() => onManageFamily(m)} className="px-2 py-1 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 text-[10px] font-black flex items-center gap-1" title={isHi ? 'परिवार / वंशावली जोड़ें' : 'Manage Family Tree'}>
-          <GitFork className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{isHi ? 'वंशावली' : 'Tree'}</span>
-        </button>
-      )}
-      <button type="button" onClick={() => onEdit(m)} className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100" title={isHi ? 'संपादित करें' : 'Edit'}>
-        <Edit3 className="w-3.5 h-3.5" />
-      </button>
-      {isSuperAdmin && (
-        <button type="button" onClick={() => setMemberToDelete(m.id)} className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100" title={isHi ? 'हटाएं' : 'Delete'}>
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = () => setOpenMenuId(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [openMenuId]);
 
-  const duplicateIds = useMemo(() => {
+  const renderActions = (m: AdminMember) => {
+    const hasMoreMenu = isSuperAdmin;
+    const isMenuOpen = openMenuId === m.id;
+    return (
+      <div className="flex items-center justify-end gap-1 shrink-0 relative">
+        {onManageFamily && (
+          <button type="button" onClick={() => onManageFamily(m)} className="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 text-[10px] font-black flex items-center gap-1" title={isHi ? 'परिवार / वंशावली जोड़ें' : 'Manage Family Tree'}>
+            <GitFork className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isHi ? 'वंशावली' : 'Tree'}</span>
+          </button>
+        )}
+        <button type="button" onClick={() => onEdit(m)} className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-100" title={isHi ? 'संपादित करें' : 'Edit'}>
+          <Edit3 className="w-3.5 h-3.5" />
+        </button>
+        {hasMoreMenu && (
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setOpenMenuId(isMenuOpen ? null : m.id)}
+              className={`p-1.5 rounded-lg border transition-colors ${isMenuOpen ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-slate-200'}`}
+              title={isHi ? 'अन्य विकल्प' : 'More actions'}
+            >
+              <MoreVertical className="w-3.5 h-3.5" />
+            </button>
+            {isMenuOpen && (
+              <div className="absolute right-0 top-full mt-1 w-40 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-30 text-left">
+                {onToggleAdminRole && (
+                  <button
+                    type="button"
+                    onClick={() => { setOpenMenuId(null); onToggleAdminRole(m); }}
+                    className="w-full px-3 py-2 text-[11px] font-bold text-slate-800 hover:bg-amber-50 flex items-center gap-2"
+                  >
+                    <ShieldCheck className={`w-3.5 h-3.5 ${m.appRole === 'admin' ? 'text-amber-600' : 'text-slate-500'}`} />
+                    <span>{m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { setOpenMenuId(null); setMemberToDelete(m.id); }}
+                  className="w-full px-3 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2 border-t border-slate-100"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isHi ? 'सदस्य हटाएं' : 'Delete Member'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const { duplicateIds, dupSortKey } = useMemo(() => {
     const groups = new Map<string, string[]>();
     const phoneGroups = new Map<string, string[]>();
     for (const m of membersList) {
@@ -98,27 +128,37 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
       const f = toBilingualConsonantSkeleton(m.guardianName);
       if (f.length < 2) continue;
       const v = toBilingualConsonantSkeleton(formatVillage(m.village, 'en') || m.village);
-      const key = `${n}|${v || toBilingualConsonantSkeleton(m.gotra)}`;
+      const g = toBilingualConsonantSkeleton(formatGotra(m.gotra, 'en') || m.gotra);
+      const key = `${n}|${v || g}`;
       const bucket = groups.get(key);
       if (bucket) bucket.push(m.id);
       else groups.set(key, [m.id]);
     }
     const dups = new Set<string>();
+    const sortKeys = new Map<string, string>();
     const byId = new Map(membersList.map((m) => [m.id, m]));
-    groups.forEach((ids) => {
+    groups.forEach((ids, k) => {
       if (ids.length < 2) return;
       for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) {
-          const f1 = toBilingualConsonantSkeleton(byId.get(ids[i])?.guardianName);
-          const f2 = toBilingualConsonantSkeleton(byId.get(ids[j])?.guardianName);
-          if (f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.includes(f2) || f2.includes(f1)))) {
+          const m1 = byId.get(ids[i]);
+          const m2 = byId.get(ids[j]);
+          const g1 = toBilingualConsonantSkeleton(formatGotra(m1?.gotra, 'en') || m1?.gotra);
+          const g2 = toBilingualConsonantSkeleton(formatGotra(m2?.gotra, 'en') || m2?.gotra);
+          if (g1 && g2 && g1 !== g2) continue;
+          const f1 = toBilingualConsonantSkeleton(m1?.guardianName);
+          const f2 = toBilingualConsonantSkeleton(m2?.guardianName);
+          if (f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.startsWith(f2) || f2.startsWith(f1)))) {
             dups.add(ids[i]);
             dups.add(ids[j]);
+            const gk = `${k}|${f1 < f2 ? f1 : f2}`;
+            if (!sortKeys.has(ids[i])) sortKeys.set(ids[i], gk);
+            if (!sortKeys.has(ids[j])) sortKeys.set(ids[j], gk);
           }
         }
       }
     });
-    phoneGroups.forEach((ids) => {
+    phoneGroups.forEach((ids, p) => {
       if (ids.length < 2) return;
       for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) {
@@ -127,22 +167,36 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           if (n1 === n2 || (Math.min(n1.length, n2.length) >= 4 && (n1.startsWith(n2) || n2.startsWith(n1)))) {
             dups.add(ids[i]);
             dups.add(ids[j]);
+            if (!sortKeys.has(ids[i])) sortKeys.set(ids[i], `phone|${p}`);
+            if (!sortKeys.has(ids[j])) sortKeys.set(ids[j], `phone|${p}`);
           }
         }
       }
     });
-    return dups;
+    return { duplicateIds: dups, dupSortKey: sortKeys };
   }, [membersList]);
 
   const filteredMembers = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    const base = onlyDuplicates ? membersList.filter((m) => duplicateIds.has(m.id)) : membersList;
-    if (!q) return base;
-    return base.filter((m) =>
-      [m.name, m.gotra, formatGotra(m.gotra, 'hi'), m.village, m.city, m.role, m.phone, m.email]
-        .some((f) => (f || '').toLowerCase().includes(q))
-    );
-  }, [membersList, searchTerm, onlyDuplicates, duplicateIds]);
+    const base = onlyDuplicates
+      ? membersList
+          .filter((m) => duplicateIds.has(m.id))
+          .sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
+      : membersList;
+    const pq = prepareBilingualQuery(searchTerm);
+    if (!pq) return base;
+    return base
+      .map((m) => ({
+        m,
+        score: scoreBilingualFields(pq, {
+          primary: [m.name],
+          secondary: [m.guardianName],
+          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.village, formatVillage(m.village, 'hi'), m.city, m.role, m.phone, m.email],
+        }),
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.m);
+  }, [membersList, searchTerm, onlyDuplicates, duplicateIds, dupSortKey]);
 
   const visibleMembers = useMemo(() => filteredMembers.slice(0, visibleLimit), [filteredMembers, visibleLimit]);
   const hasMoreMembers = visibleLimit < filteredMembers.length;
@@ -211,7 +265,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           </div>
         ) : (
           <>
-            <div className="block md:hidden space-y-2.5">
+            <div className="block md:hidden space-y-1.5">
               {visibleMembers.map((m) => {
                 const guardian = formatGuardian(cleanVal(m.guardianName), language);
                 const metaItems = [
@@ -222,35 +276,35 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                 ].filter(Boolean) as string[];
 
                 return (
-                  <div key={m.id} className="bg-white/95 p-3 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                  <div key={m.id} className="bg-white/95 px-2.5 py-2 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1.5">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
                         <img
                           src={getMemberAvatar(m.photoUrl, m.gender)}
                           alt={m.name}
-                          className="w-9 h-9 rounded-full object-cover shrink-0 border border-blue-200"
+                          className="w-8 h-8 rounded-full object-cover shrink-0 border border-blue-200"
                         />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="font-extrabold text-slate-900 text-sm leading-tight truncate">{displayNameWithoutGotra(m.name, m.gotra)}</h4>
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <h4 className="font-extrabold text-slate-900 text-[13px] leading-normal truncate">{displayNameWithoutGotra(m.name, m.gotra)}</h4>
                             {cleanVal(m.gotra) && (
-                              <span className="ios-badge-gotra text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0">
+                              <span className="ios-badge-gotra text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shrink-0">
                                 {formatGotra(m.gotra, language)}
                               </span>
                             )}
                             {statusBadge(m.status)}
                             {duplicateIds.has(m.id) && (
-                              <span className="bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold shrink-0">
-                                🔁 {isHi ? 'डुप्लीकेट' : 'Dup'}
+                              <span className="bg-rose-50 text-rose-700 border border-rose-200 px-1 py-0.2 rounded-md text-[9px] font-extrabold shrink-0">
+                                🔁
                               </span>
                             )}
                             {m.appRole === 'admin' && (
-                              <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded-md text-[9.5px] font-black shrink-0">
+                              <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0">
                                 🛡️ {isHi ? 'एडमिन' : 'Admin'}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-slate-500 font-semibold truncate mt-0.5">
+                          <p className="text-[10.5px] text-slate-500 font-semibold truncate leading-normal">
                             {guardian || (m.role === 'Member' && isHi ? 'समाज सदस्य' : m.role)}
                           </p>
                         </div>
@@ -260,7 +314,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                     </div>
 
                     {metaItems.length > 0 && (
-                      <div className="text-[11px] text-slate-700 font-semibold bg-slate-50/90 px-2.5 py-1.5 rounded-xl border border-slate-100 flex flex-wrap gap-x-3 gap-y-1">
+                      <div className="text-[10.5px] text-slate-600 font-semibold pt-1 border-t border-slate-100 flex flex-wrap gap-x-2.5 gap-y-0.5 leading-normal">
                         {metaItems.map((txt) => <span key={txt} className="truncate">{txt}</span>)}
                       </div>
                     )}
@@ -269,7 +323,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
               })}
             </div>
 
-            <div className="hidden md:block ios-glass-card overflow-hidden">
+            <div className="hidden md:block ios-glass-card overflow-visible">
               <table className="w-full text-xs text-left text-slate-700">
                 <thead className="text-[11px] font-extrabold uppercase bg-slate-100 text-slate-800">
                   <tr>

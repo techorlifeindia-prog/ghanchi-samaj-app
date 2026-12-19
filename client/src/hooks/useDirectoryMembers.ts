@@ -1,6 +1,6 @@
 // [GSA-DIR-F-HK-01: Directory Data Fetch, SWR Cache & Progressive Filter Hook]
 import { useState, useEffect, useMemo } from 'react';
-import { toBilingualConsonantSkeleton } from '@shared/types';
+import { prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { getMemberAvatar } from '../utils/avatarHelper';
 import {
   formatGotra as utilFormatGotra,
@@ -288,58 +288,28 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
   };
 
   const filteredRaw = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
     const base = members.filter((m) => matchesGotra(m, selectedGotra) && matchesVillage(m, selectedVillage));
-    if (!q) return base;
-
-    const compact = (s?: string | null) => (s || '').toLowerCase().replace(/\s+/g, '');
-    const qCompact = compact(q);
-    const stripped = qCompact.replace(/(जी|ji)$/, '');
-    const qBase = stripped.length >= 3 ? stripped : qCompact;
-    const qSkel = q.length >= 3 ? toBilingualConsonantSkeleton(q) : '';
-
-    const fieldScore = (val?: string | null): number => {
-      if (!val) return 0;
-      const lower = val.toLowerCase();
-      const comp = compact(val);
-      if (lower.startsWith(q) || comp.startsWith(qCompact)) return 3;
-      if (lower.includes(q) || comp.includes(qCompact) || (qBase.length >= 3 && comp.includes(qBase))) return 2;
-      if (qSkel.length >= 3) {
-        const sk = toBilingualConsonantSkeleton(val);
-        if (sk.startsWith(qSkel)) return 2;
-        if (sk.includes(qSkel)) return 1;
-      }
-      return 0;
-    };
+    const pq = prepareBilingualQuery(searchTerm);
+    if (!pq) return base;
 
     const scored: Array<{ m: any; score: number }> = [];
     for (const m of base) {
       const spouseMember = spouseById.get(m.id);
-      const nameScore = Math.max(fieldScore(m.fullName), fieldScore(m.name));
-      const guardianScore = Math.max(fieldScore(m.fatherName), fieldScore(m.spouseName), fieldScore(spouseMember?.fullName));
-
       const mGotraRaw = m.paternalGotra || m.gotra || '';
       const mVillageRaw = m.nativeVillage || m.village || '';
       const mCityRaw = m.currentCity || m.city || spouseMember?.currentCity || '';
-      const otherText = [
-        utilFormatGotra(mGotraRaw, 'hi'),
-        utilFormatGotra(mGotraRaw, 'en'),
-        utilFormatVillage(mVillageRaw, 'hi'),
-        utilFormatVillage(mVillageRaw, 'en'),
-        utilFormatDistrict(mCityRaw, 'hi'),
-        utilFormatDistrict(mCityRaw, 'en'),
-        m.professionDetails,
-        m.companyName,
-        m.phone,
-      ]
-        .filter(Boolean)
-        .join(' ');
-      const otherScore = fieldScore(otherText);
-
-      const score = nameScore * 100 + guardianScore * 10 + otherScore;
+      const score = scoreBilingualFields(pq, {
+        primary: [m.fullName, m.name],
+        secondary: [m.fatherName, m.spouseName, spouseMember?.fullName],
+        meta: [
+          utilFormatGotra(mGotraRaw, 'hi'), utilFormatGotra(mGotraRaw, 'en'),
+          utilFormatVillage(mVillageRaw, 'hi'), utilFormatVillage(mVillageRaw, 'en'),
+          utilFormatDistrict(mCityRaw, 'hi'), utilFormatDistrict(mCityRaw, 'en'),
+          m.professionDetails, m.companyName, m.phone,
+        ],
+      });
       if (score > 0) scored.push({ m, score });
     }
-
     scored.sort((a, b) => b.score - a.score);
     return scored.map((item) => item.m);
   }, [members, searchTerm, selectedGotra, selectedVillage, spouseById]);

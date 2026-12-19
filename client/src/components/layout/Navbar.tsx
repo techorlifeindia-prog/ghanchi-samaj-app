@@ -49,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
               <SamajEmblem size="sm" variant="ghani" className={`group-hover:scale-105 transition-transform ${!isHome ? 'scale-90 sm:scale-100' : ''}`} />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <h2 className={`font-black ${isHome ? 'text-sm sm:text-base' : 'text-xs sm:text-base'} text-slate-900 leading-tight truncate`}>{displayName}</h2>
+                  <h2 className={`font-black ${isHome ? 'text-sm sm:text-base' : 'text-xs sm:text-base'} text-slate-900 leading-normal truncate`}>{displayName}</h2>
                   {isVerified && <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 fill-emerald-100 shrink-0" />}
                 </div>
                 <p className={`${isHome ? 'flex' : 'hidden sm:flex'} text-[10px] sm:text-[10.5px] text-slate-500 font-semibold tracking-tight truncate items-center gap-1 mt-0.5`}>
