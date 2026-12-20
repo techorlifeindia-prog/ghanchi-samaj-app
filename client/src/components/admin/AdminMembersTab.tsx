@@ -1,7 +1,7 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo, useEffect } from 'react';
 import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, MoreVertical } from 'lucide-react';
-import { toBilingualConsonantSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
+import { toBilingualConsonantSkeleton, isSameFatherSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
@@ -137,6 +137,14 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
     const dups = new Set<string>();
     const sortKeys = new Map<string, string>();
     const byId = new Map(membersList.map((m) => [m.id, m]));
+
+    const markDup = (id1: string, id2: string, gk: string) => {
+      dups.add(id1);
+      dups.add(id2);
+      if (!sortKeys.has(id1)) sortKeys.set(id1, gk);
+      if (!sortKeys.has(id2)) sortKeys.set(id2, gk);
+    };
+
     groups.forEach((ids, k) => {
       if (ids.length < 2) return;
       for (let i = 0; i < ids.length; i++) {
@@ -148,16 +156,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           if (g1 && g2 && g1 !== g2) continue;
           const f1 = toBilingualConsonantSkeleton(m1?.guardianName);
           const f2 = toBilingualConsonantSkeleton(m2?.guardianName);
-          if (f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.startsWith(f2) || f2.startsWith(f1)))) {
-            dups.add(ids[i]);
-            dups.add(ids[j]);
-            const gk = `${k}|${f1 < f2 ? f1 : f2}`;
-            if (!sortKeys.has(ids[i])) sortKeys.set(ids[i], gk);
-            if (!sortKeys.has(ids[j])) sortKeys.set(ids[j], gk);
-          }
+          if (isSameFatherSkeleton(f1, f2)) markDup(ids[i], ids[j], `${k}|${f1 < f2 ? f1 : f2}`);
         }
       }
     });
+
     phoneGroups.forEach((ids, p) => {
       if (ids.length < 2) return;
       for (let i = 0; i < ids.length; i++) {
@@ -165,10 +168,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           const n1 = toBilingualConsonantSkeleton(byId.get(ids[i])?.name);
           const n2 = toBilingualConsonantSkeleton(byId.get(ids[j])?.name);
           if (n1 === n2 || (Math.min(n1.length, n2.length) >= 4 && (n1.startsWith(n2) || n2.startsWith(n1)))) {
-            dups.add(ids[i]);
-            dups.add(ids[j]);
-            if (!sortKeys.has(ids[i])) sortKeys.set(ids[i], `phone|${p}`);
-            if (!sortKeys.has(ids[j])) sortKeys.set(ids[j], `phone|${p}`);
+            markDup(ids[i], ids[j], `phone|${p}`);
           }
         }
       }
@@ -178,9 +178,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
 
   const filteredMembers = useMemo(() => {
     const base = onlyDuplicates
-      ? membersList
-          .filter((m) => duplicateIds.has(m.id))
-          .sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
+      ? membersList.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
       : membersList;
     const pq = prepareBilingualQuery(searchTerm);
     if (!pq) return base;
@@ -190,7 +188,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         score: scoreBilingualFields(pq, {
           primary: [m.name],
           secondary: [m.guardianName],
-          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.village, formatVillage(m.village, 'hi'), m.city, m.role, m.phone, m.email],
+          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.village, formatVillage(m.village, 'hi'), m.city, m.occupation, m.role, m.phone, m.email],
         }),
       }))
       .filter((x) => x.score > 0)
@@ -234,11 +232,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           <button
             type="button"
             onClick={() => setOnlyDuplicates((d) => !d)}
-            className={`px-2.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyDuplicates ? 'bg-rose-600 text-white border-rose-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}`}
+            className={`px-2 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyDuplicates ? 'bg-rose-600 text-white border-rose-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}`}
             title={isHi ? 'डुप्लीकेट सदस्य अलग देखें' : 'Show Duplicate Members'}
           >
             <span>🔁 {duplicateIds.size}</span>
-            <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Duplicates'}</span>
+            <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Dups'}</span>
           </button>
         )}
         {isSuperAdmin && onOpenBulkSheet && (
@@ -272,6 +270,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                   cleanVal(m.village) && `🏡 ${formatVillage(m.village, language)}`,
                   cleanVal(m.district) && `🗺️ ${formatDistrict(m.district, language)}`,
                   cleanVal(m.city) && `📍 ${formatCity(m.city, language)}`,
+                  cleanVal(m.occupation) && `🏪 ${m.occupation}`,
                   cleanVal(m.phone) && `📱 ${m.phone}`,
                 ].filter(Boolean) as string[];
 

@@ -1,7 +1,7 @@
 "use strict";
 // [GSA-SHR-B-SCH-01: Drizzle ORM Database Schema]
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.gotras = exports.villages = exports.pattis = exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
+exports.memberBusinesses = exports.gotras = exports.villages = exports.pattis = exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.users = (0, pg_core_1.pgTable)('users', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
@@ -133,5 +133,15 @@ exports.gotras = (0, pg_core_1.pgTable)('gotras', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
     nameHi: (0, pg_core_1.varchar)('name_hi', { length: 80 }).notNull(),
     nameEn: (0, pg_core_1.varchar)('name_en', { length: 80 }).notNull(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
+});
+exports.memberBusinesses = (0, pg_core_1.pgTable)('member_businesses', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    memberId: (0, pg_core_1.uuid)('member_id').references(() => exports.memberProfiles.id, { onDelete: 'cascade' }).notNull(),
+    businessName: (0, pg_core_1.varchar)('business_name', { length: 180 }).notNull(),
+    category: (0, pg_core_1.varchar)('category', { length: 80 }).default('').notNull(),
+    city: (0, pg_core_1.varchar)('city', { length: 100 }).default('').notNull(),
+    address: (0, pg_core_1.text)('address').default('').notNull(),
+    phone: (0, pg_core_1.varchar)('phone', { length: 20 }).default('').notNull(),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
 });

@@ -184,12 +184,12 @@ export const LoginPage: React.FC = () => {
               {isEmail ? (
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><Mail className="w-4 h-4 text-blue-600" /></div>
-                  <input type="email" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={isHi ? 'ईमेल पता दर्ज करें' : 'Enter Email Address'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-xs sm:text-sm text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs" required autoFocus />
+                  <input type="email" value={target} onChange={(e) => setTarget(e.target.value)} placeholder={isHi ? 'ईमेल पता दर्ज करें' : 'Enter Email Address'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-base text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs placeholder:text-xs sm:placeholder:text-sm" required />
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 text-slate-800 px-3 py-3 rounded-2xl text-xs font-black shrink-0"><span>🇮🇳</span><span>+91</span></div>
-                  <input type="tel" maxLength={10} value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} placeholder={isHi ? '10-अंकों का व्हाट्सएप नंबर' : 'WhatsApp Mobile Number'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs sm:text-sm text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs tracking-wide" required autoFocus />
+                  <input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} placeholder={isHi ? '10-अंकों का व्हाट्सएप नंबर' : 'WhatsApp Mobile Number'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-base text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs tracking-wide placeholder:text-xs sm:placeholder:text-sm" required />
                 </div>
               )}
 

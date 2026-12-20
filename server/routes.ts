@@ -295,6 +295,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // API Admin Members
+  app.get("/api/businesses", async (_req, res) => {
+    try {
+      const data = await storage.getAllBusinesses();
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/businesses", async (req, res) => {
+    try {
+      const actor = actorFromReq(req);
+      const result = await storage.saveMemberBusiness({ ...req.body, actorRole: actor.role });
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put("/api/businesses/:id", async (req, res) => {
+    try {
+      const result = await storage.saveMemberBusiness({ ...req.body, id: req.params.id });
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete("/api/businesses/:id", async (req, res) => {
+    try {
+      const isExtra = req.query.extra === "1" || req.body?.isExtraShop === true;
+      const deleted = await storage.deleteMemberBusiness(req.params.id, isExtra);
+      res.json({ success: deleted });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/admin/businesses/consolidate", async (req, res) => {
+    try {
+      if (req.headers["x-actor-role"] !== "super_admin") {
+        return res.status(403).json({ success: false, error: "केवल Super Admin ही मर्ज कर सकता है।" });
+      }
+      const result = await storage.consolidateMultiShopMembers();
+      res.json({ success: true, ...result });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   app.get("/api/admin/members", async (req, res) => {
     try {
       const members = await storage.getAdminMembers();

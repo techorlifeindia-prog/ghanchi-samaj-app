@@ -119,6 +119,15 @@ export function toBilingualConsonantSkeleton(raw?: string | null): string {
 const sameNameOrPrefix = (a: string, b: string, minLen = 4) =>
   Boolean(a && b && (a === b || (Math.min(a.length, b.length) >= minLen && (a.startsWith(b) || b.startsWith(a)))));
 
+export function isSameFatherSkeleton(f1: string, f2: string): boolean {
+  if (!f1 || !f2) return false;
+  if (f1 === f2) return true;
+  const shorter = f1.length <= f2.length ? f1 : f2;
+  const longer = f1.length <= f2.length ? f2 : f1;
+  if (shorter.length >= 3) return longer.startsWith(shorter);
+  return shorter.length === 2 && longer.startsWith(shorter) && longer.slice(2).startsWith('rm');
+}
+
 export function isSameMemberIdentity(
   candidate: { fullName?: string | null; fatherName?: string | null; nativeVillage?: string | null; paternalGotra?: string | null; phone?: string | null },
   input: { name?: string | null; fatherName?: string | null; village?: string | null; gotra?: string | null; phone?: string | null }
@@ -134,8 +143,7 @@ export function isSameMemberIdentity(
   const f1 = toBilingualConsonantSkeleton(candidate.fatherName);
   const f2 = toBilingualConsonantSkeleton(input.fatherName);
   if (f1 && f2) {
-    const fExactOrPrefix = f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.startsWith(f2) || f2.startsWith(f1)));
-    if (!fExactOrPrefix) return false;
+    if (!isSameFatherSkeleton(f1, f2)) return false;
   } else if (f1 !== f2) {
     if (!samePhone) return false;
   } else if (samePhone) {

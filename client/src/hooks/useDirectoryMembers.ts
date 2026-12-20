@@ -13,55 +13,56 @@ import {
 
 const CACHE_TTL_MS = 60_000;
 const PAGE_BATCH = 40;
-let cachedMembers: any[] | null = null;
-let cacheTime = 0;
-let inflightFetch: Promise<any[]> | null = null;
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('gsa:members-updated', () => {
-    cachedMembers = null;
-    cacheTime = 0;
-  });
+function createSwrFetcher(url: string, transform: (rows: any[]) => any[] = (r) => r) {
+  let cached: any[] | null = null;
+  let cacheAt = 0;
+  let inflight: Promise<any[]> | null = null;
+
+  const invalidate = () => { cached = null; cacheAt = 0; };
+  if (typeof window !== 'undefined') window.addEventListener('gsa:members-updated', invalidate);
+
+  const fetchList = async (force = false): Promise<any[]> => {
+    if (!force && cached && Date.now() - cacheAt < CACHE_TTL_MS) return cached;
+    if (!force && inflight) return inflight;
+    inflight = fetch(url)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!json?.data) return cached || [];
+        cached = transform(json.data || []);
+        cacheAt = Date.now();
+        return cached;
+      })
+      .catch(() => cached || [])
+      .finally(() => { inflight = null; });
+    return inflight;
+  };
+
+  return {
+    getSnapshot: () => cached,
+    isStale: () => Boolean(cached && Date.now() - cacheAt >= CACHE_TTL_MS),
+    fetchList,
+    invalidate,
+    prefetch: () => { fetchList().catch(() => {}); },
+  };
 }
 
-export async function fetchCommunityMembers(force = false): Promise<any[]> {
-  if (!force && cachedMembers && Date.now() - cacheTime < CACHE_TTL_MS) {
-    return cachedMembers;
-  }
-  if (!force && inflightFetch) return inflightFetch;
+const memberSwr = createSwrFetcher('/api/members', (rows) =>
+  rows.filter((m: any) => {
+    const name = (m.fullName || m.name || '').toLowerCase();
+    const role = (m.role || '').toLowerCase();
+    return !name.includes('admin') && !name.includes('एडमिन') && role !== 'admin';
+  })
+);
+const businessSwr = createSwrFetcher('/api/businesses');
 
-  inflightFetch = fetch('/api/members')
-    .then((res) => (res.ok ? res.json() : null))
-    .then((json) => {
-      if (!json?.data) return cachedMembers || [];
-      const communityMembers = (json.data || []).filter((m: any) => {
-        const name = (m.fullName || m.name || '').toLowerCase();
-        const role = (m.role || '').toLowerCase();
-        return !name.includes('admin') && !name.includes('एडमिन') && role !== 'admin';
-      });
-      cachedMembers = communityMembers;
-      cacheTime = Date.now();
-      return communityMembers;
-    })
-    .catch((err) => {
-      console.error('Failed to fetch directory members:', err);
-      return cachedMembers || [];
-    })
-    .finally(() => {
-      inflightFetch = null;
-    });
+export const fetchCommunityMembers = memberSwr.fetchList;
+export const invalidateCommunityMembersCache = memberSwr.invalidate;
+export const prefetchCommunityMembers = memberSwr.prefetch;
 
-  return inflightFetch;
-}
-
-export const invalidateCommunityMembersCache = () => {
-  cachedMembers = null;
-  cacheTime = 0;
-};
-
-export const prefetchCommunityMembers = () => {
-  fetchCommunityMembers().catch(() => {});
-};
+export const getCachedBusinesses = businessSwr.getSnapshot;
+export const fetchBusinesses = businessSwr.fetchList;
+export const prefetchBusinesses = businessSwr.prefetch;
 
 export interface FormattedDirectoryMember {
   id: string;
@@ -194,8 +195,8 @@ function formatDirectoryMember(
 
 // [GSA-DIR-F-HK-01.B: SWR Fetch, Progressive Slicing & Bilingual Search Hook]
 export function useDirectoryMembers(language: 'hi' | 'en') {
-  const [members, setMembers] = useState<any[]>(() => cachedMembers || []);
-  const [isLoading, setIsLoading] = useState(!cachedMembers);
+  const [members, setMembers] = useState<any[]>(() => memberSwr.getSnapshot() || []);
+  const [isLoading, setIsLoading] = useState(!memberSwr.getSnapshot());
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGotra, setSelectedGotraState] = useState('');
   const [selectedVillage, setSelectedVillageState] = useState('');
@@ -204,12 +205,12 @@ export function useDirectoryMembers(language: 'hi' | 'en') {
   useEffect(() => {
     let active = true;
     const load = (force = false) => {
-      if (!cachedMembers) setIsLoading(true);
+      if (!memberSwr.getSnapshot()) setIsLoading(true);
       fetchCommunityMembers(force)
         .then((list) => { if (active) setMembers(list); })
         .finally(() => { if (active) setIsLoading(false); });
     };
-    load(Boolean(cachedMembers && Date.now() - cacheTime >= CACHE_TTL_MS));
+    load(memberSwr.isStale());
     const onUpdated = () => load(true);
     window.addEventListener('gsa:members-updated', onUpdated);
     return () => { active = false; window.removeEventListener('gsa:members-updated', onUpdated); };

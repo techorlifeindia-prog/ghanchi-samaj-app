@@ -3,6 +3,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GHANCHI_GOTRAS = void 0;
 exports.toBilingualConsonantSkeleton = toBilingualConsonantSkeleton;
+exports.isSameFatherSkeleton = isSameFatherSkeleton;
 exports.isSameMemberIdentity = isSameMemberIdentity;
 exports.prepareBilingualQuery = prepareBilingualQuery;
 exports.scoreBilingualText = scoreBilingualText;
@@ -56,6 +57,17 @@ function toBilingualConsonantSkeleton(raw) {
         .replace(/[aeiou\u0900-\u097F\s\-_.()]/g, '');
 }
 const sameNameOrPrefix = (a, b, minLen = 4) => Boolean(a && b && (a === b || (Math.min(a.length, b.length) >= minLen && (a.startsWith(b) || b.startsWith(a)))));
+function isSameFatherSkeleton(f1, f2) {
+    if (!f1 || !f2)
+        return false;
+    if (f1 === f2)
+        return true;
+    const shorter = f1.length <= f2.length ? f1 : f2;
+    const longer = f1.length <= f2.length ? f2 : f1;
+    if (shorter.length >= 3)
+        return longer.startsWith(shorter);
+    return shorter.length === 2 && longer.startsWith(shorter) && longer.slice(2).startsWith('rm');
+}
 function isSameMemberIdentity(candidate, input) {
     const s1 = toBilingualConsonantSkeleton(candidate.fullName);
     const s2 = toBilingualConsonantSkeleton(input.name);
@@ -67,8 +79,7 @@ function isSameMemberIdentity(candidate, input) {
     const f1 = toBilingualConsonantSkeleton(candidate.fatherName);
     const f2 = toBilingualConsonantSkeleton(input.fatherName);
     if (f1 && f2) {
-        const fExactOrPrefix = f1 === f2 || (Math.min(f1.length, f2.length) >= 2 && (f1.startsWith(f2) || f2.startsWith(f1)));
-        if (!fExactOrPrefix)
+        if (!isSameFatherSkeleton(f1, f2))
             return false;
     }
     else if (f1 !== f2) {

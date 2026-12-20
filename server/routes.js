@@ -286,6 +286,56 @@ async function registerRoutes(app) {
         }
     });
     // API Admin Members
+    app.get("/api/businesses", async (_req, res) => {
+        try {
+            const data = await storage_1.storage.getAllBusinesses();
+            res.json({ success: true, data });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/businesses", async (req, res) => {
+        try {
+            const actor = actorFromReq(req);
+            const result = await storage_1.storage.saveMemberBusiness({ ...req.body, actorRole: actor.role });
+            res.json(result);
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.put("/api/businesses/:id", async (req, res) => {
+        try {
+            const result = await storage_1.storage.saveMemberBusiness({ ...req.body, id: req.params.id });
+            res.json(result);
+        }
+        catch (err) {
+            res.status(400).json({ success: false, error: err.message });
+        }
+    });
+    app.delete("/api/businesses/:id", async (req, res) => {
+        try {
+            const isExtra = req.query.extra === "1" || req.body?.isExtraShop === true;
+            const deleted = await storage_1.storage.deleteMemberBusiness(req.params.id, isExtra);
+            res.json({ success: deleted });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+    app.post("/api/admin/businesses/consolidate", async (req, res) => {
+        try {
+            if (req.headers["x-actor-role"] !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही मर्ज कर सकता है।" });
+            }
+            const result = await storage_1.storage.consolidateMultiShopMembers();
+            res.json({ success: true, ...result });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
     app.get("/api/admin/members", async (req, res) => {
         try {
             const members = await storage_1.storage.getAdminMembers();

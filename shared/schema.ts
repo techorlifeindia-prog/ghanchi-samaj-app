@@ -145,3 +145,14 @@ export const gotras = pgTable('gotras', {
   nameEn: varchar('name_en', { length: 80 }).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const memberBusinesses = pgTable('member_businesses', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  memberId: uuid('member_id').references(() => memberProfiles.id, { onDelete: 'cascade' }).notNull(),
+  businessName: varchar('business_name', { length: 180 }).notNull(),
+  category: varchar('category', { length: 80 }).default('').notNull(),
+  city: varchar('city', { length: 100 }).default('').notNull(),
+  address: text('address').default('').notNull(),
+  phone: varchar('phone', { length: 20 }).default('').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});

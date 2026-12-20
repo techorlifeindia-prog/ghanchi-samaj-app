@@ -244,3 +244,12 @@ body {
   padding-top: 0.08em;
   padding-bottom: 0.2em;
 }
+
+/* Prevent iOS Safari / iPhone Auto-Zoom on Input Focus (< 16px triggers zoom) */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

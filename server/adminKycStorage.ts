@@ -1,6 +1,6 @@
 // [GSA-ADM-B-STORAGE: Admin Member Management, KYC & Peer Vouch Storage]
-import { memberProfiles, kycVerifications, users, verificationVouches, announcements } from '../shared/schema';
-import { isSameMemberIdentity } from '../shared/types';
+import { memberProfiles, kycVerifications, users, verificationVouches, announcements, memberBusinesses } from '../shared/schema';
+import { isSameMemberIdentity, isSameFatherSkeleton, toBilingualConsonantSkeleton } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, desc } from 'drizzle-orm';
 
@@ -342,6 +342,20 @@ export class AdminKycStorage {
         );
         if (dup) {
           if (data.mergeIfDuplicate) {
+            const dupShop = String(dup.companyName || dup.professionDetails || dup.professionType || '').trim();
+            const inShop = String(data.companyName || data.occupation || '').trim();
+            const diffShop = Boolean(dupShop && inShop && toBilingualConsonantSkeleton(dupShop) !== toBilingualConsonantSkeleton(inShop));
+            const diffBranch = Boolean(dupShop && inShop && dup.currentCity && data.city && toBilingualConsonantSkeleton(dup.currentCity) !== toBilingualConsonantSkeleton(data.city));
+            if (diffShop || diffBranch) {
+              await this.addMemberShopIfNew(dup.id, {
+                businessName: inShop,
+                category: String(data.category || ''),
+                city: String(data.city || ''),
+                address: String(data.businessAddress || ''),
+                phone: cleanPhone,
+              });
+              return { ...formatAdminMemberDto(dup, userRecord.phoneNumber || '', userRecord.kycStatus, dup.fatherName || data.guardianName, userRecord.role, userRecord.email || data.email), _merged: true };
+            }
             const nonEmptyPatch = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== '' && v !== undefined && v !== null));
             const merged = await this.updateAdminMember(dup.id, nonEmptyPatch);
             return { ...merged, _merged: true };
@@ -644,5 +658,234 @@ export class AdminKycStorage {
       }
     }
     return { created, updated, errors };
+  }
+
+  // [GSA-BIZ-B-STORAGE-01: Multi-Business Shops & Safe Member Consolidation]
+  async addMemberShopIfNew(
+    memberId: string,
+    shop: { businessName: string; category?: string; city?: string; address?: string; phone?: string }
+  ): Promise<boolean> {
+    const title = String(shop.businessName || '').trim();
+    if (!isUuid(memberId) || !title) return false;
+    const [owner] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, memberId));
+    if (!owner) return false;
+    const existingExtras = await db.select().from(memberBusinesses).where(eq(memberBusinesses.memberId, memberId));
+
+    const sig = (t?: string | null, c?: string | null) => `${toBilingualConsonantSkeleton(t)}|${toBilingualConsonantSkeleton(c)}`;
+    const newSig = sig(title, shop.city);
+    const primarySig = sig(owner.companyName || owner.professionDetails || owner.professionType, owner.currentCity);
+    if (newSig === primarySig || existingExtras.some((e) => sig(e.businessName, e.city) === newSig)) {
+      return false;
+    }
+
+    await db.insert(memberBusinesses).values({
+      memberId,
+      businessName: title,
+      category: String(shop.category || '').trim(),
+      city: String(shop.city || '').trim(),
+      address: String(shop.address || '').trim(),
+      phone: cleanPhoneNum(shop.phone),
+    });
+    return true;
+  }
+
+  async getAllBusinesses(): Promise<any[]> {
+    const [profiles, allUsers, extraRows] = await Promise.all([
+      db.select({
+        id: memberProfiles.id, userId: memberProfiles.userId, fullName: memberProfiles.fullName,
+        fatherName: memberProfiles.fatherName, gender: memberProfiles.gender, paternalGotra: memberProfiles.paternalGotra,
+        nativeVillage: memberProfiles.nativeVillage, nativeDistrict: memberProfiles.nativeDistrict,
+        currentCity: memberProfiles.currentCity, currentAddress: memberProfiles.currentAddress,
+        companyName: memberProfiles.companyName, professionType: memberProfiles.professionType,
+        professionDetails: memberProfiles.professionDetails, guarantorPhone: memberProfiles.guarantorPhone,
+        verifiedAt: memberProfiles.verifiedAt,
+      }).from(memberProfiles),
+      db.select({ id: users.id, role: users.role, phoneNumber: users.phoneNumber, kycStatus: users.kycStatus }).from(users),
+      db.select().from(memberBusinesses),
+    ]);
+    const userById = new Map(allUsers.map((u) => [u.id, u]));
+    const profileById = new Map(profiles.map((p) => [p.id, p]));
+    const items: any[] = [];
+    const seenSig = new Set<string>();
+
+    const pushItem = (owner: any, shop: { id: string; isExtraShop: boolean; title: string; category: string; city: string; address: string; phone: string }) => {
+      const ownerName = (owner.fullName || '').trim();
+      const userRec = owner.userId ? userById.get(owner.userId) : null;
+      if (!shop.title || ['not specified', 'member', 'n/a'].includes(shop.title.toLowerCase())) return;
+      if (ownerName.toLowerCase().includes('admin') || ownerName.includes('एडमिन') || userRec?.role === 'admin') return;
+      const sig = `${owner.id}|${toBilingualConsonantSkeleton(shop.title)}|${toBilingualConsonantSkeleton(shop.city)}`;
+      if (seenSig.has(sig)) return;
+      seenSig.add(sig);
+
+      items.push({
+        id: shop.id,
+        memberId: owner.id,
+        isExtraShop: shop.isExtraShop,
+        title: shop.title,
+        ownerName,
+        fatherName: stripGuardianPrefix(owner.fatherName),
+        gotra: owner.paternalGotra || '',
+        gender: owner.gender || 'M',
+        nativeVillage: owner.nativeVillage || '',
+        nativeDistrict: owner.nativeDistrict || '',
+        category: shop.category,
+        city: shop.city,
+        address: shop.address,
+        phone: cleanPhoneNum(shop.phone) || cleanPhoneNum(userRec?.phoneNumber) || cleanPhoneNum(owner.guarantorPhone),
+        verified: userRec?.kycStatus === 'verified' || Boolean(owner.verifiedAt),
+      });
+    };
+
+    for (const m of profiles) {
+      const title = (m.companyName || m.professionDetails || m.professionType || '').trim();
+      if (!title) continue;
+      pushItem(m, {
+        id: m.id,
+        isExtraShop: false,
+        title,
+        category: m.companyName && m.professionType && m.professionType !== m.companyName ? m.professionType : '',
+        city: (m.currentCity || '').trim(),
+        address: (m.currentAddress || '').trim(),
+        phone: '',
+      });
+    }
+
+    for (const b of extraRows) {
+      const owner = profileById.get(b.memberId);
+      if (!owner) continue;
+      pushItem(owner, {
+        id: b.id,
+        isExtraShop: true,
+        title: (b.businessName || '').trim(),
+        category: (b.category || '').trim(),
+        city: (b.city || '').trim(),
+        address: (b.address || '').trim(),
+        phone: (b.phone || '').trim(),
+      });
+    }
+
+    const countByMember = new Map<string, number>();
+    for (const it of items) countByMember.set(it.memberId, (countByMember.get(it.memberId) || 0) + 1);
+    return items.map((it) => ({ ...it, branchCount: countByMember.get(it.memberId) || 1 }));
+  }
+
+  async saveMemberBusiness(data: any): Promise<any> {
+    const title = String(data.title || data.businessName || '').trim();
+    const ownerName = String(data.owner || data.name || '').trim();
+    const city = String(data.city || '').trim();
+    const address = String(data.businessAddress || data.address || '').trim();
+    const category = String(data.category || '').trim();
+    const phone = cleanPhoneNum(data.phone);
+    if (!title) throw new Error('व्यवसाय का नाम आवश्यक है।');
+
+    if (isUuid(data.id) && data.isExtraShop) {
+      const [updated] = await db.update(memberBusinesses).set({ businessName: title, category, city, address, phone }).where(eq(memberBusinesses.id, data.id)).returning();
+      if (!updated) throw new Error('Business not found');
+      return { success: true, data: updated };
+    }
+    if (isUuid(data.id) && !data.isExtraShop) {
+      const [updated] = await db.update(memberProfiles).set({ companyName: title, professionDetails: title, professionType: category || title, currentCity: city, currentAddress: address }).where(eq(memberProfiles.id, data.id)).returning();
+      if (!updated) throw new Error('Member not found');
+      return { success: true, data: updated };
+    }
+
+    const profiles = await db.select().from(memberProfiles);
+    const allUsers = await db.select().from(users);
+    const phoneByUid = new Map(allUsers.map((u) => [u.id, cleanPhoneNum(u.phoneNumber)]));
+    let owner = isUuid(data.memberId) ? profiles.find((p) => p.id === data.memberId) : undefined;
+    if (!owner && ownerName) {
+      owner = profiles.find((p) =>
+        isSameMemberIdentity({ ...p, phone: p.userId ? phoneByUid.get(p.userId) : '' }, { name: ownerName, fatherName: data.guardianName, village: data.village, gotra: data.gotra, phone })
+      ) || (phone.length === 10 ? profiles.find((p) => p.userId && phoneByUid.get(p.userId) === phone && toBilingualConsonantSkeleton(p.fullName) === toBilingualConsonantSkeleton(ownerName)) : undefined);
+    }
+
+    if (owner) {
+      const hasPrimary = Boolean((owner.companyName || owner.professionDetails || '').trim());
+      if (hasPrimary) {
+        await this.addMemberShopIfNew(owner.id, { businessName: title, category, city, address, phone });
+      } else {
+        await db.update(memberProfiles).set({ companyName: title, professionDetails: title, professionType: category || title, currentCity: city, currentAddress: address }).where(eq(memberProfiles.id, owner.id));
+      }
+      return { success: true, memberId: owner.id };
+    }
+
+    const created = await this.createAdminMember({ name: ownerName, companyName: title, occupation: title, category, city, businessAddress: address, phone, gotra: data.gotra || 'Bhati', actorRole: data.actorRole });
+    return { success: true, data: created };
+  }
+
+  async deleteMemberBusiness(id: string, isExtraShop: boolean): Promise<boolean> {
+    if (!isUuid(id)) return false;
+    if (isExtraShop) {
+      await db.delete(memberBusinesses).where(eq(memberBusinesses.id, id));
+      return true;
+    }
+    await db.update(memberProfiles).set({ companyName: '', professionDetails: '', professionType: '', currentAddress: '' }).where(eq(memberProfiles.id, id));
+    return true;
+  }
+
+  async consolidateMultiShopMembers(): Promise<{ mergedMembers: number; addedShops: number }> {
+    const [profiles, allUsers] = await Promise.all([db.select().from(memberProfiles), db.select().from(users)]);
+    const phoneByUid = new Map(allUsers.map((u) => [u.id, cleanPhoneNum(u.phoneNumber)]));
+    const groups = new Map<string, any[]>();
+
+    for (const m of profiles) {
+      const n = toBilingualConsonantSkeleton(m.fullName);
+      const f = toBilingualConsonantSkeleton(m.fatherName);
+      if (n.length < 3 || f.length < 2) continue;
+      const v = toBilingualConsonantSkeleton(m.nativeVillage);
+      const g = toBilingualConsonantSkeleton(m.paternalGotra);
+      const key = `${n}|${v}|${g}`;
+      const list = groups.get(key);
+      if (list) list.push(m);
+      else groups.set(key, [m]);
+    }
+
+    let mergedMembers = 0;
+    let addedShops = 0;
+    const deletedIds = new Set<string>();
+
+    for (const arr of groups.values()) {
+      if (arr.length < 2) continue;
+      arr.sort((a, b) => (a.parentId || a.spouseId ? 0 : 1) - (b.parentId || b.spouseId ? 0 : 1));
+      const primary = arr[0];
+      if (deletedIds.has(primary.id)) continue;
+
+      for (let i = 1; i < arr.length; i++) {
+        const extra = arr[i];
+        if (deletedIds.has(extra.id)) continue;
+        const g1 = toBilingualConsonantSkeleton(primary.paternalGotra);
+        const g2 = toBilingualConsonantSkeleton(extra.paternalGotra);
+        if (g1 && g2 && g1 !== g2) continue;
+        if (!isSameFatherSkeleton(toBilingualConsonantSkeleton(primary.fatherName), toBilingualConsonantSkeleton(extra.fatherName))) continue;
+
+        const s1 = toBilingualConsonantSkeleton(primary.companyName || primary.professionDetails);
+        const s2 = toBilingualConsonantSkeleton(extra.companyName || extra.professionDetails);
+        const c1 = toBilingualConsonantSkeleton(primary.currentCity);
+        const c2 = toBilingualConsonantSkeleton(extra.currentCity);
+        if (!s1 || !s2 || (s1 === s2 && (!c1 || !c2 || c1 === c2))) continue;
+
+        const inserted = await this.addMemberShopIfNew(primary.id, {
+          businessName: String(extra.companyName || extra.professionDetails || '').trim(),
+          category: String(extra.professionType || '').trim(),
+          city: String(extra.currentCity || '').trim(),
+          address: String(extra.currentAddress || '').trim(),
+          phone: extra.userId ? phoneByUid.get(extra.userId) : '',
+        });
+        if (inserted) addedShops++;
+
+        const patch: any = {};
+        if (!primary.parentId && extra.parentId) patch.parentId = extra.parentId;
+        if (!primary.spouseId && extra.spouseId) { patch.spouseId = extra.spouseId; patch.spouseName = extra.spouseName; }
+        if (!primary.photoUrl && extra.photoUrl) patch.photoUrl = extra.photoUrl;
+        if (Object.keys(patch).length > 0) await db.update(memberProfiles).set(patch).where(eq(memberProfiles.id, primary.id));
+
+        await db.update(memberProfiles).set({ parentId: primary.id }).where(eq(memberProfiles.parentId, extra.id));
+        await db.update(memberProfiles).set({ spouseId: primary.id }).where(eq(memberProfiles.spouseId, extra.id));
+        await db.delete(memberProfiles).where(eq(memberProfiles.id, extra.id));
+        deletedIds.add(extra.id);
+        mergedMembers++;
+      }
+    }
+    return { mergedMembers, addedShops };
   }
 }

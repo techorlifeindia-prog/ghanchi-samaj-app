@@ -1,19 +1,57 @@
 // [GSA-BIZ-F-PG: Community Business Directory Page Connected to Live Member DB]
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, ChevronDown, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Edit3 } from 'lucide-react';
+import { Briefcase, ChevronDown, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Edit3, Trash2 } from 'lucide-react';
 import { prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { formatVillage, formatDistrict, formatCity, formatNameWithGotra, capitalizeWords } from '../data/locationGotraData';
-import { fetchCommunityMembers } from '../hooks/useDirectoryMembers';
+import { fetchBusinesses, getCachedBusinesses } from '../hooks/useDirectoryMembers';
 
 interface BusinessItem {
-  id: string; title: string; owner: string; rawOwner: string; category: string;
-  city: string; address: string; placeLabel: string; nativeLabel: string; phone: string; verified: boolean;
+  id: string; memberId: string; isExtraShop: boolean; branchCount: number;
+  title: string; owner: string; rawOwner: string; fatherName: string; category: string;
+  city: string; nativeVillage: string; address: string; placeLabel: string; nativeLabel: string; phone: string; verified: boolean;
 }
+
+const formatBusinessItems = (list: any[], language: 'hi' | 'en'): BusinessItem[] => {
+  const isHi = language === 'hi';
+  const collator = new Intl.Collator(isHi ? 'hi' : 'en', { sensitivity: 'base' });
+  return list
+    .map((b: any) => {
+      const rawCity = (b.city || '').trim();
+      const city = formatCity(rawCity, language);
+      const address = (b.address || '').trim();
+      const lower = address.toLowerCase();
+      const hasCity = (city && lower.includes(city.toLowerCase())) || (rawCity && lower.includes(rawCity.toLowerCase()));
+      const rawOwner = capitalizeWords((b.ownerName || '').trim());
+      const namedOwner = formatNameWithGotra(rawOwner, b.gotra, language);
+      const prefix = b.gender === 'F' ? (isHi ? 'श्रीमती ' : 'Smt. ') : (isHi ? 'श्री ' : 'Shri ');
+      const hasPrefix = /^(श्री|श्रीमती|shri|smt\.?)/i.test(namedOwner);
+      const nativeVillage = b.nativeVillage ? formatVillage(b.nativeVillage, language) : '';
+      return {
+        id: b.id,
+        memberId: b.memberId || b.id,
+        isExtraShop: Boolean(b.isExtraShop),
+        branchCount: Number(b.branchCount || 1),
+        title: b.title,
+        owner: b.verified && !hasPrefix ? `${prefix}${namedOwner}` : namedOwner,
+        rawOwner,
+        fatherName: String(b.fatherName || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim(),
+        category: b.category || (isHi ? 'सत्यापित व्यापार' : 'Samaj Enterprise'),
+        city,
+        nativeVillage,
+        address,
+        placeLabel: [address, hasCity ? '' : city].filter(Boolean).join(', '),
+        nativeLabel: [nativeVillage, b.nativeDistrict ? formatDistrict(b.nativeDistrict, language) : ''].filter(Boolean).join(', '),
+        phone: cleanDigits(b.phone),
+        verified: Boolean(b.verified),
+      };
+    })
+    .sort((a, b) => collator.compare(a.title, b.title));
+};
 
 const CATEGORIES = [
   'समाज व्यवसाय (General Business)', 'उद्योग / मैन्युफैक्चरिंग (Industries)',
@@ -31,21 +69,27 @@ export const Business: React.FC = () => {
   const { confirmAction } = useConfirm();
   const isHi = language === 'hi';
 
-  const [businesses, setBusinesses] = useState<BusinessItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [businesses, setBusinesses] = useState<BusinessItem[]>(() => {
+    const snap = getCachedBusinesses();
+    return snap ? formatBusinessItems(snap, language) : [];
+  });
+  const [isLoading, setIsLoading] = useState(!getCachedBusinesses());
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCity, setSelectedCity] = useState('');
+  const [selectedCity, setSelectedCityState] = useState('');
+  const [selectedVillage, setSelectedVillageState] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(40);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingBiz, setEditingBiz] = useState<BusinessItem | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState({ title: '', owner: user?.name || '', category: CATEGORIES[0], city: '', address: '', phone: cleanDigits(user?.mobile) });
 
   const openModal = (b?: BusinessItem) => {
+    setEditingBiz(b || null);
     setForm({
       title: b?.title || '',
       owner: b?.rawOwner || user?.name || '',
-      category: CATEGORIES[0],
+      category: b?.category && CATEGORIES.includes(b.category) ? b.category : CATEGORIES[0],
       city: b?.city || '',
       address: b?.address || '',
       phone: b?.phone || cleanDigits(user?.mobile),
@@ -55,38 +99,8 @@ export const Business: React.FC = () => {
 
   const loadBusinesses = async (force = false) => {
     try {
-      const list = await fetchCommunityMembers(force);
-      const items: BusinessItem[] = list
-        .filter((m: any) => {
-          const raw = (m.companyName || m.professionDetails || m.professionType || '').trim();
-          return raw && !['not specified', 'member', 'n/a'].includes(raw.toLowerCase());
-        })
-        .map((m: any) => {
-          const title = (m.companyName || m.professionDetails || m.professionType || '').trim();
-          const rawCity = (m.currentCity || '').trim();
-          const city = formatCity(rawCity, language);
-          const address = (m.currentAddress || '').trim();
-          const lower = address.toLowerCase();
-          const hasCity = (city && lower.includes(city.toLowerCase())) || (rawCity && lower.includes(rawCity.toLowerCase()));
-          const rawOwner = capitalizeWords((m.fullName || '').trim());
-          const namedOwner = formatNameWithGotra(rawOwner, m.paternalGotra, language);
-          const prefix = m.gender === 'F' ? (isHi ? 'श्रीमती ' : 'Smt. ') : (isHi ? 'श्री ' : 'Shri ');
-          const hasPrefix = /^(श्री|श्रीमती|shri|smt\.?)/i.test(namedOwner);
-          return {
-            id: m.id,
-            title,
-            owner: m.kycStatus === 'verified' && !hasPrefix ? `${prefix}${namedOwner}` : namedOwner,
-            rawOwner,
-            category: m.companyName && m.professionType && m.professionType !== m.companyName ? m.professionType : (isHi ? 'सत्यापित व्यापार' : 'Samaj Enterprise'),
-            city,
-            address,
-            placeLabel: [address, hasCity ? '' : city].filter(Boolean).join(', '),
-            nativeLabel: [m.nativeVillage ? formatVillage(m.nativeVillage, language) : '', m.nativeDistrict ? formatDistrict(m.nativeDistrict, language) : ''].filter(Boolean).join(', '),
-            phone: cleanDigits(m.phone),
-            verified: m.kycStatus === 'verified',
-          };
-        });
-      setBusinesses(items);
+      const list = await fetchBusinesses(force);
+      setBusinesses(formatBusinessItems(list, language));
     } catch (err) {
       console.error('Failed to load businesses:', err);
     } finally {
@@ -94,27 +108,59 @@ export const Business: React.FC = () => {
     }
   };
 
-  useEffect(() => { loadBusinesses(); }, [language]);
-  useEffect(() => { setVisibleLimit(40); }, [searchQuery, selectedCity]);
+  useEffect(() => {
+    loadBusinesses();
+    const onUpdated = () => loadBusinesses(true);
+    window.addEventListener('gsa:members-updated', onUpdated);
+    return () => window.removeEventListener('gsa:members-updated', onUpdated);
+  }, [language]);
+  useEffect(() => { setVisibleLimit(40); }, [searchQuery, selectedCity, selectedVillage]);
 
-  const cityOptions = useMemo(() => Array.from(new Set(businesses.map((b) => b.city).filter(Boolean))), [businesses]);
+  const loc = isHi ? 'hi' : 'en';
+  const collator = useMemo(() => new Intl.Collator(loc, { sensitivity: 'base' }), [loc]);
+  const cityOptions = useMemo(() => {
+    const pool = selectedVillage ? businesses.filter((b) => b.nativeVillage === selectedVillage) : businesses;
+    return Array.from(new Set(pool.map((b) => b.city).filter(Boolean))).sort((a, b) => collator.compare(a, b));
+  }, [businesses, selectedVillage, collator]);
+
+  const villageOptions = useMemo(() => {
+    const pool = selectedCity ? businesses.filter((b) => b.city === selectedCity) : businesses;
+    return Array.from(new Set(pool.map((b) => b.nativeVillage).filter(Boolean))).sort((a, b) => collator.compare(a, b));
+  }, [businesses, selectedCity, collator]);
+
+  const setSelectedCity = (nextCity: string) => {
+    setSelectedCityState(nextCity);
+    if (nextCity && selectedVillage && !businesses.some((b) => b.city === nextCity && b.nativeVillage === selectedVillage)) {
+      setSelectedVillageState('');
+    }
+  };
+
+  const setSelectedVillage = (nextVillage: string) => {
+    setSelectedVillageState(nextVillage);
+    if (nextVillage && selectedCity && !businesses.some((b) => b.nativeVillage === nextVillage && b.city === selectedCity)) {
+      setSelectedCityState('');
+    }
+  };
+
   const filtered = useMemo(() => {
-    const byCity = businesses.filter((b) => !selectedCity || b.city === selectedCity);
+    const base = (!selectedCity && !selectedVillage)
+      ? businesses
+      : businesses.filter((b) => (!selectedCity || b.city === selectedCity) && (!selectedVillage || b.nativeVillage === selectedVillage));
     const pq = prepareBilingualQuery(searchQuery);
-    if (!pq) return byCity;
-    return byCity
+    if (!pq) return base;
+    return base
       .map((b) => ({
         b,
         score: scoreBilingualFields(pq, {
           primary: [b.title, b.owner, b.rawOwner],
-          secondary: [b.city, b.address],
+          secondary: [b.fatherName, b.city, b.address],
           meta: [b.nativeLabel, b.phone],
         }),
       }))
       .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)
+      .sort((a, b) => b.score - a.score || collator.compare(a.b.title, b.b.title))
       .map((x) => x.b);
-  }, [businesses, searchQuery, selectedCity]);
+  }, [businesses, searchQuery, selectedCity, selectedVillage, collator]);
   const visibleBusinesses = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
   const hasMoreBiz = visibleLimit < filtered.length;
 
@@ -141,26 +187,53 @@ export const Business: React.FC = () => {
 
     setIsSaving(true);
     try {
-      const isSelf = Boolean(user?.id && /^[0-9a-f-]{36}$/i.test(user.id) && form.owner.trim().toLowerCase() === (user.name || '').trim().toLowerCase());
-      const res = await fetch(isSelf ? `/api/admin/members/${user!.id}` : '/api/admin/members', {
-        method: isSelf ? 'PUT' : 'POST',
+      const isEdit = Boolean(editingBiz?.id);
+      const res = await fetch(isEdit ? `/api/businesses/${editingBiz!.id}` : '/api/businesses', {
+        method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: form.owner.trim(), companyName: form.title.trim(), occupation: form.title.trim(),
-          category: form.category, city: form.city.trim(), businessAddress: form.address.trim(),
-          phone: cleanDigits(form.phone), gotra: user?.gotra || 'Bhati',
+          memberId: editingBiz?.memberId || (user?.id && /^[0-9a-f-]{36}$/i.test(user.id) ? user.id : undefined),
+          isExtraShop: editingBiz?.isExtraShop || false,
+          owner: form.owner.trim(),
+          name: form.owner.trim(),
+          title: form.title.trim(),
+          category: form.category,
+          city: form.city.trim(),
+          businessAddress: form.address.trim(),
+          phone: cleanDigits(form.phone),
+          gotra: user?.gotra || 'Bhati',
         }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Failed to save');
       await loadBusinesses(true);
       window.dispatchEvent(new CustomEvent('gsa:members-updated'));
-      showToast(isHi ? '✨ व्यवसाय सफलतापूर्वक जुड़ गया!' : '✨ Business saved!', 'success');
+      showToast(isHi ? '✨ व्यवसाय सफलतापूर्वक सुरक्षित हो गया!' : '✨ Business saved!', 'success');
       setIsAddOpen(false);
     } catch (err: any) {
       showToast(err.message || (isHi ? 'सेव करने में समस्या आई' : 'Save failed'), 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleDeleteShop = async (b: BusinessItem) => {
+    const ok = await confirmAction({
+      variant: 'delete',
+      title: isHi ? 'दुकान / व्यवसाय हटाएं?' : 'Delete Business?',
+      message: isHi ? `क्या आप "${b.title}" को व्यापार निर्देशिका से हटाना चाहते हैं? (सदस्य प्रोफ़ाइल सुरक्षित रहेगी)` : `Remove "${b.title}" from business directory?`,
+      confirmText: isHi ? 'हाँ, हटाएं' : 'Yes, Remove',
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/businesses/${b.id}?extra=${b.isExtraShop ? 1 : 0}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!data.success) throw new Error('Delete failed');
+      await loadBusinesses(true);
+      window.dispatchEvent(new CustomEvent('gsa:members-updated'));
+      showToast(isHi ? 'व्यवसाय हटा दिया गया' : 'Business removed', 'info');
+    } catch {
+      showToast(isHi ? 'हटाने में समस्या आई' : 'Delete failed', 'error');
     }
   };
 
@@ -188,19 +261,30 @@ export const Business: React.FC = () => {
               <p className="text-[10.5px] text-slate-500 font-semibold truncate">{isHi ? 'सदस्य प्रोफ़ाइल व डेटाबेस से स्वतः सिंक' : 'Auto-synced with verified profiles'}</p>
             </div>
           </div>
-          <button onClick={() => openModal()} className="ios-btn-gold text-slate-950 font-black px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 shadow-xs border border-amber-300 shrink-0 active:scale-95">
-            <Plus className="w-3.5 h-3.5 stroke-[3]" /><span>{isHi ? 'व्यवसाय जोड़ें' : 'Add Business'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(searchQuery || selectedCity || selectedVillage) && (
+              <button type="button" onClick={() => { setSearchQuery(''); setSelectedCityState(''); setSelectedVillageState(''); }} className="text-[10.5px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 px-2 py-1 rounded-xl border border-rose-200 flex items-center gap-1">
+                <X className="w-3 h-3" />{isHi ? 'हटाएँ' : 'Reset'}
+              </button>
+            )}
+            <button onClick={() => openModal()} className="ios-btn-gold text-slate-950 font-black px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 shadow-xs border border-amber-300 shrink-0 active:scale-95">
+              <Plus className="w-3.5 h-3.5 stroke-[3]" /><span>{isHi ? 'व्यवसाय जोड़ें' : 'Add Business'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div className="relative sm:col-span-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="relative col-span-2">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={isHi ? 'व्यापार, फर्म या मालिक खोजें...' : 'Search business, firm or owner...'} className="w-full bg-white/85 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={isHi ? 'व्यापार, फर्म, पिता या मालिक खोजें...' : 'Search business, father or owner...'} className="w-full bg-white/85 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
-          <select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} className="bg-white/85 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} className="col-span-1 bg-white/85 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 truncate">
             <option value="">{isHi ? 'सभी शहर' : 'All Cities'}</option>
             {cityOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select value={selectedVillage} onChange={(e) => setSelectedVillage(e.target.value)} className="col-span-1 bg-white/85 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 truncate">
+            <option value="">{isHi ? 'सभी मूल गाँव' : 'All Villages'}</option>
+            {villageOptions.map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </div>
       </div>
@@ -217,14 +301,26 @@ export const Business: React.FC = () => {
             <div key={b.id} className="ios-glass-card p-4 space-y-2.5 hover:border-emerald-400 transition-all">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-black text-sm sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                  {b.branchCount > 1 && (
+                    <span className="inline-flex items-center gap-0.5 bg-blue-50 text-blue-700 border border-blue-200 text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full">
+                      🏪 {b.branchCount} {isHi ? 'दुकानें' : 'Shops'}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
                     {b.verified && <ShieldCheck className="w-3 h-3 text-emerald-600" />}{b.category}
                   </span>
-                  {(user?.id === b.id || (cleanDigits(user?.mobile) && cleanDigits(user?.mobile) === b.phone)) && (
-                    <button type="button" onClick={() => openModal(b)} className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200" title={isHi ? 'व्यवसाय संपादित करें' : 'Edit Business'}>
-                      <Edit3 className="w-3 h-3" />
-                    </button>
+                  {(isAdminRole(user?.role) || user?.id === b.memberId || (cleanDigits(user?.mobile) && cleanDigits(user?.mobile) === b.phone)) && (
+                    <>
+                      <button type="button" onClick={() => openModal(b)} className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200" title={isHi ? 'व्यवसाय संपादित करें' : 'Edit Business'}>
+                        <Edit3 className="w-3 h-3" />
+                      </button>
+                      {b.isExtraShop && (
+                        <button type="button" onClick={() => handleDeleteShop(b)} className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200" title={isHi ? 'अतिरिक्त दुकान हटाएं' : 'Remove Branch'}>
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -236,9 +332,13 @@ export const Business: React.FC = () => {
                     <span>{isHi ? `व्यापार स्थान: ${b.placeLabel}` : `Business Place: ${b.placeLabel}`}</span>
                   </p>
                 )}
-                <p className="flex items-center gap-1.5 text-slate-600">
-                  <User className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span className="truncate">{isHi ? 'मालिक:' : 'Owner:'} <strong className="text-slate-900">{b.owner}</strong>{b.nativeLabel ? ` (${b.nativeLabel})` : ''}</span>
+                <p className="flex items-start gap-1.5 text-slate-600 leading-normal">
+                  <User className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    {isHi ? 'मालिक:' : 'Owner:'} <strong className="text-slate-900">{b.owner}</strong>
+                    {b.fatherName && <span className="text-slate-700"> ({isHi ? 'सुपुत्र:' : 'S/o'} {b.fatherName})</span>}
+                    {b.nativeLabel ? <span className="text-slate-500"> • {b.nativeLabel}</span> : ''}
+                  </span>
                 </p>
               </div>
 
