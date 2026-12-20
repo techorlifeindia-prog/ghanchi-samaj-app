@@ -29,9 +29,10 @@ export function computeOwnFamilyScope(
   const phoneUsers = cleanPhone
     ? allUsers.filter((u) => cleanPhoneNum(u.phoneNumber) === cleanPhone).map((u) => u.id)
     : [];
-  const selfMember = allMembers.find((m) =>
+  const selfCandidates = allMembers.filter((m) =>
     (isUuid(actorUserId) && m.userId === actorUserId) || (m.userId && phoneUsers.includes(m.userId))
-  ) || null;
+  );
+  const selfMember = selfCandidates.find((m) => Boolean(m.parentId || m.spouseId)) || selfCandidates[0] || null;
 
   const familyIds = new Set<string>();
   if (!selfMember) return { isAdmin: false, selfMember: null, familyIds };

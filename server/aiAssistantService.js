@@ -25,7 +25,8 @@ function computeOwnFamilyScope(allMembers, allUsers, allRelations, actorRole = '
     const phoneUsers = cleanPhone
         ? allUsers.filter((u) => (0, adminKycStorage_1.cleanPhoneNum)(u.phoneNumber) === cleanPhone).map((u) => u.id)
         : [];
-    const selfMember = allMembers.find((m) => ((0, adminKycStorage_1.isUuid)(actorUserId) && m.userId === actorUserId) || (m.userId && phoneUsers.includes(m.userId))) || null;
+    const selfCandidates = allMembers.filter((m) => ((0, adminKycStorage_1.isUuid)(actorUserId) && m.userId === actorUserId) || (m.userId && phoneUsers.includes(m.userId)));
+    const selfMember = selfCandidates.find((m) => Boolean(m.parentId || m.spouseId)) || selfCandidates[0] || null;
     const familyIds = new Set();
     if (!selfMember)
         return { isAdmin: false, selfMember: null, familyIds };

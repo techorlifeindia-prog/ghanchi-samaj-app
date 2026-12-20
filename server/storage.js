@@ -671,6 +671,10 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             throw new Error('बायोडाटा डेटाबेस में सेव नहीं हो सका।');
         }
     }
+    async pickPrimaryProfile(userId) {
+        const rows = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userId));
+        return rows.find((p) => Boolean(p.parentId || p.spouseId)) || rows[0] || null;
+    }
     async getMemberByContact(contact) {
         try {
             if (!contact)
@@ -688,18 +692,18 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 else {
                     [userRecord] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.eq)(schema_1.users.id, contact));
                     if (userRecord)
-                        [profile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
+                        profile = await this.pickPrimaryProfile(userRecord.id);
                 }
             }
             else if (contact.includes('@')) {
                 [userRecord] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.email, contact.trim().toLowerCase()));
                 if (userRecord)
-                    [profile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
+                    profile = await this.pickPrimaryProfile(userRecord.id);
             }
             else if (clean.length >= 8) {
                 [userRecord] = await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.phoneNumber, `%${clean}%`));
                 if (userRecord)
-                    [profile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
+                    profile = await this.pickPrimaryProfile(userRecord.id);
             }
             const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'techorlifeindia@gmail.com').trim().toLowerCase();
             const resolvedEmail = (userRecord?.email || (contact.includes('@') ? contact : '')).trim().toLowerCase();
@@ -754,7 +758,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id))
                 .returning();
         }
-        const [profile] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userRecord.id));
+        const profile = await this.pickPrimaryProfile(userRecord.id);
         if (profile && !isSuper && userRecord.kycStatus !== 'verified' && userRecord.kycStatus !== 'rejected' && profile.verificationMethod !== 'self_signup_pending') {
             [userRecord] = await db_1.db.update(schema_1.users).set({ kycStatus: 'verified' }).where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id)).returning();
             if (!profile.verifiedAt) {

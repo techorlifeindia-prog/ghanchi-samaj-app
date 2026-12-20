@@ -4,19 +4,33 @@ import { FamilyMember } from '../types/family';
 import { getActorHeaders, isAdminRole, UserSession } from '../context/AuthContext';
 import { calculateLineageGraph, computeGenerationMap } from '../utils/familyTreeGraph';
 
-// [GSA-FAM-F-HK-01.A: Shared Current User Node Matcher]
+// [GSA-FAM-F-HK-01.A: Strict Self Node Matcher (ID / UserID / 10-Digit Phone Only — Never Name Collision)]
+function findSelfNode(members: any[], user: UserSession | null): any | null {
+  if (!user || members.length === 0) return null;
+  const userPhone = (user.mobile || '').replace(/\D/g, '').slice(-10);
+  const preferLinked = (list: any[]) => list.find((m) => Boolean(m.parentId || m.spouseId)) || list[0] || null;
+
+  const byId = members.filter((m) => (m.id && user.id && m.id === user.id) || (m.id && user.memberId && m.id === user.memberId));
+  if (byId.length > 0) return preferLinked(byId);
+
+  if (userPhone.length === 10) {
+    const byPhone = members.filter((m) => (m.phone || '').replace(/\D/g, '').slice(-10) === userPhone);
+    if (byPhone.length > 0) return preferLinked(byPhone);
+  }
+
+  const byUserId = members.filter((m) => m.userId && user.id && m.userId === user.id);
+  return preferLinked(byUserId);
+}
+
 function matchesCurrentUser(member: any, user: UserSession | null): boolean {
   if (!user || !member) return false;
-  const userName = (user.name || '').trim().toLowerCase();
   const userPhone = (user.mobile || '').replace(/\D/g, '').slice(-10);
   const memberPhone = (member.phone || '').replace(/\D/g, '').slice(-10);
   return Boolean(
-    (member.userId && user.id && member.userId === user.id) ||
     (member.id && user.id && member.id === user.id) ||
     (member.id && user.memberId && member.id === user.memberId) ||
-    (userPhone.length === 10 && memberPhone === userPhone) ||
-    (userName && member.nameEn?.trim().toLowerCase() === userName) ||
-    (userName && member.nameHi?.trim().toLowerCase() === userName)
+    (member.userId && user.id && member.userId === user.id) ||
+    (userPhone.length === 10 && memberPhone === userPhone)
   );
 }
 
@@ -41,7 +55,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
 
         if (syncedMembers.length > 0) {
           const targetNode = targetMemberId ? syncedMembers.find((m: any) => m.id === targetMemberId) : null;
-          const selfNode = syncedMembers.find((m: any) => matchesCurrentUser(m, user));
+          const selfNode = findSelfNode(syncedMembers, user);
           setHistory(targetNode ? [targetNode.id] : selfNode ? [selfNode.id] : []);
         } else {
           setHistory([]);
@@ -314,7 +328,7 @@ export function useFamilyTree(user: UserSession | null, targetMemberId?: string)
     return ids;
   }, [members, user]);
 
-  const hasSelfNode = members.some((m: any) => matchesCurrentUser(m, user));
+  const hasSelfNode = Boolean(findSelfNode(members, user));
   const canManageFocus = isAdminRole(user?.role) || (!targetMemberId && !hasSelfNode && Boolean(user)) || Boolean(ownFamilyIds?.has(focusId));
 
   return {

@@ -689,6 +689,11 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
   }
 
+  private async pickPrimaryProfile(userId: string) {
+    const rows = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userId));
+    return rows.find((p) => Boolean(p.parentId || p.spouseId)) || rows[0] || null;
+  }
+
   async getMemberByContact(contact: string): Promise<any> {
     try {
       if (!contact) return null;
@@ -703,14 +708,14 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           if (p.userId) [userRecord] = await db.select().from(users).where(eq(users.id, p.userId));
         } else {
           [userRecord] = await db.select().from(users).where(eq(users.id, contact));
-          if (userRecord) [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+          if (userRecord) profile = await this.pickPrimaryProfile(userRecord.id);
         }
       } else if (contact.includes('@')) {
         [userRecord] = await db.select().from(users).where(ilike(users.email, contact.trim().toLowerCase()));
-        if (userRecord) [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+        if (userRecord) profile = await this.pickPrimaryProfile(userRecord.id);
       } else if (clean.length >= 8) {
         [userRecord] = await db.select().from(users).where(ilike(users.phoneNumber, `%${clean}%`));
-        if (userRecord) [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+        if (userRecord) profile = await this.pickPrimaryProfile(userRecord.id);
       }
 
       const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'techorlifeindia@gmail.com').trim().toLowerCase();
@@ -768,7 +773,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         .returning();
     }
 
-    const [profile] = await db.select().from(memberProfiles).where(eq(memberProfiles.userId, userRecord.id));
+    const profile = await this.pickPrimaryProfile(userRecord.id);
     if (profile && !isSuper && userRecord.kycStatus !== 'verified' && userRecord.kycStatus !== 'rejected' && profile.verificationMethod !== 'self_signup_pending') {
       [userRecord] = await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, userRecord.id)).returning();
       if (!profile.verifiedAt) {
