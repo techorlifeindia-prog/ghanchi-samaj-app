@@ -16,6 +16,7 @@ const schema_1 = require("../shared/schema");
 const storage_1 = require("./storage");
 const adminKycStorage_1 = require("./adminKycStorage");
 const locationStorage_1 = require("./locationStorage");
+const types_1 = require("../shared/types");
 // [GSA-BOT-B-SVC-00: Own-Family Graph Scope Resolver (Admin = All, Member = Connected Lineage Only)]
 function computeOwnFamilyScope(allMembers, allUsers, allRelations, actorRole = 'member', actorUserId, actorPhone) {
     if (ADMIN_ROLES.includes(actorRole)) {
@@ -110,7 +111,7 @@ const ORLIFE_AI_HUB_URL = (process.env.AI_HUB_URL || 'https://api.orlifeindia.co
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
 const STOP_WORDS = /\b(ki|ka|ke|ko|se|me|mein|hai|he|ho|gai|gayi|hua|hui|abhi|kitne|kitni|total|members|member|details|number|mobile|status|update|karo|kare|batao|btayo|dikhao|search|find|add|new|user|sagai|shadi|vivah|married|engaged|unmarried|gotra|gav|gaon|village|patti|kyc|notice|please)\b/gi;
 // [GSA-BOT-B-SVC-01: Live Database Context Builder]
-function buildLiveContext(msg, activeMembers, userById, allBusinesses, locData, matList, notices, scope) {
+function buildLiveContext(msg, activeMembers, userById, allBusinesses, directoryBusinesses, locData, matList, notices, scope) {
     const bizByMember = new Map();
     const addBiz = (mid, b) => {
         if (!mid)
@@ -193,8 +194,16 @@ function buildLiveContext(msg, activeMembers, userById, allBusinesses, locData, 
         ? activeMembers.filter((m) => scope.familyIds.has(m.id)).map((m) => formatMemberSummary(m, true)).join('\n')
         : '';
     const selfMemberLine = self ? formatMemberSummary(self, true) : 'None';
+    const cityBizCounts = new Map();
+    for (const b of directoryBusinesses) {
+        const c = String(b.city || '').trim();
+        if (c)
+            cityBizCounts.set(c, (cityBizCounts.get(c) || 0) + 1);
+    }
+    const topBizCities = Array.from(cityBizCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([c, n]) => `${c}:${n}`).join(', ');
     return `LIVE DB STATS:
 - Total Members: ${activeMembers.length} (Verified: ${verifiedCount}, Pending: ${activeMembers.length - verifiedCount})
+- Total Samaj Businesses: ${directoryBusinesses.length} (Top Cities: ${topBizCities || 'None'})
 - Pattis (${locData.pattis.length}): ${pattiSummary || 'None'}
 - Gotras (${locData.gotras.length}): ${gotraCounts}
 - Villages (${locData.villages.length}): ${villageCounts}
@@ -227,7 +236,7 @@ Return STRICT valid JSON only:
 }
 Rules:
 - Language: reply MUST be written strictly in ${language === 'hi' ? 'natural Hindi Devanagari script (e.g. "आपका नाम Bheru है।", NOT Roman Hindi sentences)' : 'English'}, keeping "reply" concise (max 2-3 short sentences).
-- CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (for example, NEVER write "बheru" or "बabulal"). Keep names stored in English cleanly in Title Case (e.g. "Bheru", "Nenaram") OR in pure Devanagari ("भेरू"), never half-and-half!
+- CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (e.g., NEVER write "बheru") and NEVER distort English DB names into odd Hindi spellings (e.g., write "Madhav" cleanly, NEVER "मद्धव"!). Keep English DB names in exact Title Case ("Madhav", "Bheru", "Gaurv", "Nenaram").
 - Formatting: do NOT wrap names in raw Markdown stars unless bolding a short label cleanly.
 - If the user asks about themselves, their business, ID, or family ("mera name kya he?", "meri id?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (use "memberCode" like "GHS-205B" for ID — NEVER expose internal UUIDs!). Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
 - Use intent="UPDATE_PROFILE" whenever the user asks to update age ("उम्र/age 35"), blood group, education, city, occupation, or nanihal for themselves ("meri / मेरी / apni" -> use Self Member's id & name!) or their family member. Put ONLY the fields being updated inside "updates". Never refuse updating age/profile for Self Member!
@@ -348,6 +357,84 @@ function tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi) {
             payload: { memberId: target.id, memberName: targetName, ...updates },
         },
     };
+}
+function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, directoryBusinesses, scope, isHi) {
+    const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    const prevUserMsgs = history.filter((h) => h.sender === 'user').slice(-2).map((h) => h.text || '');
+    const isShortFollowUp = /^(samaj|समाज|samaj ki|समाज की|naam|नाम|list|dikhao|बताओ|batao)\s*\??$/i.test(msg.trim());
+    const combined = isShortFollowUp && prevUserMsgs.length ? `${prevUserMsgs[prevUserMsgs.length - 1]} ${msg}` : msg;
+    // A. Named Family Member Grandparent / Parent Query (e.g. "madhav ki dadi ka name")
+    const relMatch = msg.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(dadi|दादी|dada|दादा|mata|माता|माँ|maa|pita|पिता|bhai|भाई|bahan|बहन)/i);
+    if (relMatch && !/^(mer[aei]|apn[aei]|samaj|hamar)/i.test(relMatch[1])) {
+        const qName = relMatch[1].toLowerCase();
+        const qSkel = (0, types_1.toBilingualConsonantSkeleton)(qName);
+        const pool = scope.isAdmin ? activeMembers : activeMembers.filter((m) => scope.familyIds.has(m.id));
+        const target = pool.find((m) => (m.fullName || '').toLowerCase().includes(qName) || (qSkel.length >= 3 && (0, types_1.toBilingualConsonantSkeleton)(m.fullName).includes(qSkel)));
+        if (target) {
+            const byId = new Map(activeMembers.map((m) => [m.id, m]));
+            const tParent = target.parentId ? byId.get(target.parentId) : null;
+            const tSpouse = target.spouseId ? byId.get(target.spouseId) : activeMembers.find((x) => x.spouseId === target.id);
+            const tP2 = tParent ? (tParent.spouseId ? byId.get(tParent.spouseId) : activeMembers.find((x) => x.spouseId === tParent.id)) : null;
+            const relWord = relMatch[2].toLowerCase();
+            const tName = toTitle(target.fullName);
+            if (/dadi|दादी|dada|दादा/.test(relWord)) {
+                const gp1 = tParent?.parentId ? byId.get(tParent.parentId) : null;
+                const gp2 = gp1 ? (gp1.spouseId ? byId.get(gp1.spouseId) : activeMembers.find((x) => x.spouseId === gp1.id)) : null;
+                const wantF = /dadi|दादी/.test(relWord);
+                const found = [gp1, gp2].find((g) => g && (wantF ? g.gender === 'F' : g.gender !== 'F'));
+                if (found)
+                    return { text: isHi ? `**${tName}** की ${wantF ? 'दादी' : 'दादा'} का नाम **${toTitle(found.fullName)}** है।` : `${tName}'s ${wantF ? 'grandmother' : 'grandfather'} is **${toTitle(found.fullName)}**.` };
+                if (!wantF && tParent?.fatherName)
+                    return { text: isHi ? `**${tName}** के दादा का नाम **${toTitle(tParent.fatherName)}** है।` : `${tName}'s grandfather is **${toTitle(tParent.fatherName)}**.` };
+            }
+            if (/mata|माता|माँ|maa|pita|पिता/.test(relWord)) {
+                const wantF = /mata|माता|माँ|maa/.test(relWord);
+                const found = [tParent, tP2].find((p) => p && (wantF ? p.gender === 'F' : p.gender !== 'F'));
+                const nm = found ? toTitle(found.fullName) : (!wantF ? toTitle(target.fatherName || '') : '');
+                if (nm)
+                    return { text: isHi ? `**${tName}** के ${wantF ? 'माता' : 'पिता'} का नाम **${nm}** है।` : `${tName}'s ${wantF ? 'mother' : 'father'} is **${nm}**.` };
+            }
+            if (/bhai|भाई|bahan|बहन/.test(relWord)) {
+                const pIds = new Set([tParent?.id, tP2?.id].filter(Boolean));
+                const wantF = /bahan|बहन/.test(relWord);
+                const sibs = activeMembers.filter((m) => m.id !== target.id && m.parentId && pIds.has(m.parentId) && (wantF ? m.gender === 'F' : m.gender !== 'F'));
+                if (sibs.length)
+                    return { text: isHi ? `**${tName}** के ${wantF ? 'बहनें' : 'भाई'}: **${sibs.map((s) => toTitle(s.fullName)).join(', ')}**` : `${tName}'s ${wantF ? 'sisters' : 'brothers'}: **${sibs.map((s) => toTitle(s.fullName)).join(', ')}**` };
+            }
+            if (tSpouse && /patni|पति|पत्नी/.test(relWord)) {
+                return { text: `**${tName}** → **${toTitle(tSpouse.fullName)}**` };
+            }
+        }
+    }
+    // B. Samaj Business Directory Count & City Shop Lookup (930+ accurate businesses)
+    if (/(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop)/i.test(combined) && !/(mer[aei]|apn[aei]|मेरी|मेरा)/i.test(combined)) {
+        const cleanTokens = combined.toLowerCase().replace(STOP_WORDS, ' ').split(/[\s,?!]+/).filter((w) => w.length >= 3 && !/^(dukan|dukane|दुकान|दुकानें|samaj|समाज|vyapar|vayapar|व्यापार|business|shop|kitni|kitne|naam|list|batao)$/.test(w));
+        const aliasMap = { delhi: 'दिल्ली', mumbai: 'मुंबई', pune: 'पुणे', surat: 'सूरत', bangalore: 'बैंगलोर', bengaluru: 'बैंगलोर', chennai: 'चेन्नई', jalore: 'जालोर', hyderabad: 'हैदराबाद' };
+        const matched = cleanTokens.length
+            ? directoryBusinesses.filter((b) => {
+                const bCity = String(b.city || '').toLowerCase();
+                const bSk = (0, types_1.toBilingualConsonantSkeleton)(b.city || '');
+                return cleanTokens.some((tok) => {
+                    const alias = aliasMap[tok] || tok;
+                    const tokSk = (0, types_1.toBilingualConsonantSkeleton)(alias);
+                    return bCity.includes(tok) || bCity.includes(alias) || (tokSk.length >= 4 && bSk.includes(tokSk));
+                });
+            })
+            : directoryBusinesses;
+        if (cleanTokens.length > 0 && matched.length > 0) {
+            const cityLabel = matched[0]?.city || cleanTokens[0];
+            const topList = matched.slice(0, 8).map((b) => `• **${b.title || b.businessName}** (${b.ownerName || '—'})`).join('\n');
+            return {
+                text: isHi
+                    ? `🏪 **${cityLabel}** में समाज के कुल **${matched.length} व्यवसाय/दुकानें** दर्ज हैं:\n${topList}${matched.length > 8 ? `\n...तथा ${matched.length - 8} और ('व्यापार' टैब में देखें)` : ''}`
+                    : `🏪 **${matched.length} Samaj businesses** in **${cityLabel}**:\n${topList}`,
+            };
+        }
+        if (cleanTokens.length === 0) {
+            return { text: isHi ? `🏪 समाज डायरेक्टरी में कुल **${directoryBusinesses.length} व्यवसाय/दुकानें** दर्ज हैं।` : `🏪 Total **${directoryBusinesses.length} businesses** registered.` };
+        }
+    }
+    return null;
 }
 // [GSA-BOT-B-SVC-03: Deterministic Self/Family Resolver & Rule Fallback Engine]
 function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi) {
@@ -486,11 +573,12 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const isAdmin = ADMIN_ROLES.includes(actorRole);
     const recentHistoryText = history.slice(-6).map((h) => h?.text || '').join(' ');
     const combinedSearchText = `${msg} ${recentHistoryText}`.trim();
-    const [allMembers, allUsers, allRelations, allBusinesses, locData, matList, allNotices] = await Promise.all([
+    const [allMembers, allUsers, allRelations, allBusinesses, directoryBusinesses, locData, matList, allNotices] = await Promise.all([
         db_1.db.select().from(schema_1.memberProfiles),
         db_1.db.select().from(schema_1.users),
         db_1.db.select().from(schema_1.familyRelations),
         db_1.db.select().from(schema_1.memberBusinesses),
+        storage_1.storage.getAllBusinesses(),
         locationStorage_1.locationStorage.getAllLocations(),
         storage_1.storage.getMatrimonialProfiles(),
         db_1.db.select().from(schema_1.announcements).orderBy((0, drizzle_orm_1.desc)(schema_1.announcements.createdAt)),
@@ -501,10 +589,13 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const directUpdateCard = tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi);
     if (directUpdateCard)
         return directUpdateCard;
+    const directBizOrTreeReply = tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, directoryBusinesses, scope, isHi);
+    if (directBizOrTreeReply)
+        return directBizOrTreeReply;
     const directSelfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
     if (directSelfReply)
         return directSelfReply;
-    const contextText = buildLiveContext(combinedSearchText, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope);
+    const contextText = buildLiveContext(combinedSearchText, activeMembers, userById, allBusinesses, directoryBusinesses, locData, matList, allNotices, scope);
     try {
         const ai = await queryGroqAI(msg, contextText, isAdmin, language, history);
         if (ai) {
