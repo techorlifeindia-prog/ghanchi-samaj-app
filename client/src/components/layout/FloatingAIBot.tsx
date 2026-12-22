@@ -12,7 +12,7 @@ export const FloatingAIBot: React.FC<FloatingAIBotProps> = ({ onClick }) => {
 
   return (
     // [GSA-NAV-F-FAB-01: WhatsApp Business Meta AI Style Smart Floating Button]
-    <div className="fixed bottom-20 right-4 sm:bottom-24 sm:right-6 lg:bottom-8 lg:right-8 z-40 select-none">
+    <div className="fixed bottom-[86px] right-4 sm:bottom-24 sm:right-6 lg:bottom-8 lg:right-8 z-40 select-none">
       <button
         id="floating-ai-btn"
         data-testid="floating-ai-btn"

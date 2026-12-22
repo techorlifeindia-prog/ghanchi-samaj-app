@@ -126,7 +126,7 @@ export function MainAppContent() {
         openLoginModal={handleOpenLoginModal}
       />
 
-      <main className={`flex-1 max-w-7xl w-full mx-auto px-[2px] ${activeTab === 'admin' ? 'py-1 pb-2' : 'py-2 pb-28'} lg:pb-10`}>
+      <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 ${activeTab === 'admin' ? 'py-1.5 pb-2' : 'py-3 pb-28'} lg:pb-10`}>
         {activeTab === 'home' && (
           <Home
             setActiveTab={setActiveTab}
