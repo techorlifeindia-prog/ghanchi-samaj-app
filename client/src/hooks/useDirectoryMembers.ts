@@ -62,6 +62,8 @@ const memberSwr = createSwrFetcher('/api/members', (rows) =>
   })
 );
 const businessSwr = createSwrFetcher('/api/businesses');
+const familyTreeSwr = createSwrFetcher('/api/family-tree/1');
+const matrimonySwr = createSwrFetcher('/api/matrimony');
 
 export const fetchCommunityMembers = memberSwr.fetchList;
 export const invalidateCommunityMembersCache = memberSwr.invalidate;
@@ -70,6 +72,14 @@ export const prefetchCommunityMembers = memberSwr.prefetch;
 export const getCachedBusinesses = businessSwr.getSnapshot;
 export const fetchBusinesses = businessSwr.fetchList;
 export const prefetchBusinesses = businessSwr.prefetch;
+
+export const getCachedFamilyTree = familyTreeSwr.getSnapshot;
+export const fetchFamilyTree = familyTreeSwr.fetchList;
+export const prefetchFamilyTree = familyTreeSwr.prefetch;
+
+export const getCachedMatrimony = matrimonySwr.getSnapshot;
+export const fetchMatrimony = matrimonySwr.fetchList;
+export const prefetchMatrimony = matrimonySwr.prefetch;
 
 export interface FormattedDirectoryMember {
   id: string;

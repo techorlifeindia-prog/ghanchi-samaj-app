@@ -23,14 +23,17 @@ interface HomeProps {
   onQuickSearch?: (tab: 'directory' | 'business', query: string) => void;
 }
 
+let cachedStats: { membersCount: number; villagesCount: number; matchesCount: number; businessesCount: number } | null = null;
+let cachedEvents: any[] | null = null;
+
 export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSearch }) => {
   // [GSA-HOM-F-PG-01: Live Community Stats, Member Profile & Announcements Fetch]
   const { t, language, formatGotra, formatVillage, formatDistrict, formatNameWithGotra } = useLanguage();
   const { user, role } = useAuth();
   const { showToast } = useToast();
   const isHi = language === 'hi';
-  const [stats, setStats] = useState({ membersCount: 0, villagesCount: 0, matchesCount: 0, businessesCount: 0, isLoading: true });
-  const [liveEvents, setLiveEvents] = useState<any[]>([]);
+  const [stats, setStats] = useState(() => cachedStats ? { ...cachedStats, isLoading: false } : { membersCount: 0, villagesCount: 0, matchesCount: 0, businessesCount: 0, isLoading: true });
+  const [liveEvents, setLiveEvents] = useState<any[]>(() => cachedEvents || []);
   const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
   const [quickQuery, setQuickQuery] = useState('');
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
@@ -39,12 +42,22 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   useEffect(() => {
     fetch('/api/community/stats')
       .then((r) => r.json())
-      .then((d) => { if (d.success && d.stats) setStats((prev) => ({ ...prev, ...d.stats, isLoading: false })); })
+      .then((d) => {
+        if (d.success && d.stats) {
+          cachedStats = { businessesCount: 0, ...d.stats };
+          setStats({ ...cachedStats!, isLoading: false });
+        }
+      })
       .catch(() => setStats((p) => ({ ...p, isLoading: false })));
 
     fetch('/api/announcements')
       .then((r) => r.json())
-      .then((d) => { if (d.success && Array.isArray(d.data)) setLiveEvents(d.data); })
+      .then((d) => {
+        if (d.success && Array.isArray(d.data)) {
+          cachedEvents = d.data;
+          setLiveEvents(d.data);
+        }
+      })
       .catch(() => {});
   }, []);
 

@@ -9,6 +9,7 @@ import { AddBiodataModal } from '../components/matrimony/AddBiodataModal';
 import { GotraExclusionPanel } from '../components/matrimony/GotraExclusionPanel';
 import { MatrimonialProfileCard } from '../components/matrimony/MatrimonialProfileCard';
 import { getMemberAvatar } from '../utils/avatarHelper';
+import { getCachedMatrimony, fetchMatrimony } from '../hooks/useDirectoryMembers';
 
 export const Matrimony: React.FC = () => {
   // [GSA-MAT-F-PG-01: State Management & Auto-synced User Gotra]
@@ -102,39 +103,43 @@ export const Matrimony: React.FC = () => {
     }
   }, [user?.gotra, user?.name]);
 
-  const [profiles, setProfiles] = useState<MatrimonyProfileItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const formatProfiles = (list: any[]): MatrimonyProfileItem[] =>
+    list.map((p: any) => ({
+      id: p.id,
+      name: p.name || 'Unknown',
+      age: p.age || 25,
+      height: p.height || "5'5\"",
+      education: p.education || 'N/A',
+      profession: p.profession || 'N/A',
+      company: p.company || '',
+      city: p.city || 'Unknown',
+      gotra: p.gotra || '',
+      nanihal: p.nanihal || '',
+      photo: getMemberAvatar(p.photo, p.gender, p.name),
+      status: p.status || 'Available',
+      verified: p.verified || false,
+      fatherName: p.fatherName || '',
+      motherName: p.motherName || '',
+    }));
+
+  const [profiles, setProfiles] = useState<MatrimonyProfileItem[]>(() => {
+    const snap = getCachedMatrimony();
+    return snap ? formatProfiles(snap) : [];
+  });
+  const [isLoading, setIsLoading] = useState(() => !getCachedMatrimony());
 
   useEffect(() => {
-    fetch('/api/matrimony')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.data) {
-          const formatted = data.data.map((p: any) => ({
-            id: p.id,
-            name: p.name || 'Unknown',
-            age: p.age || 25,
-            height: p.height || "5'5\"",
-            education: p.education || 'N/A',
-            profession: p.profession || 'N/A',
-            company: p.company || '',
-            city: p.city || 'Unknown',
-            gotra: p.gotra || '',
-            nanihal: p.nanihal || '',
-            photo: getMemberAvatar(p.photo, p.gender, p.name),
-            status: p.status || 'Available',
-            verified: p.verified || false,
-            fatherName: p.fatherName || '',
-            motherName: p.motherName || ''
-          }));
-          setProfiles(formatted);
-        }
-        setIsLoading(false);
-      })
-      .catch(err => {
-        console.error("Failed to fetch matrimony profiles:", err);
-        setIsLoading(false);
-      });
+    let active = true;
+    const load = (force = false) => {
+      fetchMatrimony(force)
+        .then((list) => { if (active && Array.isArray(list)) setProfiles(formatProfiles(list)); })
+        .catch((err) => console.error('Failed to fetch matrimony profiles:', err))
+        .finally(() => { if (active) setIsLoading(false); });
+    };
+    load(false);
+    const onUpdated = () => load(true);
+    window.addEventListener('gsa:members-updated', onUpdated);
+    return () => { active = false; window.removeEventListener('gsa:members-updated', onUpdated); };
   }, []);
 
   // [GSA-MAT-F-PG-02: Gotra Exclusion Filter Logic]

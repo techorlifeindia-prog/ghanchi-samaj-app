@@ -4,11 +4,31 @@ import express from 'express';
 import { registerRoutes } from './routes';
 import path from 'path';
 import fs from 'fs';
+import zlib from 'zlib';
 import cors from 'cors';
 
 const app = express();
 app.use(express.json());
 app.use(cors());
+
+// Built-in lightweight gzip compression for JSON APIs (cuts mobile payload ~75%)
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api') || !/\bgzip\b/i.test(req.headers['accept-encoding'] || '')) return next();
+  const origJson = res.json.bind(res);
+  res.json = (body: any) => {
+    const raw = JSON.stringify(body);
+    if (raw.length < 1024) return origJson(body);
+    zlib.gzip(raw, (err, buf) => {
+      if (err) return origJson(body);
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.send(buf);
+    });
+    return res;
+  };
+  next();
+});
 
 // [GSA-SRV-B-ENTRY-01: Health Check]
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

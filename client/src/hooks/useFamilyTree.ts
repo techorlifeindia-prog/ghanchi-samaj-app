@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { FamilyMember } from '../types/family';
 import { getActorHeaders, isAdminRole, UserSession } from '../context/AuthContext';
 import { calculateLineageGraph, computeGenerationMap } from '../utils/familyTreeGraph';
+import { getCachedFamilyTree, fetchFamilyTree } from './useDirectoryMembers';
 
 // [GSA-FAM-F-HK-01.A: Strict Self Node Matcher (ID / UserID / 10-Digit Phone Only — Never Name Collision)]
 function findSelfNode(members: any[], user: UserSession | null): any | null {
@@ -35,43 +36,43 @@ function matchesCurrentUser(member: any, user: UserSession | null): boolean {
 }
 
 export function useFamilyTree(user: UserSession | null, targetMemberId?: string) {
-  const [members, setMembers] = useState<FamilyMember[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [history, setHistory] = useState<string[]>([]);
+  const applyPhotoSync = (list: any[]) =>
+    list.map((m: any) => (matchesCurrentUser(m, user) && user?.photoUrl ? { ...m, avatarUrl: user.photoUrl } : m));
+
+  const resolveInitialFocus = (list: any[]): string[] => {
+    if (list.length === 0) return [];
+    const targetNode = targetMemberId ? list.find((m: any) => m.id === targetMemberId) : null;
+    const selfNode = findSelfNode(list, user);
+    return targetNode ? [targetNode.id] : selfNode ? [selfNode.id] : [];
+  };
+
+  const initialSnap = getCachedFamilyTree();
+  const [members, setMembers] = useState<FamilyMember[]>(() => (initialSnap ? applyPhotoSync(initialSnap) : []));
+  const [isLoading, setIsLoading] = useState(() => !initialSnap);
+  const [history, setHistory] = useState<string[]>(() => (initialSnap ? resolveInitialFocus(initialSnap) : []));
 
   const focusId = history[history.length - 1] || '';
 
-  // [GSA-FAM-F-HK-01.B: Initial Fetch & Photo Sync with Auth User]
+  // [GSA-FAM-F-HK-01.B: SWR Instant Hydration + Background Sync with Auth User]
   useEffect(() => {
     let active = true;
-    fetch('/api/family-tree/1')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active || !data.success || !Array.isArray(data.data)) return;
-        const syncedMembers = data.data.map((m: any) =>
-          matchesCurrentUser(m, user) && user?.photoUrl ? { ...m, avatarUrl: user.photoUrl } : m
-        );
-        setMembers(syncedMembers);
-
-        if (syncedMembers.length > 0) {
-          const targetNode = targetMemberId ? syncedMembers.find((m: any) => m.id === targetMemberId) : null;
-          const selfNode = findSelfNode(syncedMembers, user);
-          setHistory(targetNode ? [targetNode.id] : selfNode ? [selfNode.id] : []);
-        } else {
-          setHistory([]);
-        }
-      })
-      .catch((err) => console.error('Failed to load family tree from server', err))
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-
-    const handleMembersUpdated = () => {
-      fetch('/api/family-tree/1')
-        .then((r) => r.json())
-        .then((d) => { if (active && d.success && Array.isArray(d.data)) setMembers(d.data); })
-        .catch(() => {});
+    const load = (force = false) => {
+      if (!getCachedFamilyTree()) setIsLoading(true);
+      fetchFamilyTree(force)
+        .then((list) => {
+          if (!active || !Array.isArray(list)) return;
+          const syncedMembers = applyPhotoSync(list);
+          setMembers(syncedMembers);
+          setHistory((prev) => (prev.length > 0 && !targetMemberId ? prev : resolveInitialFocus(syncedMembers)));
+        })
+        .catch((err) => console.error('Failed to load family tree from server', err))
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     };
+    load(false);
+
+    const handleMembersUpdated = () => load(true);
     window.addEventListener('gsa:members-updated', handleMembersUpdated);
 
     return () => {
