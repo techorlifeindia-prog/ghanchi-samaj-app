@@ -65,7 +65,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
           setLiveEvents(d.data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -74,7 +74,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
     fetch(`/api/auth/current-user?id=${encodeURIComponent(user?.id || '')}&phone=${encodeURIComponent(user?.mobile || '')}&email=${encodeURIComponent(user?.email || '')}`)
       .then((r) => r.json())
       .then((d) => { if (d.success && d.user) setMemberProfile(d.user); })
-      .catch(() => {});
+      .catch(() => { });
   }, [user?.id, user?.mobile, user?.email, role]);
 
   const formatCount = (n: number) => (n >= 100 ? `${n.toLocaleString()}+` : `${n}`);
@@ -137,7 +137,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
       showToast(isHi ? '🖼️ डिजिटल ID कार्ड इमेज गैलरी में सेव हो गई!' : '🖼️ Digital ID Card PNG saved!', 'success');
     } catch {
       if (action === 'share' && navigator.share) {
-        await navigator.share({ title: displayName, text: `${displayName} (${memberCode})\n${idCardQrUrl}` }).catch(() => {});
+        await navigator.share({ title: displayName, text: `${displayName} (${memberCode})\n${idCardQrUrl}` }).catch(() => { });
       }
     } finally {
       setIsExportingCard(false);
@@ -346,19 +346,24 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
               </button>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <img
-                src={getMemberAvatar(memberProfile?.photoUrl || user?.photoUrl, 'M', user?.name)}
-                alt={displayName}
-                className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100 shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <h4 className="text-[15px] font-black truncate">{displayName}</h4>
-                {fatherLabel && <p className="text-[11px] text-slate-200 font-semibold truncate">{isHi ? 'सुपुत्र:' : 'S/o:'} {fatherLabel}</p>}
-                <p className="text-[11.5px] text-amber-300 font-bold flex items-center gap-1 mt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> {memberCode} • {isVerified ? (isHi ? 'सत्यापित' : 'Verified') : (isHi ? 'लंबित' : 'Pending')}
-                </p>
-                {mobileLabel && <p className="text-[11px] text-slate-300 mt-0.5">{mobileLabel}</p>}
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col items-center shrink-0 w-[68px]">
+                <img
+                  src={getMemberAvatar(memberProfile?.photoUrl || user?.photoUrl, 'M', user?.name)}
+                  alt={displayName}
+                  className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100"
+                />
+                <span className="mt-1.5 text-[10px] font-black font-mono text-amber-300 tracking-tight leading-none whitespace-nowrap">
+                  {memberCode}
+                </span>
+                <span className={`mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold leading-none border whitespace-nowrap ${isVerified ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : 'bg-amber-500/20 text-amber-300 border-amber-400/40'}`}>
+                  <ShieldCheck className="w-2.5 h-2.5 shrink-0" /> {isVerified ? (isHi ? 'सत्यापित' : 'Verified') : (isHi ? 'लंबित' : 'Pending')}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h4 className="text-[16px] font-black truncate leading-tight">{displayName}</h4>
+                {fatherLabel && <p className="text-[11.5px] text-slate-200 font-semibold truncate">{isHi ? 'सुपुत्र:' : 'S/o:'} {fatherLabel}</p>}
+                {mobileLabel && <p className="text-[11.5px] text-amber-200/90 font-semibold truncate">📞 {mobileLabel}</p>}
               </div>
               <button
                 type="button"
@@ -381,14 +386,14 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
                 </button>
               </div>
             ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {idCardFields.map((f) => (
-                <div key={f.label} className="bg-white/10 rounded-xl px-2.5 py-2 border border-white/10">
-                  <span className="block text-[10px] text-amber-200/80 font-bold">{f.label}</span>
-                  <span className="block text-xs text-white font-extrabold truncate mt-0.5">{f.value}</span>
-                </div>
-              ))}
-            </div>
+              <div className="grid grid-cols-2 gap-2">
+                {idCardFields.map((f) => (
+                  <div key={f.label} className="bg-white/10 rounded-xl px-2.5 py-2 border border-white/10">
+                    <span className="block text-[10px] text-amber-200/80 font-bold">{f.label}</span>
+                    <span className="block text-xs text-white font-extrabold truncate mt-0.5">{f.value}</span>
+                  </div>
+                ))}
+              </div>
             )}
 
             <div className="grid grid-cols-3 gap-1.5 pt-0.5">

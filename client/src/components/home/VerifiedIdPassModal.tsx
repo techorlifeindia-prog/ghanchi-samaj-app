@@ -81,38 +81,44 @@ export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promis
   const qrDataUrl = await QRCode.toDataURL(data.qrUrl, { width: 320, margin: 1, errorCorrectionLevel: 'L', color: { dark: '#0f172a', light: '#ffffff' } }).catch(() => '');
   const [avatarImg, qrImg] = await Promise.all([loadImg(data.photoUrl), loadImg(qrDataUrl)]);
 
-  drawRoundedRect(ctx, 40, 102, 128, 128, 24);
+  drawRoundedRect(ctx, 44, 92, 112, 112, 22);
   ctx.save();
   ctx.clip();
-  if (avatarImg) ctx.drawImage(avatarImg, 40, 102, 128, 128);
+  if (avatarImg) ctx.drawImage(avatarImg, 44, 92, 112, 112);
   else {
     ctx.fillStyle = '#fef3c7';
-    ctx.fillRect(40, 102, 128, 128);
+    ctx.fillRect(44, 92, 112, 112);
   }
   ctx.restore();
-  drawRoundedRect(ctx, 40, 102, 128, 128, 24);
+  drawRoundedRect(ctx, 44, 92, 112, 112, 22);
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#fbbf24';
   ctx.stroke();
 
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fcd34d';
+  ctx.font = 'bold 17px system-ui, -apple-system, sans-serif';
+  ctx.fillText(data.memberCode, 100, 224);
+  ctx.fillStyle = '#6ee7b7';
+  ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`✓ ${data.verifiedLabel}`, 100, 246);
+  ctx.textAlign = 'left';
+
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText(data.displayName.slice(0, 22), 192, 138);
+  ctx.fillText(data.displayName.slice(0, 22), 184, 134);
 
   let infoY = 172;
   if (data.fatherLabel) {
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 21px system-ui, -apple-system, sans-serif';
-    ctx.fillText(data.fatherLabel.slice(0, 28), 192, infoY);
-    infoY += 32;
+    ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText(data.fatherLabel.slice(0, 28), 184, infoY);
+    infoY += 34;
   }
-  ctx.fillStyle = '#fcd34d';
-  ctx.font = 'bold 21px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`${data.memberCode}  •  ${data.verifiedLabel}`, 192, infoY);
   if (data.mobileLabel) {
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 19px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`📞 ${data.mobileLabel}`, 192, infoY + 30);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '600 20px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`📞 ${data.mobileLabel}`, 184, infoY);
   }
 
   if (qrImg) {
@@ -238,23 +244,22 @@ export const VerifiedIdPassModal: React.FC<VerifiedIdPassModalProps> = ({ member
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <img src={getMemberAvatar(pass.photoUrl, 'M', pass.fullName)} alt={pass.fullName} className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100 shrink-0" />
-              <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-3.5">
+              <div className="flex flex-col items-center shrink-0 w-[72px]">
+                <img src={getMemberAvatar(pass.photoUrl, 'M', pass.fullName)} alt={pass.fullName} className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100" />
+                <span className="mt-1.5 text-[10.5px] font-black font-mono text-amber-300 tracking-tight leading-none whitespace-nowrap">{pass.memberCode}</span>
+                {pass.isActive === false ? (
+                  <span className="mt-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold leading-none bg-rose-500/20 text-rose-300 border border-rose-400/40 whitespace-nowrap">⏸️ {isHi ? 'निष्क्रिय' : 'Inactive'}</span>
+                ) : pass.kycStatus === 'verified' ? (
+                  <span className="mt-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold leading-none bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 whitespace-nowrap">✓ {isHi ? 'सत्यापित' : 'Verified'}</span>
+                ) : (
+                  <span className="mt-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold leading-none bg-amber-500/20 text-amber-200 border border-amber-400/40 whitespace-nowrap">⏳ {isHi ? 'लंबित' : 'Pending'}</span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
                 <h4 className="text-base font-black truncate">{capitalizeWords(pass.fullName)}</h4>
                 {pass.fatherName && <p className="text-[11.5px] text-slate-200 font-semibold truncate">{isHi ? 'सुपुत्र:' : 'S/o:'} {capitalizeWords(pass.fatherName)}</p>}
-                <p className="text-xs font-bold flex items-center gap-1 mt-0.5 flex-wrap">
-                  <span className="text-amber-300 font-mono">{pass.memberCode}</span>
-                  <span>•</span>
-                  {pass.isActive === false ? (
-                    <span className="text-rose-300">⏸️ {isHi ? 'निष्क्रिय खाता' : 'Inactive'}</span>
-                  ) : pass.kycStatus === 'verified' ? (
-                    <span className="text-emerald-300">✅ {isHi ? 'सत्यापित' : 'Verified'}</span>
-                  ) : (
-                    <span className="text-amber-200">⏳ {isHi ? 'लंबित' : 'Pending'}</span>
-                  )}
-                </p>
-                {pass.guarantorName && <p className="text-[10px] text-slate-300 truncate mt-0.5">🛡️ {isHi ? 'साक्ष्य:' : 'Verified by:'} {pass.guarantorName}</p>}
+                {pass.guarantorName && <p className="text-[10.5px] text-amber-200/90 font-semibold truncate">🛡️ {isHi ? 'साक्ष्य:' : 'Verified by:'} {pass.guarantorName}</p>}
               </div>
             </div>
 
