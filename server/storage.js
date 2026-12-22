@@ -580,21 +580,37 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 conditions.push((0, drizzle_orm_1.ilike)(schema_1.memberProfiles.fullName, `%${query}%`));
             if (gotra)
                 conditions.push((0, drizzle_orm_1.eq)(schema_1.memberProfiles.paternalGotra, gotra));
-            const results = await db_1.db
-                .select({
-                profile: schema_1.memberProfiles,
-                userPhone: schema_1.users.phoneNumber,
-                userKycStatus: schema_1.users.kycStatus,
-                userIsActive: schema_1.users.isActive,
-            })
-                .from(schema_1.memberProfiles)
-                .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id))
-                .where(conditions.length ? (0, drizzle_orm_1.and)(...conditions) : undefined);
+            const [results, extraShops] = await Promise.all([
+                db_1.db
+                    .select({
+                    profile: schema_1.memberProfiles,
+                    userPhone: schema_1.users.phoneNumber,
+                    userKycStatus: schema_1.users.kycStatus,
+                    userIsActive: schema_1.users.isActive,
+                })
+                    .from(schema_1.memberProfiles)
+                    .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id))
+                    .where(conditions.length ? (0, drizzle_orm_1.and)(...conditions) : undefined),
+                db_1.db.select({ memberId: schema_1.memberBusinesses.memberId, businessName: schema_1.memberBusinesses.businessName, city: schema_1.memberBusinesses.city, partnerIds: schema_1.memberBusinesses.partnerIds }).from(schema_1.memberBusinesses),
+            ]);
+            const bizByMember = new Map();
+            for (const b of extraShops) {
+                const ids = [b.memberId, ...(b.partnerIds || '').split(',').map((s) => s.trim())].filter(Boolean);
+                for (const id of ids) {
+                    const cur = bizByMember.get(id) || { names: [], city: '' };
+                    if (b.businessName && !cur.names.includes(b.businessName))
+                        cur.names.push(b.businessName);
+                    if (!cur.city && b.city)
+                        cur.city = b.city;
+                    bizByMember.set(id, cur);
+                }
+            }
             const lookupRows = conditions.length ? await db_1.db.select().from(schema_1.memberProfiles) : results.map((r) => r.profile);
             const lineageIdx = buildLineageIndex(lookupRows);
             return results
                 .map((r) => {
                 const lin = resolveMemberLineage(r.profile, lineageIdx);
+                const linkedBiz = bizByMember.get(r.profile.id);
                 return {
                     ...r.profile,
                     fatherName: lin.fatherName || r.profile.fatherName || null,
@@ -603,6 +619,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     nanihalPlace: lin.nanihalPlace || r.profile.nanihalPlace || null,
                     spouseId: lin.spouseId,
                     spouseName: lin.spouseName || r.profile.spouseName || null,
+                    currentCity: r.profile.currentCity || linkedBiz?.city || '',
+                    companyName: r.profile.companyName || (linkedBiz?.names.join(', ') || ''),
+                    professionType: r.profile.professionType || r.profile.professionDetails || (linkedBiz?.names.join(', ') || ''),
                     phone: r.userPhone || r.profile.phone || r.profile.guarantorPhone || null,
                     kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
                     isActive: r.userIsActive !== false,
@@ -844,6 +863,27 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 resolvedNanihalGotra = resolvedNanihalGotra || lin.nanihalGotra;
                 resolvedNanihalPlace = resolvedNanihalPlace || lin.nanihalPlace;
             }
+            let resolvedCity = profile?.currentCity || '';
+            let resolvedAddr = profile?.currentAddress || '';
+            let resolvedBiz = profile?.companyName || '';
+            let resolvedProf = profile?.professionType || profile?.professionDetails || '';
+            if (profile?.id && (!resolvedCity || !resolvedAddr || (!resolvedBiz && !resolvedProf))) {
+                const linkedShops = await db_1.db
+                    .select({ businessName: schema_1.memberBusinesses.businessName, city: schema_1.memberBusinesses.city, address: schema_1.memberBusinesses.address })
+                    .from(schema_1.memberBusinesses)
+                    .where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.memberBusinesses.memberId, profile.id), (0, drizzle_orm_1.ilike)(schema_1.memberBusinesses.partnerIds, `%${profile.id}%`)));
+                if (linkedShops.length > 0) {
+                    const names = Array.from(new Set(linkedShops.map((s) => s.businessName).filter(Boolean)));
+                    if (!resolvedBiz && names.length)
+                        resolvedBiz = names.join(', ');
+                    if (!resolvedProf && names.length)
+                        resolvedProf = names.join(', ');
+                    if (!resolvedCity)
+                        resolvedCity = linkedShops.find((s) => s.city)?.city || '';
+                    if (!resolvedAddr)
+                        resolvedAddr = linkedShops.find((s) => s.address)?.address || '';
+                }
+            }
             return {
                 id: profile?.id || userRecord?.id || '',
                 memberCode: isSuper ? 'GHS-SUP-001' : `GHS-${String(userRecord?.id || profile?.id || '').slice(0, 4).toUpperCase()}`,
@@ -860,10 +900,10 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 verifiedAt: profile?.verifiedAt || null,
                 nativeVillage: profile?.nativeVillage || '',
                 nativeDistrict: profile?.nativeDistrict || '',
-                currentCity: profile?.currentCity || '',
-                currentAddress: profile?.currentAddress || '',
-                professionType: profile?.professionType || profile?.professionDetails || '',
-                companyName: profile?.companyName || '',
+                currentCity: resolvedCity,
+                currentAddress: resolvedAddr,
+                professionType: resolvedProf,
+                companyName: resolvedBiz,
                 fatherName: resolvedFather,
                 motherName: resolvedMother,
                 photoUrl: profile?.photoUrl || '',

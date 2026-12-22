@@ -103,41 +103,57 @@ export class AdminKycStorage {
 
   async getAdminMembers(): Promise<any[]> {
     try {
-      const profiles = await db
-        .select({
-          id: memberProfiles.id,
-          name: memberProfiles.fullName,
-          gender: memberProfiles.gender,
-          dob: memberProfiles.dob,
-          bloodGroup: memberProfiles.bloodGroup,
-          fatherName: memberProfiles.fatherName,
-          spouseName: memberProfiles.spouseName,
-          gotra: memberProfiles.paternalGotra,
-          motherGotra: memberProfiles.nanihalGotra,
-          village: memberProfiles.nativeVillage,
-          district: memberProfiles.nativeDistrict,
-          state: memberProfiles.currentState,
-          city: memberProfiles.currentCity,
-          pincode: memberProfiles.pincode,
-          education: memberProfiles.educationQualification,
-          occupation: memberProfiles.professionType,
-          professionDetails: memberProfiles.professionDetails,
-          businessAddress: memberProfiles.currentAddress,
-          photoUrl: memberProfiles.photoUrl,
-          userRole: users.role,
-          isActive: users.isActive,
-          phone: users.phoneNumber,
-          email: users.email,
-          status: users.kycStatus,
-        })
-        .from(memberProfiles)
-        .leftJoin(users, eq(memberProfiles.userId, users.id));
+      const [profiles, extraShops] = await Promise.all([
+        db
+          .select({
+            id: memberProfiles.id,
+            name: memberProfiles.fullName,
+            gender: memberProfiles.gender,
+            dob: memberProfiles.dob,
+            bloodGroup: memberProfiles.bloodGroup,
+            fatherName: memberProfiles.fatherName,
+            spouseName: memberProfiles.spouseName,
+            gotra: memberProfiles.paternalGotra,
+            motherGotra: memberProfiles.nanihalGotra,
+            village: memberProfiles.nativeVillage,
+            district: memberProfiles.nativeDistrict,
+            state: memberProfiles.currentState,
+            city: memberProfiles.currentCity,
+            pincode: memberProfiles.pincode,
+            education: memberProfiles.educationQualification,
+            occupation: memberProfiles.professionType,
+            professionDetails: memberProfiles.professionDetails,
+            businessAddress: memberProfiles.currentAddress,
+            photoUrl: memberProfiles.photoUrl,
+            userRole: users.role,
+            isActive: users.isActive,
+            phone: users.phoneNumber,
+            email: users.email,
+            status: users.kycStatus,
+          })
+          .from(memberProfiles)
+          .leftJoin(users, eq(memberProfiles.userId, users.id)),
+        db.select({ memberId: memberBusinesses.memberId, businessName: memberBusinesses.businessName, city: memberBusinesses.city, address: memberBusinesses.address, partnerIds: memberBusinesses.partnerIds }).from(memberBusinesses),
+      ]);
+
+      const bizByMember = new Map<string, { names: string[]; city: string; address: string }>();
+      for (const b of extraShops) {
+        const ids = [b.memberId, ...(b.partnerIds || '').split(',').map((s) => s.trim())].filter(Boolean);
+        for (const mid of ids) {
+          const cur = bizByMember.get(mid) || { names: [], city: '', address: '' };
+          if (b.businessName && !cur.names.includes(b.businessName)) cur.names.push(b.businessName);
+          if (!cur.city && b.city) cur.city = b.city;
+          if (!cur.address && b.address) cur.address = b.address;
+          bizByMember.set(mid, cur);
+        }
+      }
 
       return profiles.map((p) => {
         let guardianName = '';
         if (p.gender === 'F' && p.spouseName) guardianName = `W/O ${p.spouseName}`;
         else if (p.fatherName) guardianName = `${p.gender === 'M' ? 'S/O ' : p.gender === 'F' ? 'D/O ' : ''}${p.fatherName}`;
         const appRole = p.userRole === 'admin' ? 'admin' : 'member';
+        const linkedBiz = bizByMember.get(p.id);
 
         return {
           id: p.id,
@@ -152,11 +168,11 @@ export class AdminKycStorage {
           village: p.village || '',
           district: p.district || '',
           state: p.state || '',
-          city: p.city || '',
+          city: p.city || linkedBiz?.city || '',
           pincode: p.pincode || '',
           education: p.education || '',
-          occupation: p.occupation || p.professionDetails || '',
-          businessAddress: p.businessAddress || '',
+          occupation: p.occupation || p.professionDetails || (linkedBiz?.names.join(', ') || ''),
+          businessAddress: p.businessAddress || linkedBiz?.address || '',
           phone: p.phone || '',
           email: p.email || '',
           status: p.status || 'pending',

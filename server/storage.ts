@@ -1,5 +1,5 @@
 // [GSA-SRV-B-STORAGE: Core Community Storage Facade (Family Tree, Directory & Matrimony)]
-import { memberProfiles, matrimonialProfiles, users, verificationVouches } from '../shared/schema';
+import { memberProfiles, matrimonialProfiles, users, verificationVouches, memberBusinesses } from '../shared/schema';
 import { MaritalStatus } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, inArray } from 'drizzle-orm';
@@ -605,16 +605,30 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       if (query) conditions.push(ilike(memberProfiles.fullName, `%${query}%`));
       if (gotra) conditions.push(eq(memberProfiles.paternalGotra, gotra));
 
-      const results = await db
-        .select({
-          profile: memberProfiles,
-          userPhone: users.phoneNumber,
-          userKycStatus: users.kycStatus,
-          userIsActive: users.isActive,
-        })
-        .from(memberProfiles)
-        .leftJoin(users, eq(memberProfiles.userId, users.id))
-        .where(conditions.length ? and(...conditions) : undefined);
+      const [results, extraShops] = await Promise.all([
+        db
+          .select({
+            profile: memberProfiles,
+            userPhone: users.phoneNumber,
+            userKycStatus: users.kycStatus,
+            userIsActive: users.isActive,
+          })
+          .from(memberProfiles)
+          .leftJoin(users, eq(memberProfiles.userId, users.id))
+          .where(conditions.length ? and(...conditions) : undefined),
+        db.select({ memberId: memberBusinesses.memberId, businessName: memberBusinesses.businessName, city: memberBusinesses.city, partnerIds: memberBusinesses.partnerIds }).from(memberBusinesses),
+      ]);
+
+      const bizByMember = new Map<string, { names: string[]; city: string }>();
+      for (const b of extraShops) {
+        const ids = [b.memberId, ...(b.partnerIds || '').split(',').map((s) => s.trim())].filter(Boolean);
+        for (const id of ids) {
+          const cur = bizByMember.get(id) || { names: [], city: '' };
+          if (b.businessName && !cur.names.includes(b.businessName)) cur.names.push(b.businessName);
+          if (!cur.city && b.city) cur.city = b.city;
+          bizByMember.set(id, cur);
+        }
+      }
 
       const lookupRows = conditions.length ? await db.select().from(memberProfiles) : results.map((r) => r.profile);
       const lineageIdx = buildLineageIndex(lookupRows);
@@ -622,6 +636,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       return results
         .map((r) => {
           const lin = resolveMemberLineage(r.profile, lineageIdx);
+          const linkedBiz = bizByMember.get(r.profile.id);
           return {
             ...r.profile,
             fatherName: lin.fatherName || r.profile.fatherName || null,
@@ -630,6 +645,9 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             nanihalPlace: lin.nanihalPlace || r.profile.nanihalPlace || null,
             spouseId: lin.spouseId,
             spouseName: lin.spouseName || r.profile.spouseName || null,
+            currentCity: r.profile.currentCity || linkedBiz?.city || '',
+            companyName: r.profile.companyName || (linkedBiz?.names.join(', ') || ''),
+            professionType: r.profile.professionType || r.profile.professionDetails || (linkedBiz?.names.join(', ') || ''),
             phone: r.userPhone || (r.profile as any).phone || (r.profile as any).guarantorPhone || null,
             kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
             isActive: r.userIsActive !== false,
@@ -874,6 +892,24 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         resolvedNanihalPlace = resolvedNanihalPlace || lin.nanihalPlace;
       }
 
+      let resolvedCity = profile?.currentCity || '';
+      let resolvedAddr = profile?.currentAddress || '';
+      let resolvedBiz = profile?.companyName || '';
+      let resolvedProf = profile?.professionType || profile?.professionDetails || '';
+      if (profile?.id && (!resolvedCity || !resolvedAddr || (!resolvedBiz && !resolvedProf))) {
+        const linkedShops = await db
+          .select({ businessName: memberBusinesses.businessName, city: memberBusinesses.city, address: memberBusinesses.address })
+          .from(memberBusinesses)
+          .where(or(eq(memberBusinesses.memberId, profile.id), ilike(memberBusinesses.partnerIds, `%${profile.id}%`)));
+        if (linkedShops.length > 0) {
+          const names = Array.from(new Set(linkedShops.map((s) => s.businessName).filter(Boolean)));
+          if (!resolvedBiz && names.length) resolvedBiz = names.join(', ');
+          if (!resolvedProf && names.length) resolvedProf = names.join(', ');
+          if (!resolvedCity) resolvedCity = linkedShops.find((s) => s.city)?.city || '';
+          if (!resolvedAddr) resolvedAddr = linkedShops.find((s) => s.address)?.address || '';
+        }
+      }
+
       return {
         id: profile?.id || userRecord?.id || '',
         memberCode: isSuper ? 'GHS-SUP-001' : `GHS-${String(userRecord?.id || profile?.id || '').slice(0, 4).toUpperCase()}`,
@@ -890,10 +926,10 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         verifiedAt: profile?.verifiedAt || null,
         nativeVillage: profile?.nativeVillage || '',
         nativeDistrict: profile?.nativeDistrict || '',
-        currentCity: profile?.currentCity || '',
-        currentAddress: profile?.currentAddress || '',
-        professionType: profile?.professionType || profile?.professionDetails || '',
-        companyName: profile?.companyName || '',
+        currentCity: resolvedCity,
+        currentAddress: resolvedAddr,
+        professionType: resolvedProf,
+        companyName: resolvedBiz,
         fatherName: resolvedFather,
         motherName: resolvedMother,
         photoUrl: profile?.photoUrl || '',

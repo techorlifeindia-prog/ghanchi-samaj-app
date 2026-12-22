@@ -103,35 +103,52 @@ class AdminKycStorage {
     }
     async getAdminMembers() {
         try {
-            const profiles = await db_1.db
-                .select({
-                id: schema_1.memberProfiles.id,
-                name: schema_1.memberProfiles.fullName,
-                gender: schema_1.memberProfiles.gender,
-                dob: schema_1.memberProfiles.dob,
-                bloodGroup: schema_1.memberProfiles.bloodGroup,
-                fatherName: schema_1.memberProfiles.fatherName,
-                spouseName: schema_1.memberProfiles.spouseName,
-                gotra: schema_1.memberProfiles.paternalGotra,
-                motherGotra: schema_1.memberProfiles.nanihalGotra,
-                village: schema_1.memberProfiles.nativeVillage,
-                district: schema_1.memberProfiles.nativeDistrict,
-                state: schema_1.memberProfiles.currentState,
-                city: schema_1.memberProfiles.currentCity,
-                pincode: schema_1.memberProfiles.pincode,
-                education: schema_1.memberProfiles.educationQualification,
-                occupation: schema_1.memberProfiles.professionType,
-                professionDetails: schema_1.memberProfiles.professionDetails,
-                businessAddress: schema_1.memberProfiles.currentAddress,
-                photoUrl: schema_1.memberProfiles.photoUrl,
-                userRole: schema_1.users.role,
-                isActive: schema_1.users.isActive,
-                phone: schema_1.users.phoneNumber,
-                email: schema_1.users.email,
-                status: schema_1.users.kycStatus,
-            })
-                .from(schema_1.memberProfiles)
-                .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id));
+            const [profiles, extraShops] = await Promise.all([
+                db_1.db
+                    .select({
+                    id: schema_1.memberProfiles.id,
+                    name: schema_1.memberProfiles.fullName,
+                    gender: schema_1.memberProfiles.gender,
+                    dob: schema_1.memberProfiles.dob,
+                    bloodGroup: schema_1.memberProfiles.bloodGroup,
+                    fatherName: schema_1.memberProfiles.fatherName,
+                    spouseName: schema_1.memberProfiles.spouseName,
+                    gotra: schema_1.memberProfiles.paternalGotra,
+                    motherGotra: schema_1.memberProfiles.nanihalGotra,
+                    village: schema_1.memberProfiles.nativeVillage,
+                    district: schema_1.memberProfiles.nativeDistrict,
+                    state: schema_1.memberProfiles.currentState,
+                    city: schema_1.memberProfiles.currentCity,
+                    pincode: schema_1.memberProfiles.pincode,
+                    education: schema_1.memberProfiles.educationQualification,
+                    occupation: schema_1.memberProfiles.professionType,
+                    professionDetails: schema_1.memberProfiles.professionDetails,
+                    businessAddress: schema_1.memberProfiles.currentAddress,
+                    photoUrl: schema_1.memberProfiles.photoUrl,
+                    userRole: schema_1.users.role,
+                    isActive: schema_1.users.isActive,
+                    phone: schema_1.users.phoneNumber,
+                    email: schema_1.users.email,
+                    status: schema_1.users.kycStatus,
+                })
+                    .from(schema_1.memberProfiles)
+                    .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id)),
+                db_1.db.select({ memberId: schema_1.memberBusinesses.memberId, businessName: schema_1.memberBusinesses.businessName, city: schema_1.memberBusinesses.city, address: schema_1.memberBusinesses.address, partnerIds: schema_1.memberBusinesses.partnerIds }).from(schema_1.memberBusinesses),
+            ]);
+            const bizByMember = new Map();
+            for (const b of extraShops) {
+                const ids = [b.memberId, ...(b.partnerIds || '').split(',').map((s) => s.trim())].filter(Boolean);
+                for (const mid of ids) {
+                    const cur = bizByMember.get(mid) || { names: [], city: '', address: '' };
+                    if (b.businessName && !cur.names.includes(b.businessName))
+                        cur.names.push(b.businessName);
+                    if (!cur.city && b.city)
+                        cur.city = b.city;
+                    if (!cur.address && b.address)
+                        cur.address = b.address;
+                    bizByMember.set(mid, cur);
+                }
+            }
             return profiles.map((p) => {
                 let guardianName = '';
                 if (p.gender === 'F' && p.spouseName)
@@ -139,6 +156,7 @@ class AdminKycStorage {
                 else if (p.fatherName)
                     guardianName = `${p.gender === 'M' ? 'S/O ' : p.gender === 'F' ? 'D/O ' : ''}${p.fatherName}`;
                 const appRole = p.userRole === 'admin' ? 'admin' : 'member';
+                const linkedBiz = bizByMember.get(p.id);
                 return {
                     id: p.id,
                     name: p.name,
@@ -152,11 +170,11 @@ class AdminKycStorage {
                     village: p.village || '',
                     district: p.district || '',
                     state: p.state || '',
-                    city: p.city || '',
+                    city: p.city || linkedBiz?.city || '',
                     pincode: p.pincode || '',
                     education: p.education || '',
-                    occupation: p.occupation || p.professionDetails || '',
-                    businessAddress: p.businessAddress || '',
+                    occupation: p.occupation || p.professionDetails || (linkedBiz?.names.join(', ') || ''),
+                    businessAddress: p.businessAddress || linkedBiz?.address || '',
                     phone: p.phone || '',
                     email: p.email || '',
                     status: p.status || 'pending',
