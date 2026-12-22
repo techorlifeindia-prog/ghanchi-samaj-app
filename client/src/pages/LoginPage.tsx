@@ -152,8 +152,8 @@ export const LoginPage: React.FC = () => {
       <main className="w-full max-w-md my-auto z-10 flex flex-col items-center">
         <div className="flex flex-col items-center text-center mb-3">
           <SamajEmblem size="xl" variant="ghani" className="shadow-md transition-transform duration-300 hover:scale-105" />
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight mt-2.5">
-            {isHi ? 'श्री घाँची समाज ऐप' : 'Shree Ghanchi Samaj App'}
+          <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight mt-2.5">
+            {isHi ? 'श्री क्षत्रिय घाँची समाज' : 'Shree Kshatriya Ghanchi Samaj'}
           </h1>
           <p className="text-xs sm:text-[13px] text-slate-600 italic font-semibold mt-1">{t('mockupTagline')}</p>
           <div className="flex items-center justify-center gap-2.5 my-2.5 text-amber-500">

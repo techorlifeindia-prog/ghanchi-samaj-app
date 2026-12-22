@@ -176,9 +176,9 @@ const translations: Record<string, { hi: string; en: string }> = {
   quickCmd3: { hi: 'नया रिश्ता तलाशें', en: 'Find Matrimony Match' },
 
   // Smart Login Page Translations
-  loginTitle: { hi: 'श्री घाँची समाज डिजिटल ऐप', en: 'Shree Ghanchi Samaj App' },
+  loginTitle: { hi: 'श्री क्षत्रिय घाँची समाज', en: 'Shree Kshatriya Ghanchi Samaj' },
   loginTagline: { hi: 'सत्यापित वंशावली, विवाह परिचय एवं व्यापार मंच', en: 'Verified Lineage, Matrimony & Business Hub' },
-  loginWelcome: { hi: 'श्री घाँची समाज डिजिटल मंच में आपका स्वागत है', en: 'Welcome to Shree Ghanchi Samaj Digital Platform' },
+  loginWelcome: { hi: 'श्री क्षत्रिय घाँची समाज डिजिटल मंच में आपका स्वागत है', en: 'Welcome to Shree Kshatriya Ghanchi Samaj' },
   loginSubtitle: { 
     hi: 'अपनी पारिवारिक वंशावली जोड़ें, 2-गोत्र वैदिक विवाह रिश्ते खोजें और समाज बंधुओं से सीधा संवाद करें।', 
     en: 'Connect with generational lineage, discover 2-Gotra compatible matrimonial matches, and engage with community members.' 
@@ -213,7 +213,7 @@ const translations: Record<string, { hi: string; en: string }> = {
   simpleEmailLogin: { hi: 'ईमेल से OTP लॉगिन', en: 'Email OTP Login' },
   simpleBackToMobile: { hi: '← मोबाइल नंबर पर वापस जाएं', en: '← Back to Mobile Number' },
   simpleOneClickDemo: { hi: '⚡ 1-क्लिक डेमो लॉगिन (तुरंत टेस्ट करें)', en: '⚡ 1-Click Demo Login (Test Instantly)' },
-  simpleTrustBadge: { hi: '🔒 सुरक्षित एवं अधिकृत समाज डिजिटल पोर्टल', en: '🔒 Secure & Official Samaj Portal' },
+  simpleTrustBadge: { hi: 'सुरक्षित एवं अधिकृत समाज डिजिटल पोर्टल', en: 'Secure & Official Samaj Portal' },
   mockupCardBanner: { hi: 'अपने खाते में लॉगिन करें', en: 'Login to Your Account' },
   mockupTagline: { hi: 'परिवार से जुड़ें • धरोहर संजोएं • साथ बढ़ें', en: 'Connect with Family • Preserve Our Heritage • Grow Together' },
   samajSlogan: { hi: '॥ जय क्षत्रिय घाँची समाज ॥', en: '॥ Jai Kshatriya Ghanchi Samaj ॥' },
