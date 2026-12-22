@@ -213,27 +213,27 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
 
       {/* 2. Peer Vouch & Share Actions Based on Verification State */}
       {kycState === 'verified' ? (
-        <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-white border-amber-300 shadow-md">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black shadow-sm shrink-0">
-                <Share2 className="w-5 h-5" />
+        <div className="ios-glass-card p-3 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-white border-amber-300 shadow-sm">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-amber-500 text-slate-950 shadow-xs shrink-0">
+                <Share2 className="w-4 h-4" />
               </div>
-              <div>
-                <h4 className="font-extrabold text-sm text-slate-900">
-                  {t('inviteMemberTitle')}
+              <div className="min-w-0">
+                <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 truncate">
+                  {language === 'hi' ? 'समाज बंधु जोड़ें व सत्यापित करें' : t('inviteMemberTitle')}
                 </h4>
-                <p className="text-[11px] text-slate-600 font-medium max-w-md">
-                  {t('inviteMemberDesc')}
+                <p className="text-[10.5px] text-slate-600 font-medium truncate">
+                  {language === 'hi' ? 'मोबाइल नंबर लॉक्ड WhatsApp आमंत्रण भेजें' : 'Send phone-locked WhatsApp invite'}
                 </p>
               </div>
             </div>
             <button
               onClick={() => setIsInviteModalOpen(true)}
-              className="ios-btn-gold px-4 py-2.5 rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 hover:scale-102 transition-all shrink-0"
+              className="ios-btn-gold px-3 py-2 rounded-xl text-[11.5px] font-black shadow-sm flex items-center gap-1 hover:scale-102 transition-all shrink-0"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>{language === 'hi' ? 'सदस्य जोड़ें व शेयर करें' : 'Invite & Vouch'}</span>
+              <span>{language === 'hi' ? 'जोड़ें' : 'Invite'}</span>
             </button>
           </div>
         </div>

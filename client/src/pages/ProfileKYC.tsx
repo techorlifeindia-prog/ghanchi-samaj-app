@@ -275,18 +275,18 @@ export const ProfileKYC: React.FC = () => {
   }
 
   return (
-    // [GSA-PRO-F-PG-02: Unified Master Apple Glass Profile Layout]
-    <div className="space-y-3.5 max-w-2xl mx-auto pb-8">
+    // [GSA-PRO-F-PG-02: Compact Smart Apple Glass Profile Layout]
+    <div className="space-y-2.5 max-w-2xl mx-auto pb-4">
       
       {/* 1. Official Shree Ghanchi Samaj Digital Identity Card */}
-      <div className="ios-glass-card p-4 sm:p-5 bg-white/95 border-amber-200/80 shadow-md space-y-4 relative overflow-hidden">
+      <div className="ios-glass-card p-3.5 sm:p-4 bg-white/95 border-amber-200/80 shadow-md space-y-2.5 relative overflow-hidden">
         {/* Soft Background Watermark Emblem */}
         <div className="absolute -right-4 -bottom-4 w-40 h-40 opacity-10 pointer-events-none overflow-hidden rounded-2xl">
           <img src={APP_ASSETS.GHANI_HERITAGE} alt="" className="w-full h-full object-cover" />
         </div>
 
         {/* Top Micro-Toolbar: Samaj Pass Header + Controls */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-sm">🚩</span>
             <span className="text-[11px] font-black text-amber-900 tracking-tight truncate">
@@ -404,46 +404,53 @@ export const ProfileKYC: React.FC = () => {
           </div>
         </div>
 
-        {/* Clean Hairline Divider & Community Parameters */}
-        <div className="border-t border-slate-100/90 pt-3">
-          <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider pb-2 flex items-center gap-1.5">
-            <User className="w-3.5 h-3.5 text-blue-600" />
-            <span>{language === 'hi' ? 'सामाजिक एवं पारिवारिक विवरण' : 'Community & Family Details'}</span>
-          </div>
-
-          <div className="divide-y divide-slate-100/80 text-xs">
+        {/* Compact 2-Column Bento Community Details */}
+        <div className="border-t border-slate-100/90 pt-2.5">
+          <div className="grid grid-cols-2 gap-1.5 text-xs">
             {[
-              { icon: '🚩', hi: 'निज गोत्र', en: 'Paternal Gotra', val: formatGotra(memberData.gotra), valCls: 'text-amber-950 font-black text-xs sm:text-sm' },
-              { icon: '🪷', hi: 'माता का गोत्र (ननिहाल)', en: "Mother's Gotra", val: formatGotra(memberData.motherGotra), valCls: 'text-amber-950 font-black text-xs sm:text-sm' },
-              { icon: '📍', hi: 'मूल गाँव', en: 'Native Village', val: formatVillage(memberData.village), valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
-              { icon: '🏛️', hi: 'मूल ज़िला', en: 'Native District', val: formatDistrict(memberData.district) || 'जालोर (Jalore)', valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
-              { icon: '🏙️', hi: 'हाल (वर्तमान शहर)', en: 'Current City / Residence', val: capitalizeWords(memberData.city), valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
-              { icon: '💼', hi: 'व्यवसाय', en: 'Occupation', val: capitalizeWords(memberData.occupation), valCls: 'text-slate-900 font-black text-xs sm:text-sm' },
-              { icon: '🏢', hi: 'व्यवसाय का पता', en: 'Business Address', val: memberData.businessAddress, valCls: 'text-slate-900 font-bold text-xs' },
-            ].map((row) => (
-              <div key={row.en} className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-slate-500 font-semibold flex items-center gap-1.5 shrink-0">
-                  <span>{row.icon}</span>
-                  <span>{language === 'hi' ? row.hi : row.en}</span>
-                </span>
-                <span className={`${row.valCls} text-right`}>
-                  {row.val || <span className="text-amber-600 italic font-medium">{language === 'hi' ? '(दर्ज करें)' : '(Not entered)'}</span>}
-                </span>
+              { icon: '🚩', hi: 'निज गोत्र', en: 'Gotra', val: formatGotra(memberData.gotra), valCls: 'text-amber-950' },
+              { icon: '🪷', hi: 'नानिहाल गोत्र', en: "Mother's Gotra", val: formatGotra(memberData.motherGotra), valCls: 'text-amber-950' },
+              { icon: '📍', hi: 'मूल गाँव', en: 'Village', val: formatVillage(memberData.village), valCls: 'text-slate-900' },
+              { icon: '🏛️', hi: 'ज़िला', en: 'District', val: formatDistrict(memberData.district) || 'जालोर (Jalore)', valCls: 'text-slate-900' },
+              { icon: '🏙️', hi: 'वर्तमान शहर', en: 'City', val: capitalizeWords(memberData.city), valCls: 'text-slate-900' },
+              { icon: '💼', hi: 'व्यवसाय', en: 'Business', val: capitalizeWords(memberData.occupation), valCls: 'text-slate-900' },
+            ].map((tile) => (
+              <div key={tile.en} className="bg-slate-50/90 border border-slate-200/70 rounded-xl px-2.5 py-1.5 min-w-0">
+                <p className="text-[10px] text-slate-500 font-semibold flex items-center gap-1 truncate">
+                  <span>{tile.icon}</span>
+                  <span>{language === 'hi' ? tile.hi : tile.en}</span>
+                </p>
+                <p className={`${tile.valCls} font-black text-[12px] truncate mt-0.5`}>
+                  {tile.val || <span className="text-amber-600 italic font-semibold">{language === 'hi' ? 'दर्ज करें' : 'Add'}</span>}
+                </p>
               </div>
             ))}
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(true)}
+              className="col-span-2 bg-slate-50/90 hover:bg-slate-100/80 border border-slate-200/70 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition-colors"
+            >
+              <span className="text-[10.5px] text-slate-500 font-semibold flex items-center gap-1 shrink-0">
+                <span>🏢</span>
+                <span>{language === 'hi' ? 'पता:' : 'Address:'}</span>
+              </span>
+              <span className="text-[11.5px] font-bold text-slate-800 truncate">
+                {memberData.businessAddress || <span className="text-amber-600 italic font-semibold">{language === 'hi' ? '(दर्ज करें)' : '(Add address)'}</span>}
+              </span>
+            </button>
           </div>
         </div>
 
         {/* Audit Proof: Who verified this member */}
         {auditInfo?.guarantorName && (
-          <div className="bg-emerald-50/90 p-2.5 rounded-xl border border-emerald-200/80 text-xs flex items-center justify-between flex-wrap gap-2 mt-1">
-            <div className="flex items-center gap-1.5 text-emerald-900 font-bold">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
+          <div className="bg-emerald-50/90 px-2.5 py-1.5 rounded-xl border border-emerald-200/80 text-[11px] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-emerald-900 font-bold truncate">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">
                 {t('guarantorLabel')}: {auditInfo.guarantorName} ({auditInfo.guarantorPhone})
               </span>
             </div>
-            <span className="text-[10px] text-emerald-700 font-semibold">
+            <span className="text-[10px] text-emerald-700 font-semibold shrink-0">
               {auditInfo.verifiedAt ? new Date(auditInfo.verifiedAt).toLocaleDateString() : 'सत्यापित'}
             </span>
           </div>
@@ -469,7 +476,7 @@ export const ProfileKYC: React.FC = () => {
       />
 
       {/* 4. Play Store Privacy Policy, Safety Reporting & Account Control */}
-      <div className="ios-glass-card p-3.5 bg-white/95 border border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
+      <div className="ios-glass-card px-3.5 py-2.5 bg-white/95 border border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
         <button type="button" onClick={() => setLegalTab('privacy')} className="text-xs font-extrabold text-blue-700 hover:underline flex items-center gap-1">
           <ShieldCheck className="w-4 h-4 text-blue-600" />
           <span>{language === 'hi' ? 'गोपनीयता नीति' : 'Privacy Policy'}</span>
