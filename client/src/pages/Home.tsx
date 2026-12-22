@@ -50,7 +50,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
 
   useEffect(() => {
     const contact = user?.mobile || user?.email || user?.id;
-    if (!contact || isAdminRole(role)) return;
+    if (!contact || role === 'super_admin' || user?.id === 'admin-1') return;
     fetch(`/api/auth/current-user?id=${encodeURIComponent(user?.id || '')}&phone=${encodeURIComponent(user?.mobile || '')}&email=${encodeURIComponent(user?.email || '')}`)
       .then((r) => r.json())
       .then((d) => { if (d.success && d.user) setMemberProfile(d.user); })
