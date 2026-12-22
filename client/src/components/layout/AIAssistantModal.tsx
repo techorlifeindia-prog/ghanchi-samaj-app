@@ -190,9 +190,9 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     );
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-3 overflow-y-auto">
-      <div className="ios-glass-card w-full max-w-lg shadow-2xl flex flex-col h-[86vh] max-h-[660px] border border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
-        <div className="px-3.5 py-2.5 bg-white/75 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md sm:p-4">
+      <div className="w-full h-[100dvh] sm:h-[90dvh] sm:max-w-2xl sm:rounded-3xl bg-slate-100/95 shadow-2xl flex flex-col sm:border sm:border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="px-3.5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] bg-white/95 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl ios-btn-gold flex items-center justify-center shadow-sm border border-amber-300 shrink-0">
               <Bot className="w-4.5 h-4.5 text-slate-950" />
@@ -353,8 +353,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
           <div ref={chatEndRef} />
         </div>
 
-        <div className="p-3 bg-white/80 border-t border-slate-200/80 flex items-center gap-2 backdrop-blur-md">
-          <button onClick={toggleMic} className={`p-3 rounded-2xl transition-all shadow-md ${isListening ? 'bg-rose-500 text-white ring-4 ring-rose-400/40 animate-pulse' : 'ios-btn-gold text-slate-950'}`} title={t('btnMicStart')}>
+        <div className="px-3 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom,0px))] bg-white/95 border-t border-slate-200/80 flex items-center gap-2 backdrop-blur-md shrink-0">
+          <button onClick={toggleMic} className={`p-3 rounded-2xl transition-all shadow-md shrink-0 ${isListening ? 'bg-rose-500 text-white ring-4 ring-rose-400/40 animate-pulse' : 'ios-btn-gold text-slate-950'}`} title={t('btnMicStart')}>
             <Mic className="w-5 h-5" />
           </button>
           <input
@@ -363,9 +363,9 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
             onChange={(e) => setInputQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={isHi ? 'जैसे: अभी कितने सदस्य हैं? या आकोली गाँव...' : t('voiceInstruction')}
-            className="flex-1 bg-slate-100/80 border border-slate-200 text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+            className="flex-1 bg-slate-100/90 border border-slate-200 text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-2.5 text-[16px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
           />
-          <button onClick={() => handleSend()} disabled={isSending} className="ios-btn-primary p-3 rounded-2xl shadow-md hover:scale-105 active:scale-95 transition-all disabled:opacity-50">
+          <button onClick={() => handleSend()} disabled={isSending} className="ios-btn-primary p-3 rounded-2xl shadow-md hover:scale-105 active:scale-95 transition-all disabled:opacity-50 shrink-0">
             <Send className="w-4.5 h-4.5 text-white" />
           </button>
         </div>
