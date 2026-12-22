@@ -216,7 +216,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
             <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Dups'}</span>
           </button>
         )}
-        {isSuperAdmin && onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && (
+        {onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && (
           <button
             type="button"
             onClick={onAutoMergeDuplicates}

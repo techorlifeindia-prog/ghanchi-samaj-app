@@ -335,8 +335,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/businesses/consolidate", async (req, res) => {
     try {
-      if (req.headers["x-actor-role"] !== "super_admin") {
-        return res.status(403).json({ success: false, error: "केवल Super Admin ही मर्ज कर सकता है।" });
+      const actorRole = String(req.headers["x-actor-role"] || "");
+      if (actorRole !== "super_admin" && actorRole !== "admin") {
+        return res.status(403).json({ success: false, error: "केवल Admin या Super Admin ही मर्ज कर सकता है।" });
       }
       const result = await storage.consolidateMultiShopMembers();
       res.json({ success: true, ...result });
