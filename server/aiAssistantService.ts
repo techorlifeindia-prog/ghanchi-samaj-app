@@ -192,15 +192,17 @@ function buildLiveContext(
     if (m.parentId && selfParentIds.has(m.parentId)) return m.gender === 'F' ? 'sister' : 'brother';
     return 'relative';
   };
+  const toMemberCode = (m: any, u?: any) => (u?.role === 'super_admin' ? 'GHS-SUP-001' : `GHS-${String(u?.id || m?.userId || m?.id || '').slice(0, 4).toUpperCase()}`);
   const formatMemberSummary = (m: any, includeRelation = false) => {
-    const phone = m.userId ? userById.get(m.userId)?.phoneNumber || '' : '';
+    const u = m.userId ? userById.get(m.userId) : undefined;
+    const phone = u?.phoneNumber || '';
     const shops = bizByMember.get(m.id) || [];
     const shopText = shops.map((s: any) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join('; ');
     const biz = shopText || [m.companyName, m.professionType].filter(Boolean).join(' - ') || '';
     const city = String(m.currentCity || '').trim() || shops.map((s: any) => s.city).find(Boolean) || '';
     const rel = includeRelation ? relationOf(m) : '';
     const motherTxt = m.id === self?.id && selfMother ? toTitle(selfMother.fullName) : '';
-    return `{id:"${m.id}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}"${motherTxt ? `,mother:"${motherTxt}"` : ''},gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
+    return `{id:"${m.id}",memberCode:"${toMemberCode(m, u)}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}"${motherTxt ? `,mother:"${motherTxt}"` : ''},gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
   };
   const memberLines = matchingMembers.map((m) => formatMemberSummary(m)).join('\n');
 
@@ -254,7 +256,7 @@ Rules:
 - Language: reply MUST be written strictly in ${language === 'hi' ? 'natural Hindi Devanagari script (e.g. "आपका नाम Bheru है।", NOT Roman Hindi sentences)' : 'English'}, keeping "reply" concise (max 2-3 short sentences).
 - CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (for example, NEVER write "बheru" or "बabulal"). Keep names stored in English cleanly in Title Case (e.g. "Bheru", "Nenaram") OR in pure Devanagari ("भेरू"), never half-and-half!
 - Formatting: do NOT wrap names in raw Markdown stars unless bolding a short label cleanly.
-- If the user asks about themselves, their business, or their children/family ("mera name kya he?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (name, father, gotra, village, city, business) and relation tags ("child", "spouse", "parent", "sibling") in "User's Own Family Members". Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
+- If the user asks about themselves, their business, ID, or family ("mera name kya he?", "meri id?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (use "memberCode" like "GHS-205B" for ID — NEVER expose internal UUIDs!). Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
 - Use intent="UPDATE_PROFILE" whenever the user asks to update age ("उम्र/age 35"), blood group, education, city, occupation, or nanihal for themselves ("meri / मेरी / apni" -> use Self Member's id & name!) or their family member. Put ONLY the fields being updated inside "updates". Never refuse updating age/profile for Self Member!
 - Preserve exact spelling: copy user-typed names character-for-character in Title Case (e.g. "jayntilal" -> "Jayntilal", "जयंतीलाल" -> "जयंतीलाल", never alter letters).
 - Use intent="ADD_MEMBER" when admin asks to add someone OR gives profile details with a name + father/son ("ke bete", "पुत्र"), age ("उम्र"), phone, or nanihal to register a member. Otherwise set intent="ANSWER".
@@ -383,8 +385,8 @@ function tryAnswerSelfOrFamily(msg: string, activeMembers: any[], userById: Map<
   const self = scope?.selfMember;
   if (!self || /(\d{10}|जोड़|add|update|status|सगाई|शादी|sagai|shadi|married|engaged|बदलो|नया सदस्य)/i.test(msg)) return null;
   const hasSelfPronoun = /(^|\s)(mer[aei]|my|apn[aei])\b/i.test(msg);
-  const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी))?\s*\??$/i.test(msg.trim());
-  const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|patni|पत्नी|wife|spouse|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम)/i.test(msg);
+  const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending|id|आईडी)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी|code|कोड))?\s*\??$/i.test(msg.trim());
+  const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|patni|पत्नी|wife|spouse|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम|\bid\b|आईडी|member\s*code)/i.test(msg);
   if ((!hasSelfPronoun && !isShortSelfShortcut) || !asksTopic) return null;
 
   const toTitle = (s: string) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
@@ -405,6 +407,9 @@ function tryAnswerSelfOrFamily(msg: string, activeMembers: any[], userById: Map<
   const bizList = shops.map((s) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join(', ') || [self.companyName, self.professionType].filter(Boolean).join(' - ');
   const city = String(self.currentCity || '').trim() || shops.map((s) => s.city).find(Boolean) || '';
   const userRec = self.userId ? userById.get(self.userId) : null;
+  const memberCode = userRec?.role === 'super_admin'
+    ? 'GHS-SUP-001'
+    : `GHS-${String(userRec?.id || self.userId || self.id || '').slice(0, 4).toUpperCase()}`;
 
   const missing: string[] = [];
   if (!String(self.photoUrl || '').trim()) missing.push(isHi ? 'प्रोफ़ाइल फ़ोटो' : 'Profile Photo');
@@ -447,12 +452,15 @@ function tryAnswerSelfOrFamily(msg: string, activeMembers: any[], userById: Map<
       return { text: bizList ? (isHi ? `आपका व्यवसाय: **${bizList}**।` : `Your business: **${bizList}**.`) : (isHi ? 'प्रोफ़ाइल में अभी कोई व्यवसाय दर्ज नहीं है।' : 'No business linked yet.') };
     }
     if (/(naam|name|नाम)/i.test(msg)) {
-      return { text: isHi ? `आपका नाम **${toTitle(self.fullName)}** (गोत्र: ${self.paternalGotra || '—'}) है।` : `Your name is **${toTitle(self.fullName)}**.` };
+      return { text: isHi ? `आपका नाम **${toTitle(self.fullName)}** (ID: **${memberCode}**, गोत्र: ${self.paternalGotra || '—'}) है।` : `Your name is **${toTitle(self.fullName)}** (ID: **${memberCode}**).` };
+    }
+    if (/(\bid\b|आईडी|member\s*code|डिजिटल\s*id)/i.test(msg)) {
+      return { text: isHi ? `आपकी समाज डिजिटल ID: **${memberCode}**` : `Your Samaj Digital ID: **${memberCode}**` };
     }
   }
 
   const lines = [
-    `👤 **${toTitle(self.fullName)}** (${self.paternalGotra || '—'}${self.nativeVillage ? `, ${toTitle(self.nativeVillage)}` : ''})`,
+    `👤 **${toTitle(self.fullName)}** • **${memberCode}** (${self.paternalGotra || '—'}${self.nativeVillage ? `, ${toTitle(self.nativeVillage)}` : ''})`,
     fatherName || motherName ? `👪 ${fatherName ? `पिता: **${fatherName}**` : ''}${fatherName && motherName ? ' • ' : ''}${motherName ? `माता: **${motherName}**` : ''}` : '',
     brothers.length || sisters.length ? `🤝 ${brothers.length ? `भाई: ${brothers.map((b) => toTitle(b.fullName)).join(', ')}` : ''}${brothers.length && sisters.length ? ' • ' : ''}${sisters.length ? `बहन: ${sisters.map((s) => toTitle(s.fullName)).join(', ')}` : ''}` : '',
     kids.length ? `🧒 बच्चे: ${kids.map((k) => toTitle(k.fullName)).join(', ')}` : '',
