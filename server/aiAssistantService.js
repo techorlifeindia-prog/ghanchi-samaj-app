@@ -110,7 +110,21 @@ const ORLIFE_AI_HUB_URL = (process.env.AI_HUB_URL || 'https://api.orlifeindia.co
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
 const STOP_WORDS = /\b(ki|ka|ke|ko|se|me|mein|hai|he|ho|gai|gayi|hua|hui|abhi|kitne|kitni|total|members|member|details|number|mobile|status|update|karo|kare|batao|btayo|dikhao|search|find|add|new|user|sagai|shadi|vivah|married|engaged|unmarried|gotra|gav|gaon|village|patti|kyc|notice|please)\b/gi;
 // [GSA-BOT-B-SVC-01: Live Database Context Builder]
-function buildLiveContext(msg, activeMembers, userById, locData, matList, notices, scope) {
+function buildLiveContext(msg, activeMembers, userById, allBusinesses, locData, matList, notices, scope) {
+    const bizByMember = new Map();
+    const addBiz = (mid, b) => {
+        if (!mid)
+            return;
+        const list = bizByMember.get(mid) || [];
+        if (!list.some((x) => x.id === b.id))
+            list.push(b);
+        bizByMember.set(mid, list);
+    };
+    for (const b of allBusinesses) {
+        const ids = [b.memberId, ...String(b.partnerIds || '').split(',').map((s) => s.trim())].filter(Boolean);
+        for (const pid of ids)
+            addBiz(pid, b);
+    }
     const verifiedCount = activeMembers.filter((m) => (m.userId && userById.get(m.userId)?.kycStatus === 'verified') || Boolean(m.verifiedAt)).length;
     const gotraCounts = locData.gotras.map((g) => {
         const cnt = activeMembers.filter((m) => [g.nameEn.toLowerCase(), g.nameHi].includes((m.paternalGotra || '').trim().toLowerCase()) || (m.paternalGotra || '').trim() === g.nameHi).length;
@@ -132,18 +146,39 @@ function buildLiveContext(msg, activeMembers, userById, locData, matList, notice
             return words.some((w) => hay.includes(w) || (w.length >= 4 && haySkel.includes(toSkeleton(w))));
         }).slice(0, 15)
         : activeMembers.slice(0, 12);
-    const toTitle = (s) => String(s || '').trim().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
-    const formatMemberSummary = (m) => {
-        const phone = m.userId ? userById.get(m.userId)?.phoneNumber || '' : '';
-        return `{id:"${m.id}",name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}",gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${toTitle(m.currentCity || '')}",phone:"${phone}",gender:"${m.gender || 'M'}"}`;
+    const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    const self = scope?.selfMember;
+    const relationOf = (m) => {
+        if (!self)
+            return '';
+        if (m.id === self.id)
+            return 'self';
+        if (m.id === self.parentId)
+            return 'parent';
+        if (m.id === self.spouseId || m.spouseId === self.id)
+            return 'spouse';
+        if (m.parentId === self.id)
+            return 'child';
+        if (self.parentId && m.parentId === self.parentId)
+            return 'sibling';
+        return 'relative';
     };
-    const memberLines = matchingMembers.map(formatMemberSummary).join('\n');
+    const formatMemberSummary = (m, includeRelation = false) => {
+        const phone = m.userId ? userById.get(m.userId)?.phoneNumber || '' : '';
+        const shops = bizByMember.get(m.id) || [];
+        const shopText = shops.map((s) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join('; ');
+        const biz = shopText || [m.companyName, m.professionType].filter(Boolean).join(' - ') || '';
+        const city = String(m.currentCity || '').trim() || shops.map((s) => s.city).find(Boolean) || '';
+        const rel = includeRelation ? relationOf(m) : '';
+        return `{id:"${m.id}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}",gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
+    };
+    const memberLines = matchingMembers.map((m) => formatMemberSummary(m)).join('\n');
     const noticeLines = notices.slice(0, 5).map((n) => `• ${n.title} (${n.eventDate || ''}, ${n.location || ''}): ${n.details || ''}`).join('\n');
     const matLines = matList.slice(0, 8).map((p) => `${p.name} (${p.age}y, ${p.gotra}, ${p.city})`).join('; ');
     const ownFamilyLines = scope && !scope.isAdmin && scope.familyIds.size > 0
-        ? activeMembers.filter((m) => scope.familyIds.has(m.id)).map(formatMemberSummary).join('\n')
+        ? activeMembers.filter((m) => scope.familyIds.has(m.id)).map((m) => formatMemberSummary(m, true)).join('\n')
         : '';
-    const selfMemberLine = scope?.selfMember ? formatMemberSummary(scope.selfMember) : 'None';
+    const selfMemberLine = self ? formatMemberSummary(self, true) : 'None';
     return `LIVE DB STATS:
 - Total Members: ${activeMembers.length} (Verified: ${verifiedCount}, Pending: ${activeMembers.length - verifiedCount})
 - Pattis (${locData.pattis.length}): ${pattiSummary || 'None'}
@@ -179,7 +214,7 @@ Rules:
 - Language: reply MUST be written strictly in ${language === 'hi' ? 'natural Hindi Devanagari script (e.g. "आपका नाम Bheru है।", NOT Roman Hindi sentences)' : 'English'}, keeping "reply" concise (max 2-3 short sentences).
 - CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (for example, NEVER write "बheru" or "बabulal"). Keep names stored in English cleanly in Title Case (e.g. "Bheru", "Nenaram") OR in pure Devanagari ("भेरू"), never half-and-half!
 - Formatting: do NOT wrap names in raw Markdown stars unless bolding a short label cleanly.
-- If the user asks about themselves ("mera name kya he?", "meri jankari batao", etc.), answer accurately using "Self Member (Logged-in User)" (name, gotra, father, village).
+- If the user asks about themselves, their business, or their children/family ("mera name kya he?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (name, father, gotra, village, city, business) and relation tags ("child", "spouse", "parent", "sibling") in "User's Own Family Members". Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
 - Preserve exact spelling: copy user-typed names character-for-character in Title Case (e.g. "jayntilal" -> "Jayntilal", "जयंतीलाल" -> "जयंतीलाल", never alter letters).
 - Use intent="ADD_MEMBER" when admin asks to add someone OR gives profile details with a name + father/son ("ke bete", "पुत्र"), age ("उम्र"), phone, or nanihal to register a member. Otherwise set intent="ANSWER".
 - When adding a member, ALWAYS match guardian/father in Relevant Members: copy the father's exact paternalGotra into "gotra" and nativeVillage into "village".
@@ -192,8 +227,13 @@ Rules:
         role: h.sender === 'user' ? 'user' : 'assistant',
         content: h.text.trim(),
     }));
+    const groqFallbacks = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter((m) => m !== GROQ_MODEL);
     const targets = apiKey
-        ? [{ url: GROQ_URL, auth: apiKey, model: GROQ_MODEL }, ...(ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL }] : [])]
+        ? [
+            { url: GROQ_URL, auth: apiKey, model: GROQ_MODEL },
+            ...groqFallbacks.map((m) => ({ url: GROQ_URL, auth: apiKey, model: m })),
+            ...(ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL }] : []),
+        ]
         : ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL }] : [];
     let lastErr;
     for (const t of targets) {
@@ -212,8 +252,8 @@ Rules:
                 throw new Error(`HTTP ${res.status}: ${res.text.slice(0, 120)}`);
             const data = JSON.parse(res.text);
             const raw = String(data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/gi, '').trim();
-            if (!raw)
-                throw new Error('Empty model content');
+            if (!raw || /team se check karke/i.test(raw))
+                throw new Error('Off-domain or empty response');
             const match = raw.match(/\{[\s\S]*\}/);
             if (match) {
                 try {
@@ -224,7 +264,13 @@ Rules:
             if (raw.trimStart().startsWith('{')) {
                 const replyMatch = raw.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)/);
                 if (replyMatch?.[1]) {
-                    const cleanPartial = replyMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\s+\S*$/, '').trim();
+                    const cleanPartial = replyMatch[1]
+                        .replace(/\\n/g, '\n')
+                        .replace(/\\"/g, '"')
+                        .replace(/\s+\S*$/, '')
+                        .replace(/\s*\([^)]*$/, '')
+                        .replace(/[\s,;:-]+$/, '')
+                        .trim();
                     if (cleanPartial)
                         return { intent: 'ANSWER', reply: cleanPartial };
                 }
@@ -239,7 +285,35 @@ Rules:
     throw lastErr || new Error('No AI endpoint configured');
 }
 // [GSA-BOT-B-SVC-03: Deterministic Fallback Rule Engine]
-function runRuleFallback(msg, activeMembers, userById, locData, matList, allNotices, isAdmin, isHi) {
+function runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi) {
+    const self = scope?.selfMember;
+    const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    if (self && /(mera|meri|mere|my|नाम|name|pita|पिता|bacch|बच्च|vyapar|vayapar|business|dukan|jankari|जानकारी)/i.test(msg)) {
+        const shops = allBusinesses.filter((b) => b.memberId === self.id || String(b.partnerIds || '').split(',').map((s) => s.trim()).includes(self.id));
+        if (/(vyapar|vayapar|business|dukan|व्यापार|व्यवसाय)/i.test(msg)) {
+            const list = shops.map((s) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join(', ') || self.companyName || self.professionType;
+            return { text: list ? (isHi ? `आपका व्यवसाय: **${list}**।` : `Your business: **${list}**.`) : (isHi ? 'आपके प्रोफ़ाइल में अभी कोई व्यवसाय दर्ज नहीं है।' : 'No business linked yet.') };
+        }
+        if (/(bacch|बच्च|son|daughter|child)/i.test(msg)) {
+            const kids = activeMembers.filter((m) => m.parentId === self.id);
+            return {
+                text: kids.length
+                    ? (isHi ? `आपके बच्चे:\n${kids.map((k) => `• **${toTitle(k.fullName)}** (${k.age ? `${k.age} वर्ष` : k.paternalGotra})`).join('\n')}` : `Your children: ${kids.map((k) => toTitle(k.fullName)).join(', ')}`)
+                    : (isHi ? 'वंशावली में आपके बच्चे अभी लिंक नहीं हैं।' : 'No children linked yet.'),
+            };
+        }
+        const shopNames = shops.map((s) => s.businessName).filter(Boolean).join(', ');
+        const city = String(self.currentCity || '').trim() || shops.map((s) => s.city).find(Boolean) || '';
+        const parts = [
+            `नाम: **${toTitle(self.fullName)}**`,
+            self.fatherName ? `सुपुत्र: ${toTitle(self.fatherName)}` : '',
+            self.paternalGotra ? `गोत्र: ${self.paternalGotra}` : '',
+            self.nativeVillage ? `गाँव: ${self.nativeVillage}` : '',
+            city ? `शहर: ${city}` : '',
+            shopNames ? `व्यापार: ${shopNames}` : '',
+        ].filter(Boolean);
+        return { text: parts.join(' • ') };
+    }
     if (/(\d{10}|उम्र|umr|ननिहाल|bete|beti|बेट|पुत्र|add|jodo|जोड़)/i.test(msg)) {
         return {
             text: isHi
@@ -279,10 +353,11 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const isAdmin = ADMIN_ROLES.includes(actorRole);
     const recentHistoryText = history.slice(-6).map((h) => h?.text || '').join(' ');
     const combinedSearchText = `${msg} ${recentHistoryText}`.trim();
-    const [allMembers, allUsers, allRelations, locData, matList, allNotices] = await Promise.all([
+    const [allMembers, allUsers, allRelations, allBusinesses, locData, matList, allNotices] = await Promise.all([
         db_1.db.select().from(schema_1.memberProfiles),
         db_1.db.select().from(schema_1.users),
         db_1.db.select().from(schema_1.familyRelations),
+        db_1.db.select().from(schema_1.memberBusinesses),
         locationStorage_1.locationStorage.getAllLocations(),
         storage_1.storage.getMatrimonialProfiles(),
         db_1.db.select().from(schema_1.announcements).orderBy((0, drizzle_orm_1.desc)(schema_1.announcements.createdAt)),
@@ -290,7 +365,7 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const activeMembers = allMembers.filter((m) => !/(admin|एडमिन)/i.test(m.fullName || ''));
     const userById = new Map(allUsers.map((u) => [u.id, u]));
     const scope = computeOwnFamilyScope(allMembers, allUsers, allRelations, actorRole, actorUserId, actorPhone);
-    const contextText = buildLiveContext(combinedSearchText, activeMembers, userById, locData, matList, allNotices, scope);
+    const contextText = buildLiveContext(combinedSearchText, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope);
     try {
         const ai = await queryGroqAI(msg, contextText, isAdmin, language, history);
         if (ai) {
@@ -398,7 +473,7 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     catch (err) {
         console.warn('[AI Chat] Groq fallback:', err?.message);
     }
-    return runRuleFallback(msg, activeMembers, userById, locData, matList, allNotices, isAdmin, isHi);
+    return runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi);
 }
 async function executeAiAction(action, payload, actorRole, actorUserId, actorPhone) {
     const scope = await resolveActorFamilyScope(actorRole, actorUserId, actorPhone);

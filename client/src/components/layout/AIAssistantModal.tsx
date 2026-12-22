@@ -1,7 +1,7 @@
 // [GSA-BOT-F-CM: Live DB AI Voice & Chat Assistant Modal Component]
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Bot, CheckCircle2, FileText, Loader2, Mic, Pencil, Send, Sparkles, UserPlus, X } from 'lucide-react';
+import { AlertCircle, Bot, CheckCircle2, FileText, Loader2, Mic, Pencil, RotateCcw, Send, Sparkles, UserPlus, X } from 'lucide-react';
 import { AIAssistantMessage } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth, isAdminRole, getActorHeaders } from '../../context/AuthContext';
@@ -22,22 +22,53 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   const isAdmin = isAdminRole(role);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  const [messages, setMessages] = useState<AIAssistantMessage[]>(() => [
-    {
-      id: '1',
-      sender: 'assistant',
-      text: isHi
-        ? 'जय साँवलाजी री! मैं आपका "श्री घाँची समाज AI सहायक" हूँ। आप मुझसे कुल सदस्य, गाँव-गोत्र गिनती, रिश्ते व सूचनाएँ पूछ सकते हैं।'
-        : 'Jai Sanwlaji Ri! Ask me live member stats, village/gotra counts, notices, or matrimony updates.',
-      timestamp: 'Just now',
-    },
-  ]);
+  const chatStorageKey = `gsa_ai_chat_v1_${user?.id || user?.mobile || 'guest'}`;
+  const CHAT_TTL_MS = 48 * 60 * 60 * 1000;
+  const MAX_SAVED_MESSAGES = 50;
+  const defaultGreeting = (): AIAssistantMessage => ({
+    id: '1',
+    sender: 'assistant',
+    text: isHi
+      ? 'जय साँवलाजी री! मैं आपका "श्री घाँची समाज AI सहायक" हूँ। आप मुझसे सदस्य, परिवार, व्यापार, गाँव-गोत्र गिनती व रिश्ते पूछ सकते हैं।'
+      : 'Jai Sanwlaji Ri! Ask me live member, family, business, village/gotra stats, or matrimony updates.',
+    timestamp: 'Just now',
+  });
+
+  const loadSavedMessages = (): AIAssistantMessage[] => {
+    try {
+      const raw = localStorage.getItem(chatStorageKey);
+      if (!raw) return [defaultGreeting()];
+      const parsed = JSON.parse(raw);
+      if (parsed?.savedAt && Date.now() - Number(parsed.savedAt) < CHAT_TTL_MS && Array.isArray(parsed.items) && parsed.items.length > 0) {
+        return parsed.items.slice(-MAX_SAVED_MESSAGES);
+      }
+      localStorage.removeItem(chatStorageKey);
+    } catch {}
+    return [defaultGreeting()];
+  };
+
+  const [messages, setMessages] = useState<AIAssistantMessage[]>(loadSavedMessages);
   const [inputQuery, setInputQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [completedCards, setCompletedCards] = useState<Record<string, boolean>>({});
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardDrafts, setCardDrafts] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    setMessages(loadSavedMessages());
+  }, [chatStorageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(chatStorageKey, JSON.stringify({ savedAt: Date.now(), items: messages.slice(-MAX_SAVED_MESSAGES) }));
+    } catch {}
+  }, [messages, chatStorageKey]);
+
+  const handleClearChat = () => {
+    try { localStorage.removeItem(chatStorageKey); } catch {}
+    setMessages([defaultGreeting()]);
+  };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -153,26 +184,31 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     );
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4 overflow-y-auto">
-      <div className="ios-glass-card w-full max-w-lg shadow-2xl flex flex-col h-[85vh] max-h-[650px] border border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
-        <div className="p-4 bg-white/70 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl ios-btn-gold flex items-center justify-center shadow-md border border-amber-300">
-              <Bot className="w-5 h-5 text-slate-950" />
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-3 overflow-y-auto">
+      <div className="ios-glass-card w-full max-w-lg shadow-2xl flex flex-col h-[86vh] max-h-[660px] border border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
+        <div className="px-3.5 py-2.5 bg-white/75 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl ios-btn-gold flex items-center justify-center shadow-sm border border-amber-300 shrink-0">
+              <Bot className="w-4.5 h-4.5 text-slate-950" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-1.5">
-                {t('aiAssistantTitle')} <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-[14px] text-slate-900 flex items-center gap-1 truncate">
+                {t('aiAssistantTitle')} <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
               </h3>
-              <p className="text-xs text-slate-500">{isAdmin ? (isHi ? 'लाइव DB + Admin ऐड/अपडेट सक्रिय' : 'Live DB + Admin Actions Ready') : (isHi ? 'लाइव DB • अपने परिवार के सदस्य जोड़ें/अपडेट करें' : 'Live DB • Own Family Add/Update')}</p>
+              <p className="text-[11px] text-slate-500 truncate">{isAdmin ? (isHi ? 'लाइव DB + Admin ऐड/अपडेट सक्रिय' : 'Live DB + Admin Actions Ready') : (isHi ? 'लाइव DB • अपने परिवार के सदस्य जोड़ें/पूछें' : 'Live DB • Family & Samaj Help')}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button type="button" onClick={handleClearChat} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title={isHi ? 'चैट साफ़ करें' : 'Clear Chat'}>
+              <RotateCcw className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors">
+              <X className="w-4.5 h-4.5" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-2 bg-white/40 border-b border-slate-200/60 flex items-center gap-1.5 overflow-x-auto text-[11px]">
+        <div className="px-2.5 py-1.5 bg-white/45 border-b border-slate-200/60 flex items-center gap-1.5 overflow-x-auto text-[11px]">
           {chips.map((c) => (
             <button key={c.label} onClick={() => handleSend(c.cmd)} className="bg-white hover:bg-slate-50 text-slate-800 px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border border-slate-200 shadow-2xs shrink-0">
               {c.label}
@@ -180,14 +216,17 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {messages.map((msg) => {
             const card = msg.actionCard;
             const isDone = Boolean(completedCards[msg.id]);
             return (
               <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[88%] rounded-3xl p-3.5 shadow-sm text-sm ${msg.sender === 'user' ? 'ios-btn-primary rounded-br-none' : 'bg-white/95 text-slate-900 border border-slate-200/80 rounded-bl-none'}`}>
-                  <p className="leading-relaxed font-medium whitespace-pre-line">{renderFormattedText(msg.text)}</p>
+                <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-2xs text-[13px] ${msg.sender === 'user' ? 'ios-btn-primary rounded-br-sm' : 'bg-white/95 text-slate-900 border border-slate-200/80 rounded-bl-sm'}`}>
+                  <div className="leading-snug font-medium whitespace-pre-line flow-root">
+                    {renderFormattedText(msg.text)}
+                    <span className={`text-[9.5px] font-mono float-right ml-2.5 mt-1 ${msg.sender === 'user' ? 'text-blue-100/90' : 'text-slate-400'}`}>{msg.timestamp}</span>
+                  </div>
 
                   {card && (card.type === 'UPDATE_STATUS_CONFIRMATION' || card.type === 'ADD_MEMBER_CONFIRMATION') && (() => {
                     const draft = { ...(card.payload || {}), ...(cardDrafts[msg.id] || {}) };
@@ -280,7 +319,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                     </div>
                     );
                   })()}
-                  <span className={`block text-[10px] mt-1.5 text-right font-mono ${msg.sender === 'user' ? 'text-blue-100' : 'text-slate-400'}`}>{msg.timestamp}</span>
                 </div>
               </div>
             );
