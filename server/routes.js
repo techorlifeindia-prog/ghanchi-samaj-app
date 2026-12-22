@@ -99,6 +99,19 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    app.get("/api/members/pass/:id", async (req, res) => {
+        try {
+            const viewerId = String(req.headers["x-actor-id"] || req.query.viewerId || "").trim();
+            const pass = await storage_1.storage.getPublicMemberPass(req.params.id, viewerId);
+            if (!pass) {
+                return res.status(404).json({ success: false, error: "डिजिटल ID पास रिकॉर्ड नहीं मिला।" });
+            }
+            res.json({ success: true, pass });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
     // API Directory Search
     app.get("/api/members", async (req, res) => {
         try {

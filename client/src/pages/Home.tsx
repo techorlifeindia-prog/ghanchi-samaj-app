@@ -1,9 +1,10 @@
 // [GSA-HOM-F-PG] - Royal Heritage & Apple Glassmorphism Samaj Home Screen Component
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, UserPlus } from 'lucide-react';
+import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, UserPlus, Download } from 'lucide-react';
 import { InviteMemberModal } from '../components/profile/PeerVouchSection';
 import { SmartQrBox } from '../components/common/SmartQrBox';
+import { renderDigitalIdCardBlob } from '../components/home/VerifiedIdPassModal';
 import { LIVE_ORIGIN } from '../lib/apiBase';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
@@ -42,6 +43,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
   const [isQrZoomOpen, setIsQrZoomOpen] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [isExportingCard, setIsExportingCard] = useState(false);
   const [memberProfile, setMemberProfile] = useState<any | null>(null);
 
   useEffect(() => {
@@ -96,27 +98,50 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   const currentCityLabel = memberProfile?.currentCity ? formatCity(memberProfile.currentCity, language) : '';
   const businessLabel = memberProfile?.companyName || memberProfile?.professionType || '';
   const mobileLabel = memberProfile?.phone || user?.mobile || '';
+  const qrMid = /^GHS-[A-Z0-9]{4,}$/i.test(memberCode) && memberCode !== 'GHS-MEM'
+    ? memberCode
+    : (mobileLabel || memberProfile?.id || user?.id || memberCode);
+  const idCardQrUrl = `${LIVE_ORIGIN}/?qr=id&mid=${encodeURIComponent(qrMid)}`;
 
-  const shareIdCard = async () => {
-    const lines = [
-      `🚩 ${isHi ? 'क्षत्रिय घाँची समाज • डिजिटल पहचान पत्र' : 'Kshatriya Ghanchi Samaj • Digital ID'}`,
-      `${displayName} (${memberCode})`,
-      fatherLabel ? `${isHi ? 'पिता / सुपुत्र' : 'S/o'}: ${fatherLabel}` : '',
-      gotraLabel ? `${isHi ? 'गोत्र' : 'Gotra'}: ${gotraLabel}${nanihalLabel ? ` (${isHi ? 'ननिहाल' : 'Nanihal'}: ${nanihalLabel})` : ''}` : '',
-      nativeVillageLabel ? `${isHi ? 'मूल गाँव' : 'Native Village'}: ${nativeVillageLabel}` : '',
-      currentCityLabel ? `${isHi ? 'वर्तमान शहर' : 'City'}: ${currentCityLabel}` : '',
-      businessLabel ? `${isHi ? 'व्यवसाय' : 'Business'}: ${businessLabel}` : '',
-      mobileLabel ? `📞 ${mobileLabel}` : '',
-      'https://samaj.khatahisab.in',
-    ].filter(Boolean).join('\n');
+  const exportIdCard = async (action: 'download' | 'share') => {
+    setIsExportingCard(true);
     try {
-      if (navigator.share) {
-        await navigator.share({ title: displayName, text: lines });
-        return;
+      const blob = await renderDigitalIdCardBlob({
+        displayName,
+        fatherLabel: fatherLabel ? `${isHi ? 'सुपुत्र:' : 'S/o:'} ${fatherLabel}` : '',
+        memberCode,
+        verifiedLabel: isVerified ? (isHi ? 'सत्यापित' : 'Verified') : (isHi ? 'लंबित' : 'Pending'),
+        mobileLabel,
+        photoUrl: getMemberAvatar(memberProfile?.photoUrl || user?.photoUrl, 'M', user?.name),
+        qrUrl: idCardQrUrl,
+        fields: idCardFields,
+        headerTitle: isHi ? '🚩 क्षत्रिय घाँची समाज • डिजिटल पहचान पत्र' : '🚩 Kshatriya Ghanchi Samaj • Digital ID',
+        footerTag: `🛡️ Verified Digital ID  •  samaj.khatahisab.in`,
+      });
+      if (!blob) throw new Error('Canvas unavailable');
+
+      const fileName = `Ghanchi-ID-${memberCode}.png`;
+      if (action === 'share') {
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: displayName, text: `${displayName} (${memberCode})\n${idCardQrUrl}` });
+          return;
+        }
       }
-      await navigator.clipboard.writeText(lines);
-      showToast(isHi ? 'डिजिटल ID कार्ड विवरण कॉपी हो गया!' : 'Digital ID card copied!', 'success');
-    } catch {}
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast(isHi ? '🖼️ डिजिटल ID कार्ड इमेज गैलरी में सेव हो गई!' : '🖼️ Digital ID Card PNG saved!', 'success');
+    } catch {
+      if (action === 'share' && navigator.share) {
+        await navigator.share({ title: displayName, text: `${displayName} (${memberCode})\n${idCardQrUrl}` }).catch(() => {});
+      }
+    } finally {
+      setIsExportingCard(false);
+    }
   };
 
   const idCardFields = [
@@ -321,41 +346,35 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
               </button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <img
                 src={getMemberAvatar(memberProfile?.photoUrl || user?.photoUrl, 'M', user?.name)}
                 alt={displayName}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100 shrink-0"
+                className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100 shrink-0"
               />
               <div className="min-w-0 flex-1">
-                <h4 className="text-base font-black truncate">{displayName}</h4>
-                {fatherLabel && <p className="text-[11.5px] text-slate-200 font-semibold truncate">{isHi ? 'सुपुत्र:' : 'S/o:'} {fatherLabel}</p>}
-                <p className="text-xs text-amber-300 font-bold flex items-center gap-1 mt-0.5">
+                <h4 className="text-[15px] font-black truncate">{displayName}</h4>
+                {fatherLabel && <p className="text-[11px] text-slate-200 font-semibold truncate">{isHi ? 'सुपुत्र:' : 'S/o:'} {fatherLabel}</p>}
+                <p className="text-[11.5px] text-amber-300 font-bold flex items-center gap-1 mt-0.5">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> {memberCode} • {isVerified ? (isHi ? 'सत्यापित' : 'Verified') : (isHi ? 'लंबित' : 'Pending')}
                 </p>
-                {mobileLabel && <p className="text-[11.5px] text-slate-300 mt-0.5">{mobileLabel}</p>}
+                {mobileLabel && <p className="text-[11px] text-slate-300 mt-0.5">{mobileLabel}</p>}
               </div>
               <button
                 type="button"
                 onClick={() => setIsQrZoomOpen((z) => !z)}
-                className="shrink-0 bg-white rounded-xl p-1 border-2 border-amber-300 shadow-xs hover:scale-105 transition-transform"
-                title={isHi ? 'नए सदस्य जोड़ने का Smart QR बड़ा करें' : 'Zoom Referral Smart QR'}
+                className="shrink-0 bg-white rounded-xl p-1 border-2 border-amber-300 shadow-sm hover:scale-105 transition-transform"
+                title={isHi ? 'पहचान सत्यापन QR बड़ा करें' : 'Zoom ID Verification QR'}
               >
-                <SmartQrBox
-                  value={mobileLabel ? `${LIVE_ORIGIN}/?qr=join&ref=${encodeURIComponent(mobileLabel)}&name=${encodeURIComponent(greetingName)}` : `${LIVE_ORIGIN}/?qr=join`}
-                  size={48}
-                />
+                <SmartQrBox value={idCardQrUrl} size={82} />
               </button>
             </div>
 
             {isQrZoomOpen ? (
               <div className="bg-white text-slate-900 rounded-2xl p-4 flex flex-col items-center text-center gap-2 border border-amber-300">
-                <SmartQrBox
-                  value={mobileLabel ? `${LIVE_ORIGIN}/?qr=join&ref=${encodeURIComponent(mobileLabel)}&name=${encodeURIComponent(greetingName)}` : `${LIVE_ORIGIN}/?qr=join`}
-                  size={175}
-                />
+                <SmartQrBox value={idCardQrUrl} size={220} />
                 <p className="text-[11px] font-black text-slate-900">
-                  {isHi ? '📲 समाज जुड़ें QR (Pending सत्यापन के साथ सुरक्षित)' : '📲 Join Samaj QR (Pending Approval Safe)'}
+                  {isHi ? '🛡️ डिजिटल ID सत्यापन QR (स्कैन कर पहचान जाँचें)' : '🛡️ Live Verified Digital ID QR'}
                 </p>
                 <button type="button" onClick={() => setIsQrZoomOpen(false)} className="text-[11px] font-bold text-blue-700 underline">
                   {isHi ? 'कार्ड विवरण पर लौटें' : 'Back to Card Details'}
@@ -372,22 +391,32 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
             </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
               <button
                 type="button"
                 onClick={() => { setIsIdCardOpen(false); setActiveTab('profile'); }}
-                className="py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5 border border-white/15 transition-colors"
+                className="py-2 px-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1 border border-white/15 transition-colors"
               >
-                <PencilLine className="w-3.5 h-3.5" />
-                <span>{isHi ? 'प्रोफ़ाइल सुधारें' : 'Edit Profile'}</span>
+                <PencilLine className="w-3.5 h-3.5 shrink-0" />
+                <span>{isHi ? 'सुधारें' : 'Edit'}</span>
               </button>
               <button
                 type="button"
-                onClick={shareIdCard}
-                className="py-2 px-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-sm hover:brightness-105 transition-all"
+                disabled={isExportingCard}
+                onClick={() => exportIdCard('download')}
+                className="py-2 px-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1 border border-white/15 transition-colors disabled:opacity-50"
               >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>{isHi ? 'कार्ड शेयर करें' : 'Share Card'}</span>
+                <Download className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span>{isHi ? 'सेव PNG' : 'Save PNG'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExportingCard}
+                onClick={() => exportIdCard('share')}
+                className="py-2 px-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1 shadow-sm hover:brightness-105 transition-all disabled:opacity-50"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{isHi ? 'शेयर' : 'Share'}</span>
               </button>
             </div>
           </div>

@@ -846,6 +846,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             }
             return {
                 id: profile?.id || userRecord?.id || '',
+                memberCode: isSuper ? 'GHS-SUP-001' : `GHS-${String(userRecord?.id || profile?.id || '').slice(0, 4).toUpperCase()}`,
                 fullName: profile?.fullName || (isSuper ? 'मुख्य व्यवस्थापक' : ''),
                 paternalGotra: profile?.paternalGotra || '',
                 nanihalGotra: resolvedNanihalGotra,
@@ -854,6 +855,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 phone: userRecord?.phoneNumber || '',
                 email: userRecord?.email || '',
                 kycStatus: isSuper ? 'verified' : (userRecord?.kycStatus || 'pending'),
+                isActive: userRecord?.isActive !== false,
+                guarantorName: profile?.guarantorName || '',
+                verifiedAt: profile?.verifiedAt || null,
                 nativeVillage: profile?.nativeVillage || '',
                 nativeDistrict: profile?.nativeDistrict || '',
                 currentCity: profile?.currentCity || '',
@@ -869,6 +873,57 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             console.error('DB Error in getMemberByContact:', err);
             return null;
         }
+    }
+    async getPublicMemberPass(identifier, viewerId = '') {
+        const raw = String(identifier || '').trim();
+        if (!raw)
+            return null;
+        let info = await this.getMemberByContact(raw);
+        if (!info && /^GHS-[A-Z0-9]{4,}$/i.test(raw)) {
+            const hex = raw.replace(/^GHS-/i, '').toLowerCase();
+            const [allU, allP] = await Promise.all([
+                db_1.db.select({ id: schema_1.users.id }).from(schema_1.users),
+                db_1.db.select({ id: schema_1.memberProfiles.id }).from(schema_1.memberProfiles),
+            ]);
+            const matchId = allU.find((u) => u.id.toLowerCase().startsWith(hex))?.id || allP.find((p) => p.id.toLowerCase().startsWith(hex))?.id;
+            if (matchId)
+                info = await this.getMemberByContact(matchId);
+        }
+        if (!info)
+            return null;
+        let canViewFullContact = false;
+        if (viewerId === 'admin-1') {
+            canViewFullContact = true;
+        }
+        else if (viewerId) {
+            const viewer = await this.getMemberByContact(viewerId);
+            if (viewer && viewer.isActive !== false && (viewer.kycStatus === 'verified' || viewer.role === 'admin' || viewer.role === 'super_admin')) {
+                canViewFullContact = true;
+            }
+        }
+        const rawPhone = (0, adminKycStorage_1.cleanPhoneNum)(info.phone);
+        const showPhone = canViewFullContact && info.isActive !== false;
+        return {
+            id: info.id,
+            memberCode: info.memberCode,
+            fullName: info.fullName,
+            fatherName: info.fatherName,
+            paternalGotra: info.paternalGotra,
+            nanihalGotra: info.nanihalGotra,
+            nativeVillage: info.nativeVillage,
+            nativeDistrict: info.nativeDistrict,
+            currentCity: info.currentCity,
+            occupation: info.companyName || info.professionType || '',
+            currentAddress: showPhone ? info.currentAddress : '',
+            photoUrl: info.photoUrl,
+            kycStatus: info.kycStatus,
+            isActive: info.isActive !== false,
+            guarantorName: info.guarantorName || '',
+            verifiedAt: info.verifiedAt || null,
+            maskedPhone: rawPhone.length >= 4 ? `${rawPhone.slice(0, 5)}*****` : '',
+            fullPhone: showPhone ? rawPhone : '',
+            serverTimestamp: new Date().toISOString(),
+        };
     }
     async findOrCreateUserByAuth(type, target) {
         const cleanTarget = type === 'email' ? target.trim().toLowerCase() : target.replace(/\D/g, '').slice(-10);

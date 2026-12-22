@@ -24,9 +24,9 @@ export const SmartQrBox: React.FC<SmartQrBoxProps> = ({
     if (!value) return;
     let active = true;
     QRCode.toDataURL(value, {
-      width: Math.max(size * 2, 240),
+      width: Math.max(size * 3, 280),
       margin: 1,
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: 'L',
       color: { dark: '#0f172a', light: '#ffffff' },
     })
       .then((url) => { if (active) setDataUrl(url); })

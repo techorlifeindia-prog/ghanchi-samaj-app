@@ -18,6 +18,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { AuthProvider, useAuth, isAdminRole } from './context/AuthContext';
+import { VerifiedIdPassModal } from './components/home/VerifiedIdPassModal';
 
 export function MainAppContent() {
   // [GSA-APP-F-PG-01: Navigation Tab Router & Auth State]
@@ -103,6 +104,22 @@ export function MainAppContent() {
   const [isAIOpen, setIsAIOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginDefaultTab, setLoginDefaultTab] = useState<'email' | 'whatsapp' | 'admin'>('email');
+  const [scannedPassMid, setScannedPassMid] = useState<string | null>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('qr') === 'id' && p.get('mid') ? p.get('mid') : null;
+    } catch {}
+    return null;
+  });
+
+  const closeScannedPass = () => {
+    setScannedPassMid(null);
+    try {
+      if (window.location.search.includes('qr=id')) {
+        window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash || ''}`);
+      }
+    } catch {}
+  };
 
   const { showToast } = useToast();
 
@@ -128,7 +145,12 @@ export function MainAppContent() {
 
   // 🔴 Mandatory First-Load Authentication Check
   if (!isLoggedIn) {
-    return <LoginPage />;
+    return (
+      <>
+        <LoginPage />
+        {scannedPassMid && <VerifiedIdPassModal memberIdentifier={scannedPassMid} onClose={closeScannedPass} />}
+      </>
+    );
   }
 
   const handleOpenLoginModal = (tab: 'email' | 'whatsapp' | 'admin' = 'email') => {
@@ -203,6 +225,7 @@ export function MainAppContent() {
         onClose={() => setIsLoginOpen(false)} 
         defaultTab={loginDefaultTab}
       />
+      {scannedPassMid && <VerifiedIdPassModal memberIdentifier={scannedPassMid} onClose={closeScannedPass} />}
     </div>
   );
 }
