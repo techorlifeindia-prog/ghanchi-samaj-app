@@ -172,13 +172,24 @@ function buildLiveContext(
 
   const toTitle = (s: string) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
   const self = scope?.selfMember;
+  const memberById = new Map(activeMembers.map((m) => [m.id, m]));
+  const selfParent = self?.parentId ? memberById.get(self.parentId) : null;
+  const selfSecondParent = selfParent
+    ? (selfParent.spouseId ? memberById.get(selfParent.spouseId) : activeMembers.find((x) => x.spouseId === selfParent.id)) || null
+    : null;
+  const selfParentIds = new Set([selfParent?.id, selfSecondParent?.id].filter(Boolean));
+  const selfMother = [selfParent, selfSecondParent].find((p) => p?.gender === 'F') || null;
+  const selfFather = [selfParent, selfSecondParent].find((p) => p?.gender !== 'F') || null;
+  const selfSpouse = self ? (self.spouseId ? memberById.get(self.spouseId) : activeMembers.find((x) => x.spouseId === self.id)) || null : null;
+
   const relationOf = (m: any) => {
     if (!self) return '';
     if (m.id === self.id) return 'self';
-    if (m.id === self.parentId) return 'parent';
-    if (m.id === self.spouseId || m.spouseId === self.id) return 'spouse';
-    if (m.parentId === self.id) return 'child';
-    if (self.parentId && m.parentId === self.parentId) return 'sibling';
+    if (m.id === selfMother?.id) return 'mother';
+    if (m.id === selfFather?.id) return 'father';
+    if (m.id === selfSpouse?.id) return 'spouse';
+    if (m.parentId === self.id || (selfSpouse && m.parentId === selfSpouse.id)) return m.gender === 'F' ? 'daughter' : 'son';
+    if (m.parentId && selfParentIds.has(m.parentId)) return m.gender === 'F' ? 'sister' : 'brother';
     return 'relative';
   };
   const formatMemberSummary = (m: any, includeRelation = false) => {
@@ -188,7 +199,8 @@ function buildLiveContext(
     const biz = shopText || [m.companyName, m.professionType].filter(Boolean).join(' - ') || '';
     const city = String(m.currentCity || '').trim() || shops.map((s: any) => s.city).find(Boolean) || '';
     const rel = includeRelation ? relationOf(m) : '';
-    return `{id:"${m.id}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}",gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
+    const motherTxt = m.id === self?.id && selfMother ? toTitle(selfMother.fullName) : '';
+    return `{id:"${m.id}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}"${motherTxt ? `,mother:"${motherTxt}"` : ''},gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
   };
   const memberLines = matchingMembers.map((m) => formatMemberSummary(m)).join('\n');
 
@@ -256,7 +268,7 @@ Rules:
     content: h.text.trim(),
   }));
 
-  const groqFallbacks = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter((m) => m !== GROQ_MODEL);
+  const groqFallbacks = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b'].filter((m) => m !== GROQ_MODEL);
   const targets = apiKey
     ? [
         { url: GROQ_URL, auth: apiKey, model: GROQ_MODEL },
@@ -307,36 +319,94 @@ Rules:
   throw lastErr || new Error('No AI endpoint configured');
 }
 
-// [GSA-BOT-B-SVC-03: Deterministic Fallback Rule Engine]
-function runRuleFallback(msg: string, activeMembers: any[], userById: Map<string, any>, allBusinesses: any[], locData: any, matList: any[], allNotices: any[], scope: ActorFamilyScope, isAdmin: boolean, isHi: boolean) {
+// [GSA-BOT-B-SVC-03: Deterministic Self/Family Resolver & Rule Fallback Engine]
+function tryAnswerSelfOrFamily(msg: string, activeMembers: any[], userById: Map<string, any>, allBusinesses: any[], scope: ActorFamilyScope, isHi: boolean) {
   const self = scope?.selfMember;
+  if (!self || /(\d{10}|जोड़|add|update|status|सगाई|शादी|sagai|shadi|married|engaged|बदलो|नया सदस्य)/i.test(msg)) return null;
+  const hasSelfPronoun = /(^|\s)(mer[aei]|my|apn[aei])\b/i.test(msg);
+  const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी))?\s*\??$/i.test(msg.trim());
+  const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|patni|पत्नी|wife|spouse|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम)/i.test(msg);
+  if ((!hasSelfPronoun && !isShortSelfShortcut) || !asksTopic) return null;
+
   const toTitle = (s: string) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
-  if (self && /(mera|meri|mere|my|नाम|name|pita|पिता|bacch|बच्च|vyapar|vayapar|business|dukan|jankari|जानकारी)/i.test(msg)) {
-    const shops = allBusinesses.filter((b) => b.memberId === self.id || String(b.partnerIds || '').split(',').map((s) => s.trim()).includes(self.id));
-    if (/(vyapar|vayapar|business|dukan|व्यापार|व्यवसाय)/i.test(msg)) {
-      const list = shops.map((s) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join(', ') || self.companyName || self.professionType;
-      return { text: list ? (isHi ? `आपका व्यवसाय: **${list}**।` : `Your business: **${list}**.`) : (isHi ? 'आपके प्रोफ़ाइल में अभी कोई व्यवसाय दर्ज नहीं है।' : 'No business linked yet.') };
+  const byId = new Map(activeMembers.map((m) => [m.id, m]));
+  const p1 = self.parentId ? byId.get(self.parentId) : null;
+  const p2 = p1 ? (p1.spouseId ? byId.get(p1.spouseId) : activeMembers.find((x) => x.spouseId === p1.id)) || null : null;
+  const parentIds = new Set([p1?.id, p2?.id].filter(Boolean));
+  const motherRec = [p1, p2].find((p) => p?.gender === 'F') || null;
+  const fatherRec = [p1, p2].find((p) => p?.gender !== 'F') || null;
+  const motherName = motherRec ? toTitle(motherRec.fullName) : '';
+  const fatherName = toTitle(self.fatherName || fatherRec?.fullName || '');
+  const spouseRec = (self.spouseId ? byId.get(self.spouseId) : activeMembers.find((x) => x.spouseId === self.id)) || null;
+  const siblings = activeMembers.filter((m) => m.id !== self.id && m.parentId && parentIds.has(m.parentId));
+  const brothers = siblings.filter((m) => (m.gender || 'M') !== 'F');
+  const sisters = siblings.filter((m) => m.gender === 'F');
+  const kids = activeMembers.filter((m) => m.parentId === self.id || (spouseRec && m.parentId === spouseRec.id));
+  const shops = allBusinesses.filter((b) => b.memberId === self.id || String(b.partnerIds || '').split(',').map((s) => s.trim()).includes(self.id));
+  const bizList = shops.map((s) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join(', ') || [self.companyName, self.professionType].filter(Boolean).join(' - ');
+  const city = String(self.currentCity || '').trim() || shops.map((s) => s.city).find(Boolean) || '';
+  const userRec = self.userId ? userById.get(self.userId) : null;
+
+  const missing: string[] = [];
+  if (!String(self.photoUrl || '').trim()) missing.push(isHi ? 'प्रोफ़ाइल फ़ोटो' : 'Profile Photo');
+  if (!self.age && !self.dob) missing.push(isHi ? 'उम्र / जन्म तिथि' : 'Age / DOB');
+  if (!String(self.educationQualification || '').trim()) missing.push(isHi ? 'शिक्षा' : 'Education');
+  if (!String(self.bloodGroup || '').trim()) missing.push(isHi ? 'ब्लड ग्रुप' : 'Blood Group');
+  if (!spouseRec && !String(self.spouseName || '').trim()) missing.push(isHi ? 'पत्नी लिंक (Spouse)' : 'Spouse Link');
+  if (!String(self.nanihalGotra || '').trim()) missing.push(isHi ? 'ननिहाल गोत्र' : 'Nanihal Gotra');
+
+  const asksPending = /(pending|अधूर|बकाया|खाली|missing)/i.test(msg);
+  const asksAll = /(puri|पूरी|sab|सब|jankari|जानकारी|detail|profile|प्रोफ़ाइल)/i.test(msg) || asksPending;
+
+  if (!asksAll) {
+    if (/(mata|माता|माँ|maa|mother)/i.test(msg)) {
+      return { text: motherName ? (isHi ? `आपकी माता का नाम **${motherName}** है।` : `Your mother's name is **${motherName}**.`) : (isHi ? 'आपकी माता का नाम अभी वंशावली में लिंक नहीं है।' : 'Mother not linked yet.') };
     }
-    if (/(bacch|बच्च|son|daughter|child)/i.test(msg)) {
-      const kids = activeMembers.filter((m) => m.parentId === self.id);
+    if (/(pita|पिता|father)/i.test(msg)) {
+      return { text: fatherName ? (isHi ? `आपके पिता का नाम **${fatherName}** है।` : `Your father's name is **${fatherName}**.`) : (isHi ? 'पिता का नाम दर्ज नहीं है।' : 'Father name not recorded.') };
+    }
+    if (/(bhai|भाई|brother|bahan|बहन|sister)/i.test(msg)) {
+      if (!siblings.length) return { text: isHi ? 'वंशावली में आपके भाई-बहन अभी लिंक नहीं हैं।' : 'No siblings linked yet.' };
+      const lines = [
+        brothers.length ? `${isHi ? 'भाई' : 'Brothers'}: **${brothers.map((b) => `${toTitle(b.fullName)}${b.age ? ` (${b.age} वर्ष)` : ''}`).join(', ')}**` : `${isHi ? 'भाई' : 'Brothers'}: ${isHi ? 'कोई दर्ज नहीं' : 'None'}`,
+        sisters.length ? `${isHi ? 'बहनें' : 'Sisters'}: **${sisters.map((s) => `${toTitle(s.fullName)}${s.age ? ` (${s.age} वर्ष)` : ''}`).join(', ')}**` : '',
+      ].filter(Boolean);
+      return { text: lines.join('\n') };
+    }
+    if (/(bacch|बच्च|son|daughter|child|beta|beti|बेटा|बेटी)/i.test(msg)) {
       return {
         text: kids.length
-          ? (isHi ? `आपके बच्चे:\n${kids.map((k) => `• **${toTitle(k.fullName)}** (${k.age ? `${k.age} वर्ष` : k.paternalGotra})`).join('\n')}` : `Your children: ${kids.map((k) => toTitle(k.fullName)).join(', ')}`)
+          ? `${isHi ? 'आपके बच्चे:' : 'Your children:'}\n${kids.map((k) => `• **${toTitle(k.fullName)}** (${k.gender === 'F' ? (isHi ? 'पुत्री' : 'Daughter') : (isHi ? 'पुत्र' : 'Son')}${k.age ? `, ${k.age} वर्ष` : ''})`).join('\n')}`
           : (isHi ? 'वंशावली में आपके बच्चे अभी लिंक नहीं हैं।' : 'No children linked yet.'),
       };
     }
-    const shopNames = shops.map((s) => s.businessName).filter(Boolean).join(', ');
-    const city = String(self.currentCity || '').trim() || shops.map((s) => s.city).find(Boolean) || '';
-    const parts = [
-      `नाम: **${toTitle(self.fullName)}**`,
-      self.fatherName ? `सुपुत्र: ${toTitle(self.fatherName)}` : '',
-      self.paternalGotra ? `गोत्र: ${self.paternalGotra}` : '',
-      self.nativeVillage ? `गाँव: ${self.nativeVillage}` : '',
-      city ? `शहर: ${city}` : '',
-      shopNames ? `व्यापार: ${shopNames}` : '',
-    ].filter(Boolean);
-    return { text: parts.join(' • ') };
+    if (/(patni|पत्नी|wife|spouse|जीवनसाथी)/i.test(msg)) {
+      const sp = spouseRec ? toTitle(spouseRec.fullName) : String(self.spouseName || '').trim();
+      return { text: sp ? (isHi ? `आपकी जीवनसाथी: **${sp}**।` : `Your spouse: **${sp}**.`) : (isHi ? 'प्रोफ़ाइल/वंशावली में पत्नी अभी लिंक नहीं हैं।' : 'Spouse not linked yet.') };
+    }
+    if (/(vyapar|vayapar|business|dukan|व्यापार|व्यवसाय)/i.test(msg)) {
+      return { text: bizList ? (isHi ? `आपका व्यवसाय: **${bizList}**।` : `Your business: **${bizList}**.`) : (isHi ? 'प्रोफ़ाइल में अभी कोई व्यवसाय दर्ज नहीं है।' : 'No business linked yet.') };
+    }
+    if (/(naam|name|नाम)/i.test(msg)) {
+      return { text: isHi ? `आपका नाम **${toTitle(self.fullName)}** (गोत्र: ${self.paternalGotra || '—'}) है।` : `Your name is **${toTitle(self.fullName)}**.` };
+    }
   }
+
+  const lines = [
+    `👤 **${toTitle(self.fullName)}** (${self.paternalGotra || '—'}${self.nativeVillage ? `, ${toTitle(self.nativeVillage)}` : ''})`,
+    fatherName || motherName ? `👪 ${fatherName ? `पिता: **${fatherName}**` : ''}${fatherName && motherName ? ' • ' : ''}${motherName ? `माता: **${motherName}**` : ''}` : '',
+    brothers.length || sisters.length ? `🤝 ${brothers.length ? `भाई: ${brothers.map((b) => toTitle(b.fullName)).join(', ')}` : ''}${brothers.length && sisters.length ? ' • ' : ''}${sisters.length ? `बहन: ${sisters.map((s) => toTitle(s.fullName)).join(', ')}` : ''}` : '',
+    kids.length ? `🧒 बच्चे: ${kids.map((k) => toTitle(k.fullName)).join(', ')}` : '',
+    city || bizList ? `💼 ${city ? `शहर: **${city}**` : ''}${city && bizList ? ' • ' : ''}${bizList ? `व्यापार: **${bizList}**` : ''}` : '',
+    userRec?.phoneNumber ? `📞 मोबाइल: ${userRec.phoneNumber}` : '',
+    missing.length ? `⚠️ **अधूरी जानकारी (${missing.length}):** ${missing.join(', ')}` : '✅ आपकी मुख्य जानकारी पूर्ण है!',
+  ].filter(Boolean);
+  return { text: lines.join('\n') };
+}
+
+function runRuleFallback(msg: string, activeMembers: any[], userById: Map<string, any>, allBusinesses: any[], locData: any, matList: any[], allNotices: any[], scope: ActorFamilyScope, isAdmin: boolean, isHi: boolean) {
+  const selfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
+  if (selfReply) return selfReply;
   if (/(\d{10}|उम्र|umr|ननिहाल|bete|beti|बेट|पुत्र|add|jodo|जोड़)/i.test(msg)) {
     return {
       text: isHi
@@ -398,6 +468,8 @@ export async function processAiChat(
   const activeMembers = allMembers.filter((m) => !/(admin|एडमिन)/i.test(m.fullName || ''));
   const userById = new Map(allUsers.map((u) => [u.id, u]));
   const scope = computeOwnFamilyScope(allMembers, allUsers, allRelations, actorRole, actorUserId, actorPhone);
+  const directSelfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
+  if (directSelfReply) return directSelfReply;
   const contextText = buildLiveContext(combinedSearchText, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope);
 
   try {
