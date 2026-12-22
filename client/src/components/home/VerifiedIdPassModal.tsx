@@ -47,6 +47,20 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function drawFittedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, startSize: number, minSize: number, weight = 'bold') {
+  let size = startSize;
+  let out = String(text || '—');
+  ctx.font = `${weight} ${size}px system-ui, -apple-system, sans-serif`;
+  while (size > minSize && ctx.measureText(out).width > maxWidth) {
+    size -= 1;
+    ctx.font = `${weight} ${size}px system-ui, -apple-system, sans-serif`;
+  }
+  while (out.length > 3 && ctx.measureText(out).width > maxWidth) {
+    out = `${out.slice(0, -2)}…`;
+  }
+  ctx.fillText(out, x, y);
+}
+
 export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promise<Blob | null> {
   const W = 900;
   const H = 560;
@@ -69,28 +83,28 @@ export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promis
 
   ctx.fillStyle = '#fcd34d';
   ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText(data.headerTitle, 40, 56);
+  ctx.fillText(data.headerTitle, 40, 52);
 
   ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(40, 76);
-  ctx.lineTo(W - 40, 76);
+  ctx.moveTo(40, 70);
+  ctx.lineTo(W - 40, 70);
   ctx.stroke();
 
   const qrDataUrl = await QRCode.toDataURL(data.qrUrl, { width: 320, margin: 1, errorCorrectionLevel: 'L', color: { dark: '#0f172a', light: '#ffffff' } }).catch(() => '');
   const [avatarImg, qrImg] = await Promise.all([loadImg(data.photoUrl), loadImg(qrDataUrl)]);
 
-  drawRoundedRect(ctx, 44, 92, 112, 112, 22);
+  drawRoundedRect(ctx, 44, 88, 110, 110, 22);
   ctx.save();
   ctx.clip();
-  if (avatarImg) ctx.drawImage(avatarImg, 44, 92, 112, 112);
+  if (avatarImg) ctx.drawImage(avatarImg, 44, 88, 110, 110);
   else {
     ctx.fillStyle = '#fef3c7';
-    ctx.fillRect(44, 92, 112, 112);
+    ctx.fillRect(44, 88, 110, 110);
   }
   ctx.restore();
-  drawRoundedRect(ctx, 44, 92, 112, 112, 22);
+  drawRoundedRect(ctx, 44, 88, 110, 110, 22);
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#fbbf24';
   ctx.stroke();
@@ -98,21 +112,24 @@ export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promis
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fcd34d';
   ctx.font = 'bold 17px system-ui, -apple-system, sans-serif';
-  ctx.fillText(data.memberCode, 100, 224);
+  ctx.fillText(data.memberCode, 99, 220);
   ctx.fillStyle = '#6ee7b7';
   ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`✓ ${data.verifiedLabel}`, 100, 246);
+  ctx.fillText(`✓ ${data.verifiedLabel}`, 99, 242);
   ctx.textAlign = 'left';
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText(data.displayName.slice(0, 22), 184, 134);
+  const qrBoxSize = 158;
+  const qrBoxX = W - 40 - qrBoxSize;
+  const qrBoxY = 88;
+  const infoMaxW = qrBoxX - 184 - 24;
 
-  let infoY = 172;
+  ctx.fillStyle = '#ffffff';
+  drawFittedText(ctx, data.displayName, 184, 130, infoMaxW, 34, 24);
+
+  let infoY = 168;
   if (data.fatherLabel) {
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-    ctx.fillText(data.fatherLabel.slice(0, 28), 184, infoY);
+    drawFittedText(ctx, data.fatherLabel, 184, infoY, infoMaxW, 22, 17, '600');
     infoY += 34;
   }
   if (data.mobileLabel) {
@@ -122,13 +139,13 @@ export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promis
   }
 
   if (qrImg) {
-    drawRoundedRect(ctx, W - 216, 92, 176, 176, 20);
+    drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 18);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#fbbf24';
     ctx.stroke();
-    ctx.drawImage(qrImg, W - 206, 102, 156, 156);
+    ctx.drawImage(qrImg, qrBoxX + 9, qrBoxY + 9, qrBoxSize - 18, qrBoxSize - 18);
   }
 
   const cardW = (W - 96) / 2;
@@ -136,8 +153,8 @@ export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promis
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const x = 40 + col * (cardW + 16);
-    const y = 264 + row * 106;
-    drawRoundedRect(ctx, x, y, cardW, 92, 18);
+    const y = 274 + row * 112;
+    drawRoundedRect(ctx, x, y, cardW, 96, 18);
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fill();
     ctx.lineWidth = 1;
@@ -146,10 +163,9 @@ export async function renderDigitalIdCardBlob(data: IdCardExportPayload): Promis
 
     ctx.fillStyle = 'rgba(253,230,138,0.9)';
     ctx.font = 'bold 17px system-ui, -apple-system, sans-serif';
-    ctx.fillText(f.label, x + 18, y + 32);
+    ctx.fillText(f.label, x + 18, y + 33);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 23px system-ui, -apple-system, sans-serif';
-    ctx.fillText(String(f.value || '—').slice(0, 28), x + 18, y + 68);
+    drawFittedText(ctx, String(f.value || '—'), x + 18, y + 70, cardW - 36, 23, 16);
   });
 
   ctx.fillStyle = 'rgba(203,213,225,0.85)';
