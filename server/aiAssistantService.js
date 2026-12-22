@@ -215,11 +215,12 @@ USER ROLE: ${isAdmin ? 'ADMIN / SUPER_ADMIN (allowed to propose ADD_MEMBER or UP
 
 Return STRICT valid JSON only:
 {
-  "intent": "ANSWER" | "ADD_MEMBER" | "UPDATE_STATUS",
+  "intent": "ANSWER" | "ADD_MEMBER" | "UPDATE_STATUS" | "UPDATE_PROFILE",
   "reply": "Short helpful reply for user",
-  "memberId": "UUID from Relevant Members if UPDATE_STATUS",
-  "memberName": "Full name if ADD_MEMBER or UPDATE_STATUS",
+  "memberId": "UUID from Relevant Members / Self Member / Own Family Members",
+  "memberName": "Full name if ADD_MEMBER, UPDATE_STATUS or UPDATE_PROFILE",
   "targetStatus": "engaged" | "married" | "unmarried",
+  "updates": { "age": null, "bloodGroup": "", "education": "", "city": "", "motherGotra": "", "occupation": "" },
   "memberData": { "name": "", "guardianName": "", "gotra": "", "village": "", "city": "", "phone": "", "gender": "M|F", "age": null, "motherGotra": "", "nanihalPlace": "", "occupation": "" }
 }
 Rules:
@@ -227,6 +228,7 @@ Rules:
 - CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (for example, NEVER write "बheru" or "बabulal"). Keep names stored in English cleanly in Title Case (e.g. "Bheru", "Nenaram") OR in pure Devanagari ("भेरू"), never half-and-half!
 - Formatting: do NOT wrap names in raw Markdown stars unless bolding a short label cleanly.
 - If the user asks about themselves, their business, or their children/family ("mera name kya he?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (name, father, gotra, village, city, business) and relation tags ("child", "spouse", "parent", "sibling") in "User's Own Family Members". Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
+- Use intent="UPDATE_PROFILE" whenever the user asks to update age ("उम्र/age 35"), blood group, education, city, occupation, or nanihal for themselves ("meri / मेरी / apni" -> use Self Member's id & name!) or their family member. Put ONLY the fields being updated inside "updates". Never refuse updating age/profile for Self Member!
 - Preserve exact spelling: copy user-typed names character-for-character in Title Case (e.g. "jayntilal" -> "Jayntilal", "जयंतीलाल" -> "जयंतीलाल", never alter letters).
 - Use intent="ADD_MEMBER" when admin asks to add someone OR gives profile details with a name + father/son ("ke bete", "पुत्र"), age ("उम्र"), phone, or nanihal to register a member. Otherwise set intent="ANSWER".
 - When adding a member, ALWAYS match guardian/father in Relevant Members: copy the father's exact paternalGotra into "gotra" and nativeVillage into "village".
@@ -295,6 +297,55 @@ Rules:
         }
     }
     throw lastErr || new Error('No AI endpoint configured');
+}
+function tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi) {
+    const prevUserMsgs = history.filter((h) => h.sender === 'user').slice(-2).map((h) => h.text || '');
+    const isPronounFollowUp = /^(mer[aei]|my|apn[aei]|खुद|मेरी|मेरा)\s*\??$/i.test(msg.trim());
+    const sourceText = isPronounFollowUp && prevUserMsgs.length ? `${prevUserMsgs[prevUserMsgs.length - 1]} ${msg}` : msg;
+    const wantsUpdate = /(update|upadte|updat|अपडेट|बदलो|करो|कर दो|karo|set|dal|डाल|add|भर)/i.test(sourceText) || isPronounFollowUp || /^(age|उम्र|आयु)\s*\d+/i.test(msg.trim());
+    if (!wantsUpdate || /(\d{10}|नया सदस्य|new member)/i.test(sourceText))
+        return null;
+    const updates = {};
+    const ageMatch = sourceText.match(/(?:age|umr[a]?|umar|उम्र|आयु)[^0-9]{0,20}(\d{1,3})|\b(\d{1,3})\s*(?:saal|साल|वर्ष|yrs|years)\b/i);
+    const rawAge = ageMatch ? parseInt(ageMatch[1] || ageMatch[2], 10) : NaN;
+    if (!Number.isNaN(rawAge) && rawAge >= 1 && rawAge <= 115)
+        updates.age = rawAge;
+    const bgMatch = sourceText.match(/(?:blood\s*group|ब्लड\s*ग्रुप|रक्त\s*समूह|bg)[^A-Za-z0-9]{0,16}(AB|A|B|O)\s*(\+|-|pos(?:itive)?|neg(?:ative)?)/i);
+    if (bgMatch) {
+        const sign = bgMatch[2].startsWith('-') || /neg/i.test(bgMatch[2]) ? '-' : '+';
+        updates.bloodGroup = `${bgMatch[1].toUpperCase()}${sign}`;
+    }
+    const eduMatch = sourceText.match(/(?:education|shiksha|शिक्षा|पढ़ाई|padhai|qualification)[^A-Za-z0-9\u0900-\u097F]{0,12}([^\n,?!]{2,60})/i);
+    if (eduMatch) {
+        const val = eduMatch[1].replace(/\b(karo|kar|do|hai|he|update|अपडेट|करो|कर दो)\b/gi, '').trim();
+        if (val.length >= 2)
+            updates.education = val;
+    }
+    if (Object.keys(updates).length === 0)
+        return null;
+    const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    let target = /(mer[aei]|my|apn[aei]|मेरी|मेरा)/i.test(sourceText) ? scope.selfMember : null;
+    if (!target) {
+        const words = sourceText.toLowerCase().split(/\s+/).filter((w) => w.length >= 3 && !/^(age|umr|umra|umar|blood|group|shiksha|education|update|upadte|karo|ki|ka|ke)$/.test(w));
+        const pool = scope.isAdmin ? activeMembers : activeMembers.filter((m) => scope.familyIds.has(m.id));
+        target = pool.find((m) => words.some((w) => (m.fullName || '').toLowerCase().includes(w))) || null;
+    }
+    if (!target && /^(age|उम्र|आयु)\s*\d+/i.test(msg.trim()) && scope.selfMember) {
+        // Wait for target only if ambiguous; otherwise ask clearly
+        return { text: isHi ? `किस सदस्य की उम्र ${updates.age} वर्ष अपडेट करनी है? ("मेरी" या सदस्य का नाम लिखें)` : `Whose age should be updated to ${updates.age}?` };
+    }
+    if (!target)
+        return null;
+    const targetName = toTitle(target.fullName);
+    return {
+        text: isHi ? `**${targetName}** की प्रोफ़ाइल अपडेट करने के लिए पुष्टि करें:` : `Confirm profile update for **${targetName}**:`,
+        actionCard: {
+            type: 'UPDATE_PROFILE_CONFIRMATION',
+            memberId: target.id,
+            memberName: targetName,
+            payload: { memberId: target.id, memberName: targetName, ...updates },
+        },
+    };
 }
 // [GSA-BOT-B-SVC-03: Deterministic Self/Family Resolver & Rule Fallback Engine]
 function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi) {
@@ -439,6 +490,9 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const activeMembers = allMembers.filter((m) => !/(admin|एडमिन)/i.test(m.fullName || ''));
     const userById = new Map(allUsers.map((u) => [u.id, u]));
     const scope = computeOwnFamilyScope(allMembers, allUsers, allRelations, actorRole, actorUserId, actorPhone);
+    const directUpdateCard = tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi);
+    if (directUpdateCard)
+        return directUpdateCard;
     const directSelfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
     if (directSelfReply)
         return directSelfReply;
@@ -521,6 +575,38 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
                     },
                 };
             }
+            if (ai.intent === 'UPDATE_PROFILE' && ai.updates && typeof ai.updates === 'object') {
+                const cleanUpdates = {};
+                if (ai.updates.age)
+                    cleanUpdates.age = parseInt(String(ai.updates.age), 10);
+                if (ai.updates.bloodGroup)
+                    cleanUpdates.bloodGroup = String(ai.updates.bloodGroup).trim();
+                if (ai.updates.education)
+                    cleanUpdates.education = String(ai.updates.education).trim();
+                if (ai.updates.city)
+                    cleanUpdates.city = String(ai.updates.city).trim();
+                if (ai.updates.motherGotra)
+                    cleanUpdates.motherGotra = String(ai.updates.motherGotra).trim();
+                if (ai.updates.occupation)
+                    cleanUpdates.occupation = String(ai.updates.occupation).trim();
+                const target = (ai.memberId && activeMembers.find((m) => m.id === ai.memberId))
+                    || (ai.memberName && activeMembers.find((m) => (m.fullName || '').toLowerCase().includes(String(ai.memberName).toLowerCase())))
+                    || (/(mer[aei]|my|apn[aei]|मेरी|मेरा)/i.test(msg) ? scope.selfMember : null);
+                if (target && !scope.isAdmin && !scope.familyIds.has(target.id)) {
+                    return { text: isHi ? `🔒 आप केवल अपने परिवार की जानकारी अपडेट कर सकते हैं।` : `🔒 You can only update your own family.` };
+                }
+                if (target && Object.keys(cleanUpdates).length > 0) {
+                    return {
+                        text: ai.reply || (isHi ? `"${target.fullName}" की जानकारी अपडेट करने की पुष्टि करें:` : `Confirm update for "${target.fullName}":`),
+                        actionCard: {
+                            type: 'UPDATE_PROFILE_CONFIRMATION',
+                            memberId: target.id,
+                            memberName: target.fullName,
+                            payload: { memberId: target.id, memberName: target.fullName, ...cleanUpdates },
+                        },
+                    };
+                }
+            }
             if (ai.intent === 'UPDATE_STATUS') {
                 const target = (ai.memberId && activeMembers.find((m) => m.id === ai.memberId)) ||
                     (ai.memberName && activeMembers.find((m) => (m.fullName || '').toLowerCase().includes(String(ai.memberName).toLowerCase())));
@@ -560,6 +646,14 @@ async function executeAiAction(action, payload, actorRole, actorUserId, actorPho
         assertCanMutateFamilyTargets(scope, [payload?.parentId]);
         const created = await storage_1.storage.createAdminMember({ ...payload, actorRole });
         return { message: `✅ "${created.name}" सफलतापूर्वक डेटाबेस में जोड़ दिए गए हैं!`, data: created };
+    }
+    if (action === 'UPDATE_PROFILE') {
+        const memberId = payload?.memberId;
+        if (!(0, adminKycStorage_1.isUuid)(memberId))
+            throw new Error('वैध सदस्य ID नहीं मिली।');
+        assertCanMutateFamilyTargets(scope, [memberId]);
+        await storage_1.storage.updateAdminMember(memberId, { ...payload, actorRole });
+        return { message: `✅ "${payload?.memberName || 'सदस्य'}" की जानकारी सफलतापूर्वक अपडेट हो गई है!`, data: { memberId, ...payload } };
     }
     if (action === 'UPDATE_STATUS') {
         const memberId = payload?.memberId;

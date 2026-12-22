@@ -75,7 +75,7 @@ export interface AIAssistantMessage {
   text: string;
   timestamp: string;
   actionCard?: {
-    type: 'UPDATE_STATUS_CONFIRMATION' | 'ADD_MEMBER_CONFIRMATION' | 'DIRECTORY_SEARCH_RESULTS';
+    type: 'UPDATE_STATUS_CONFIRMATION' | 'ADD_MEMBER_CONFIRMATION' | 'UPDATE_PROFILE_CONFIRMATION' | 'DIRECTORY_SEARCH_RESULTS';
     memberId?: string;
     memberName?: string;
     targetStatus?: MaritalStatus;

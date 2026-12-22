@@ -139,10 +139,16 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   const handleConfirmCard = async (msgId: string, card: NonNullable<AIAssistantMessage['actionCard']>) => {
     setCompletedCards((prev) => ({ ...prev, [msgId]: true }));
     setEditingCardId(null);
-    const action = card.type === 'ADD_MEMBER_CONFIRMATION' ? 'ADD_MEMBER' : 'UPDATE_STATUS';
+    const action = card.type === 'ADD_MEMBER_CONFIRMATION'
+      ? 'ADD_MEMBER'
+      : card.type === 'UPDATE_PROFILE_CONFIRMATION'
+        ? 'UPDATE_PROFILE'
+        : 'UPDATE_STATUS';
     const payload = card.type === 'ADD_MEMBER_CONFIRMATION'
       ? { ...(card.payload || {}), ...(cardDrafts[msgId] || {}) }
-      : { memberId: card.memberId, memberName: card.memberName, targetStatus: card.targetStatus };
+      : card.type === 'UPDATE_PROFILE_CONFIRMATION'
+        ? { memberId: card.memberId, memberName: card.memberName, ...(card.payload || {}) }
+        : { memberId: card.memberId, memberName: card.memberName, targetStatus: card.targetStatus };
 
     try {
       const res = await fetch('/api/ai/execute', {
@@ -228,7 +234,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                     <span className={`text-[9.5px] font-mono float-right ml-2.5 mt-1 ${msg.sender === 'user' ? 'text-blue-100/90' : 'text-slate-400'}`}>{msg.timestamp}</span>
                   </div>
 
-                  {card && (card.type === 'UPDATE_STATUS_CONFIRMATION' || card.type === 'ADD_MEMBER_CONFIRMATION') && (() => {
+                  {card && (card.type === 'UPDATE_STATUS_CONFIRMATION' || card.type === 'ADD_MEMBER_CONFIRMATION' || card.type === 'UPDATE_PROFILE_CONFIRMATION') && (() => {
                     const draft = { ...(card.payload || {}), ...(cardDrafts[msg.id] || {}) };
                     const isEditing = editingCardId === msg.id && card.type === 'ADD_MEMBER_CONFIRMATION';
                     const editFields = [
@@ -290,6 +296,16 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                           )}
                         </div>
                         )
+                      ) : card.type === 'UPDATE_PROFILE_CONFIRMATION' ? (
+                        <div className="text-xs text-slate-700 space-y-0.5 font-semibold">
+                          <div><b>{isHi ? 'सदस्य:' : 'Member:'}</b> {card.memberName}</div>
+                          {draft.age && <div><b>{isHi ? 'उम्र:' : 'Age:'}</b> {draft.age} {isHi ? 'वर्ष' : 'yrs'}</div>}
+                          {draft.bloodGroup && <div><b>{isHi ? 'ब्लड ग्रुप:' : 'Blood Group:'}</b> {draft.bloodGroup}</div>}
+                          {draft.education && <div><b>{isHi ? 'शिक्षा:' : 'Education:'}</b> {draft.education}</div>}
+                          {draft.city && <div><b>{isHi ? 'शहर:' : 'City:'}</b> {draft.city}</div>}
+                          {draft.motherGotra && <div><b>{isHi ? 'ननिहाल गोत्र:' : 'Nanihal Gotra:'}</b> {draft.motherGotra}</div>}
+                          {draft.occupation && <div><b>{isHi ? 'व्यापार:' : 'Work:'}</b> {draft.occupation}</div>}
+                        </div>
                       ) : (
                         <p className="text-xs text-slate-700 font-semibold">
                           <strong>{card.memberName}</strong> → <strong>{card.targetStatus}</strong>
