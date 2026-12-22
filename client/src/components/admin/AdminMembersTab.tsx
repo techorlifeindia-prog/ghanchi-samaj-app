@@ -1,6 +1,6 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, PauseCircle, PlayCircle } from 'lucide-react';
 import { toBilingualConsonantSkeleton, isSameFatherSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
@@ -17,6 +17,7 @@ interface AdminMembersTabProps {
   onManageFamily?: (member: AdminMember) => void;
   onDelete: (id: string) => void;
   onToggleAdminRole?: (member: AdminMember) => void;
+  onToggleActive?: (member: AdminMember) => void;
   onAddNew: () => void;
   onOpenBulkSheet?: () => void;
   onAutoMergeDuplicates?: () => void;
@@ -45,37 +46,61 @@ const displayNameWithoutGotra = (name: string, gotra?: string) => {
   return out || name;
 };
 
-export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onAddNew, onOpenBulkSheet, onAutoMergeDuplicates }) => {
+export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onToggleActive, onAddNew, onOpenBulkSheet, onAutoMergeDuplicates }) => {
   const { language } = useLanguage();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+  const [onlyInactive, setOnlyInactive] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
-  useEffect(() => { setVisibleLimit(50); }, [searchTerm, onlyDuplicates]);
+  useEffect(() => { setVisibleLimit(50); }, [searchTerm, onlyDuplicates, onlyInactive]);
+
+  const inactiveCount = useMemo(() => membersList.filter((m) => m.isActive === false).length, [membersList]);
 
   const renderActions = (m: AdminMember) => {
-    const moreItems: ActionMenuItem[] = isSuperAdmin
-      ? [
-          ...(onToggleAdminRole
-            ? [{
-                label: m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin'),
-                icon: <ShieldCheck className={`w-3.5 h-3.5 ${m.appRole === 'admin' ? 'text-amber-600' : 'text-slate-500'}`} />,
-                onClick: () => onToggleAdminRole(m),
-              }]
-            : []),
-          {
-            label: isHi ? 'सदस्य हटाएं' : 'Delete Member',
-            icon: <Trash2 className="w-3.5 h-3.5" />,
-            onClick: () => setMemberToDelete(m.id),
-            variant: 'danger',
-          },
-        ]
-      : [];
+    const isDeactivated = m.isActive === false;
+    const moreItems: ActionMenuItem[] = [
+      ...(onToggleActive
+        ? [{
+            label: isDeactivated ? (isHi ? 'पुनः सक्रिय करें' : 'Reactivate') : (isHi ? 'निष्क्रिय करें' : 'Deactivate'),
+            icon: isDeactivated ? <PlayCircle className="w-3.5 h-3.5 text-emerald-600" /> : <PauseCircle className="w-3.5 h-3.5 text-amber-600" />,
+            onClick: () => onToggleActive(m),
+          }]
+        : []),
+      ...(isSuperAdmin
+        ? [
+            ...(onToggleAdminRole
+              ? [{
+                  label: m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin'),
+                  icon: <ShieldCheck className={`w-3.5 h-3.5 ${m.appRole === 'admin' ? 'text-amber-600' : 'text-slate-500'}`} />,
+                  onClick: () => onToggleAdminRole(m),
+                }]
+              : []),
+            {
+              label: isHi ? 'सदस्य हटाएं' : 'Delete Member',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              onClick: () => setMemberToDelete(m.id),
+              variant: 'danger' as const,
+            },
+          ]
+        : []),
+    ];
 
     return (
       <div className="flex items-center justify-end gap-1 shrink-0 relative">
+        {isDeactivated && onToggleActive && (
+          <button
+            type="button"
+            onClick={() => onToggleActive(m)}
+            className="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black flex items-center gap-1 shadow-2xs"
+            title={isHi ? 'खाता पुनः सक्रिय करें' : 'Reactivate Account'}
+          >
+            <PlayCircle className="w-3.5 h-3.5" />
+            <span>{isHi ? 'सक्रिय करें' : 'Activate'}</span>
+          </button>
+        )}
         {onManageFamily && (
           <button type="button" onClick={() => onManageFamily(m)} className="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 text-[10px] font-black flex items-center gap-1" title={isHi ? 'परिवार / वंशावली जोड़ें' : 'Manage Family Tree'}>
             <GitFork className="w-3.5 h-3.5" />
@@ -154,9 +179,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   }, [membersList]);
 
   const filteredMembers = useMemo(() => {
-    const base = onlyDuplicates
-      ? membersList.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
-      : membersList;
+    const base = onlyInactive
+      ? membersList.filter((m) => m.isActive === false)
+      : onlyDuplicates
+        ? membersList.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
+        : membersList;
     const pq = prepareBilingualQuery(searchTerm);
     if (!pq) return base;
     return base
@@ -171,7 +198,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => x.m);
-  }, [membersList, searchTerm, onlyDuplicates, duplicateIds, dupSortKey]);
+  }, [membersList, searchTerm, onlyDuplicates, onlyInactive, duplicateIds, dupSortKey]);
 
   const visibleMembers = useMemo(() => filteredMembers.slice(0, visibleLimit), [filteredMembers, visibleLimit]);
   const hasMoreMembers = visibleLimit < filteredMembers.length;
@@ -208,12 +235,22 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         {duplicateIds.size > 0 && (
           <button
             type="button"
-            onClick={() => setOnlyDuplicates((d) => !d)}
+            onClick={() => { setOnlyInactive(false); setOnlyDuplicates((d) => !d); }}
             className={`px-2 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyDuplicates ? 'bg-rose-600 text-white border-rose-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}`}
             title={isHi ? 'डुप्लीकेट सदस्य अलग देखें' : 'Show Duplicate Members'}
           >
             <span>🔁 {duplicateIds.size}</span>
             <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Dups'}</span>
+          </button>
+        )}
+        {inactiveCount > 0 && (
+          <button
+            type="button"
+            onClick={() => { setOnlyDuplicates(false); setOnlyInactive((v) => !v); }}
+            className={`px-2 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyInactive ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'}`}
+            title={isHi ? 'निष्क्रिय खाते देखें' : 'Show Deactivated Members'}
+          >
+            <span>⏸️ {inactiveCount}</span>
           </button>
         )}
         {onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && (
@@ -279,6 +316,11 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                               </span>
                             )}
                             {statusBadge(m.status)}
+                            {m.isActive === false && (
+                              <span className="bg-slate-200 text-slate-800 border border-slate-300 px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0">
+                                ⏸️ {isHi ? 'निष्क्रिय' : 'Inactive'}
+                              </span>
+                            )}
                             {duplicateIds.has(m.id) && (
                               <span className="bg-rose-50 text-rose-700 border border-rose-200 px-1 py-0.2 rounded-md text-[9px] font-extrabold shrink-0">
                                 🔁
@@ -341,7 +383,12 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                         <div className="font-mono text-slate-900">{cleanVal(m.phone) || '-'}</div>
                         {m.email && <div className="text-[10px] text-blue-600 truncate max-w-[140px]">{m.email}</div>}
                       </td>
-                      <td className="p-3">{statusBadge(m.status)}</td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-1">
+                          {statusBadge(m.status)}
+                          {m.isActive === false && <span className="bg-slate-200 text-slate-800 px-1.5 py-0.5 rounded text-[9.5px] font-black">⏸️ {isHi ? 'निष्क्रिय' : 'Inactive'}</span>}
+                        </div>
+                      </td>
                       <td className="p-3 text-right">{renderActions(m)}</td>
                     </tr>
                   ))}

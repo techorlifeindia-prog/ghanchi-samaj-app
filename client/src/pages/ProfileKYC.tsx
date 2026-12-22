@@ -484,8 +484,8 @@ export const ProfileKYC: React.FC = () => {
         <button type="button" onClick={() => setLegalTab('safety')} className="text-xs font-extrabold text-amber-700 hover:underline">
           {language === 'hi' ? 'सुरक्षा रिपोर्ट' : 'Safety Report'}
         </button>
-        <button type="button" onClick={() => setLegalTab('delete')} className="text-xs font-extrabold text-rose-600 hover:underline">
-          {language === 'hi' ? 'खाता हटाएँ' : 'Delete Account'}
+        <button type="button" onClick={() => setLegalTab('delete')} className="text-xs font-extrabold text-slate-600 hover:text-amber-800 hover:underline">
+          {language === 'hi' ? 'खाता निष्क्रिय / हटाएँ' : 'Deactivate / Delete'}
         </button>
       </div>
 

@@ -71,6 +71,26 @@ export class AdminKycStorage {
     return { id: profile.id, appRole: nextRole, role: nextRole === 'admin' ? 'Admin' : 'Member' };
   }
 
+  async setMemberActive(id: string, isActive: boolean): Promise<{ id: string; isActive: boolean }> {
+    if (!isUuid(id)) throw new Error('वैध सदस्य ID आवश्यक है।');
+    const [profile] = await db
+      .select({ id: memberProfiles.id, userId: memberProfiles.userId })
+      .from(memberProfiles)
+      .where(or(eq(memberProfiles.id, id), eq(memberProfiles.userId, id)));
+
+    if (profile?.userId) {
+      await db.update(users).set({ isActive }).where(eq(users.id, profile.userId));
+      return { id: profile.id, isActive };
+    }
+    if (profile) {
+      const [newUser] = await db.insert(users).values({ role: 'member', kycStatus: 'pending', isActive }).returning();
+      await db.update(memberProfiles).set({ userId: newUser.id }).where(eq(memberProfiles.id, profile.id));
+      return { id: profile.id, isActive };
+    }
+    await db.update(users).set({ isActive }).where(eq(users.id, id));
+    return { id, isActive };
+  }
+
   async deleteMember(id: string): Promise<boolean> {
     try {
       await db.delete(memberProfiles).where(eq(memberProfiles.id, id));
@@ -105,6 +125,7 @@ export class AdminKycStorage {
           businessAddress: memberProfiles.currentAddress,
           photoUrl: memberProfiles.photoUrl,
           userRole: users.role,
+          isActive: users.isActive,
           phone: users.phoneNumber,
           email: users.email,
           status: users.kycStatus,
@@ -139,6 +160,7 @@ export class AdminKycStorage {
           phone: p.phone || '',
           email: p.email || '',
           status: p.status || 'pending',
+          isActive: p.isActive !== false,
           appRole,
           role: appRole === 'admin' ? 'Admin' : 'Member',
         };
@@ -709,7 +731,7 @@ export class AdminKycStorage {
         parentId: memberProfiles.parentId, spouseId: memberProfiles.spouseId,
         verifiedAt: memberProfiles.verifiedAt,
       }).from(memberProfiles),
-      db.select({ id: users.id, role: users.role, phoneNumber: users.phoneNumber, kycStatus: users.kycStatus }).from(users),
+      db.select({ id: users.id, role: users.role, phoneNumber: users.phoneNumber, kycStatus: users.kycStatus, isActive: users.isActive }).from(users),
       db.select().from(memberBusinesses),
     ]);
     const userById = new Map(allUsers.map((u) => [u.id, u]));
@@ -736,6 +758,7 @@ export class AdminKycStorage {
       const ownerName = (owner.fullName || '').trim();
       const userRec = owner.userId ? userById.get(owner.userId) : null;
       if (!shop.title || ['not specified', 'member', 'n/a'].includes(shop.title.toLowerCase())) return;
+      if (userRec?.isActive === false) return;
       if (ownerName.toLowerCase().includes('admin') || ownerName.includes('एडमिन') || userRec?.role === 'super_admin') return;
       const partnerList = (shop.partnerIds || '').split(',').map((s) => s.trim()).filter((pid) => isUuid(pid) && pid !== owner.id);
       const sig = `${owner.id}|${toBilingualConsonantSkeleton(shop.title)}|${toBilingualConsonantSkeleton(shop.city)}`;

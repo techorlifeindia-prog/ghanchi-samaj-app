@@ -585,6 +585,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 profile: schema_1.memberProfiles,
                 userPhone: schema_1.users.phoneNumber,
                 userKycStatus: schema_1.users.kycStatus,
+                userIsActive: schema_1.users.isActive,
             })
                 .from(schema_1.memberProfiles)
                 .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id))
@@ -604,6 +605,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     spouseName: lin.spouseName || r.profile.spouseName || null,
                     phone: r.userPhone || r.profile.phone || r.profile.guarantorPhone || null,
                     kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
+                    isActive: r.userIsActive !== false,
                 };
             })
                 .filter((m) => {
@@ -640,11 +642,13 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 verified: schema_1.matrimonialProfiles.isApprovedByAdmin,
                 fatherName: schema_1.memberProfiles.fatherName,
                 motherName: schema_1.memberProfiles.motherName,
+                userIsActive: schema_1.users.isActive,
             })
                 .from(schema_1.matrimonialProfiles)
                 .innerJoin(schema_1.memberProfiles, (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, schema_1.memberProfiles.id))
+                .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id))
                 .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true), (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.availableForMarriage, true)));
-            const results = (rawResults || []).filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status));
+            const results = (rawResults || []).filter((r) => r.userIsActive !== false && !r.spouseId && !['Engaged', 'Married'].includes(r.status));
             if (results.length === 0)
                 return [];
             const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName || !r.nanihal));
@@ -873,6 +877,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
         let [userRecord] = type === 'email'
             ? await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.email, cleanTarget))
             : await db_1.db.select().from(schema_1.users).where((0, drizzle_orm_1.ilike)(schema_1.users.phoneNumber, `%${cleanTarget}%`));
+        if (userRecord && userRecord.isActive === false && !isSuper) {
+            throw new Error('आपका खाता निष्क्रिय (Deactivated) है। पुनः सक्रिय करने के लिए समाज एडमिन से संपर्क करें।');
+        }
         if (!userRecord) {
             [userRecord] = await db_1.db
                 .insert(schema_1.users)

@@ -58,7 +58,7 @@ const memberSwr = createSwrFetcher('/api/members', (rows) =>
   rows.filter((m: any) => {
     const name = (m.fullName || m.name || '').toLowerCase();
     const role = (m.role || '').toLowerCase();
-    return !name.includes('admin') && !name.includes('एडमिन') && role !== 'super_admin';
+    return m.isActive !== false && !name.includes('admin') && !name.includes('एडमिन') && role !== 'super_admin';
   })
 );
 const businessSwr = createSwrFetcher('/api/businesses');

@@ -107,9 +107,9 @@ export function MainAppContent() {
   const { showToast } = useToast();
 
   useEffect(() => {
-    const syncStatusBarIcons = () => {
+    const syncSystemBars = () => {
       const bridge = (window as any).AndroidSystemBar;
-      if (!bridge?.setLightStatus) return;
+      if (!bridge) return;
       const overlays = Array.from(document.querySelectorAll('div.fixed.inset-0'));
       const hasDarkScrim = overlays.some((el) => {
         const cls = el.className || '';
@@ -117,13 +117,14 @@ export function MainAppContent() {
         const isFullWhiteMobile = el.firstElementChild?.className?.includes('bg-white') && el.firstElementChild?.className?.includes('h-full') && window.innerWidth < 640;
         return isDark && !isFullWhiteMobile;
       });
-      bridge.setLightStatus(!hasDarkScrim);
+      bridge.setLightStatus?.(!hasDarkScrim);
+      bridge.setStatusBarVisible?.(isLoggedIn && activeTab === 'home' && !hasDarkScrim);
     };
-    syncStatusBarIcons();
-    const obs = new MutationObserver(syncStatusBarIcons);
+    syncSystemBars();
+    const obs = new MutationObserver(syncSystemBars);
     obs.observe(document.body, { childList: true, subtree: true });
     return () => obs.disconnect();
-  }, []);
+  }, [isLoggedIn, activeTab]);
 
   // 🔴 Mandatory First-Load Authentication Check
   if (!isLoggedIn) {

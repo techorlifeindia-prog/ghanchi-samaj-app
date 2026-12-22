@@ -42,6 +42,7 @@ export interface AdminMember {
   photoUrl?: string;
   gender?: 'M' | 'F';
   status: 'verified' | 'pending';
+  isActive?: boolean;
   appRole?: 'admin' | 'member';
   role: string;
 }
@@ -254,6 +255,29 @@ export const AdminDashboard: React.FC<{
     }
   };
 
+  const handleToggleMemberActive = async (member: AdminMember) => {
+    const nextActive = member.isActive === false;
+    try {
+      const res = await fetch(`/api/admin/members/${member.id}/active`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-actor-role': role },
+        body: JSON.stringify({ isActive: nextActive, actorRole: role }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) return showToast(data.error || 'Failed to update status', 'error');
+      setMembersList((prev) => prev.map((m) => (m.id === member.id ? { ...m, isActive: nextActive } : m)));
+      invalidateCommunityMembersCache();
+      showToast(
+        language === 'hi'
+          ? (nextActive ? `▶️ ${member.name} का खाता पुनः सक्रिय हो गया!` : `⏸️ ${member.name} का खाता निष्क्रिय किया गया।`)
+          : (nextActive ? `▶️ ${member.name} reactivated!` : `⏸️ ${member.name} deactivated.`),
+        'success'
+      );
+    } catch {
+      showToast(language === 'hi' ? 'स्थिति अपडेट नहीं हो सकी' : 'Status update failed', 'error');
+    }
+  };
+
   const handleCreateAnnouncement = async (payload: AnnouncementPayload) => {
     try {
       const res = await fetch('/api/announcements', {
@@ -363,6 +387,7 @@ export const AdminDashboard: React.FC<{
             onManageFamily={onManageFamily}
             onDelete={handleDeleteMember}
             onToggleAdminRole={handleToggleAdminRole}
+            onToggleActive={handleToggleMemberActive}
             onAddNew={() => setEditingMember({ id: 'new', name: '', gotra: 'Borana', city: 'Jodhpur', phone: '', status: 'verified', role: 'Member', village: '' })}
             onOpenBulkSheet={() => setIsBulkSheetOpen(true)}
             onAutoMergeDuplicates={async () => {

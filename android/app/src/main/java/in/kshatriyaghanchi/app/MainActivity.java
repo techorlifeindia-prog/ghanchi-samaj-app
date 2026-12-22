@@ -24,6 +24,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private boolean lightStatusIcons = true;
+    private boolean statusBarVisible = true;
     private String pendingContactCallbackId = null;
 
     private final ActivityResultLauncher<Intent> contactPickerLauncher =
@@ -82,6 +83,23 @@ public class MainActivity extends BridgeActivity {
                 WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
                 if (controller != null) {
                     controller.setAppearanceLightStatusBars(light);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setStatusBarVisible(final boolean visible) {
+            runOnUiThread(() -> {
+                statusBarVisible = visible;
+                Window window = getWindow();
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                if (controller != null) {
+                    if (visible) {
+                        controller.show(WindowInsetsCompat.Type.statusBars());
+                    } else {
+                        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                        controller.hide(WindowInsetsCompat.Type.statusBars());
+                    }
                 }
             });
         }
@@ -151,7 +169,12 @@ public class MainActivity extends BridgeActivity {
 
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         if (controller != null) {
-            controller.show(WindowInsetsCompat.Type.statusBars());
+            if (statusBarVisible) {
+                controller.show(WindowInsetsCompat.Type.statusBars());
+            } else {
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsetsCompat.Type.statusBars());
+            }
             controller.setAppearanceLightStatusBars(lightStatusIcons);
             controller.setAppearanceLightNavigationBars(true);
         }

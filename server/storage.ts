@@ -14,6 +14,7 @@ export interface IStorage {
   getAdminMembers(): Promise<any[]>;
   updateAdminMember(id: string, data: any): Promise<any>;
   createAdminMember(data: any): Promise<any>;
+  setMemberActive(id: string, isActive: boolean): Promise<{ id: string; isActive: boolean }>;
   deleteMember(id: string): Promise<boolean>;
   getPendingKYC(): Promise<any[]>;
   updateKYCStatus(id: string, status: string): Promise<boolean>;
@@ -607,6 +608,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           profile: memberProfiles,
           userPhone: users.phoneNumber,
           userKycStatus: users.kycStatus,
+          userIsActive: users.isActive,
         })
         .from(memberProfiles)
         .leftJoin(users, eq(memberProfiles.userId, users.id))
@@ -628,6 +630,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             spouseName: lin.spouseName || r.profile.spouseName || null,
             phone: r.userPhone || (r.profile as any).phone || (r.profile as any).guarantorPhone || null,
             kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
+            isActive: r.userIsActive !== false,
           };
         })
         .filter((m: any) => {
@@ -664,12 +667,14 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           verified: matrimonialProfiles.isApprovedByAdmin,
           fatherName: memberProfiles.fatherName,
           motherName: memberProfiles.motherName,
+          userIsActive: users.isActive,
         })
         .from(matrimonialProfiles)
         .innerJoin(memberProfiles, eq(matrimonialProfiles.memberId, memberProfiles.id))
+        .leftJoin(users, eq(memberProfiles.userId, users.id))
         .where(and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true)));
 
-      const results = (rawResults || []).filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status));
+      const results = (rawResults || []).filter((r) => r.userIsActive !== false && !r.spouseId && !['Engaged', 'Married'].includes(r.status));
       if (results.length === 0) return [];
 
       const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName || !r.nanihal));
@@ -902,6 +907,9 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       ? await db.select().from(users).where(ilike(users.email, cleanTarget))
       : await db.select().from(users).where(ilike(users.phoneNumber, `%${cleanTarget}%`));
 
+    if (userRecord && userRecord.isActive === false && !isSuper) {
+      throw new Error('आपका खाता निष्क्रिय (Deactivated) है। पुनः सक्रिय करने के लिए समाज एडमिन से संपर्क करें।');
+    }
     if (!userRecord) {
       [userRecord] = await db
         .insert(users)

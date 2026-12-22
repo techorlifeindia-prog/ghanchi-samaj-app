@@ -72,6 +72,25 @@ class AdminKycStorage {
         await db_1.db.update(schema_1.users).set({ role: nextRole }).where((0, drizzle_orm_1.eq)(schema_1.users.id, profile.userId));
         return { id: profile.id, appRole: nextRole, role: nextRole === 'admin' ? 'Admin' : 'Member' };
     }
+    async setMemberActive(id, isActive) {
+        if (!(0, exports.isUuid)(id))
+            throw new Error('वैध सदस्य ID आवश्यक है।');
+        const [profile] = await db_1.db
+            .select({ id: schema_1.memberProfiles.id, userId: schema_1.memberProfiles.userId })
+            .from(schema_1.memberProfiles)
+            .where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, id), (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, id)));
+        if (profile?.userId) {
+            await db_1.db.update(schema_1.users).set({ isActive }).where((0, drizzle_orm_1.eq)(schema_1.users.id, profile.userId));
+            return { id: profile.id, isActive };
+        }
+        if (profile) {
+            const [newUser] = await db_1.db.insert(schema_1.users).values({ role: 'member', kycStatus: 'pending', isActive }).returning();
+            await db_1.db.update(schema_1.memberProfiles).set({ userId: newUser.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
+            return { id: profile.id, isActive };
+        }
+        await db_1.db.update(schema_1.users).set({ isActive }).where((0, drizzle_orm_1.eq)(schema_1.users.id, id));
+        return { id, isActive };
+    }
     async deleteMember(id) {
         try {
             await db_1.db.delete(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, id));
@@ -106,6 +125,7 @@ class AdminKycStorage {
                 businessAddress: schema_1.memberProfiles.currentAddress,
                 photoUrl: schema_1.memberProfiles.photoUrl,
                 userRole: schema_1.users.role,
+                isActive: schema_1.users.isActive,
                 phone: schema_1.users.phoneNumber,
                 email: schema_1.users.email,
                 status: schema_1.users.kycStatus,
@@ -140,6 +160,7 @@ class AdminKycStorage {
                     phone: p.phone || '',
                     email: p.email || '',
                     status: p.status || 'pending',
+                    isActive: p.isActive !== false,
                     appRole,
                     role: appRole === 'admin' ? 'Admin' : 'Member',
                 };
@@ -687,7 +708,7 @@ class AdminKycStorage {
                 parentId: schema_1.memberProfiles.parentId, spouseId: schema_1.memberProfiles.spouseId,
                 verifiedAt: schema_1.memberProfiles.verifiedAt,
             }).from(schema_1.memberProfiles),
-            db_1.db.select({ id: schema_1.users.id, role: schema_1.users.role, phoneNumber: schema_1.users.phoneNumber, kycStatus: schema_1.users.kycStatus }).from(schema_1.users),
+            db_1.db.select({ id: schema_1.users.id, role: schema_1.users.role, phoneNumber: schema_1.users.phoneNumber, kycStatus: schema_1.users.kycStatus, isActive: schema_1.users.isActive }).from(schema_1.users),
             db_1.db.select().from(schema_1.memberBusinesses),
         ]);
         const userById = new Map(allUsers.map((u) => [u.id, u]));
@@ -712,6 +733,8 @@ class AdminKycStorage {
             const ownerName = (owner.fullName || '').trim();
             const userRec = owner.userId ? userById.get(owner.userId) : null;
             if (!shop.title || ['not specified', 'member', 'n/a'].includes(shop.title.toLowerCase()))
+                return;
+            if (userRec?.isActive === false)
                 return;
             if (ownerName.toLowerCase().includes('admin') || ownerName.includes('एडमिन') || userRec?.role === 'super_admin')
                 return;

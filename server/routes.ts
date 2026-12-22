@@ -51,7 +51,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Self-service Account Deletion & Play Store Public Legal URLs
+  // Self-service Account Deactivation, Deletion & Play Store Public Legal URLs
+  app.post("/api/auth/account/deactivate", async (req, res) => {
+    try {
+      const id = String(req.body?.id || "");
+      if (!id || id === "admin-1") {
+        return res.status(400).json({ success: false, error: "वैध सदस्य ID आवश्यक है।" });
+      }
+      const data = await storage.setMemberActive(id, false);
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
   app.delete("/api/auth/account", async (req, res) => {
     try {
       const id = String(req.body?.id || req.query?.id || "");
@@ -330,6 +343,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ success: deleted });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.patch("/api/admin/members/:id/active", async (req, res) => {
+    try {
+      const actorRole = String(req.headers["x-actor-role"] || req.body?.actorRole || "");
+      if (actorRole !== "super_admin" && actorRole !== "admin") {
+        return res.status(403).json({ success: false, error: "केवल Admin या Super Admin ही खाता स्थिति बदल सकता है।" });
+      }
+      const data = await storage.setMemberActive(req.params.id, req.body?.isActive !== false);
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
     }
   });
 

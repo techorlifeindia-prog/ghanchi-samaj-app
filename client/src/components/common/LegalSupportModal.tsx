@@ -1,7 +1,7 @@
 // [GSA-COM-F-LGL] - Play Store Privacy Policy, Child Safety Reporting & Account Deletion Modal
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShieldCheck, Trash2, X, Mail, Loader2, ExternalLink, Flag } from 'lucide-react';
+import { ShieldCheck, Trash2, X, Mail, Loader2, ExternalLink, Flag, PauseCircle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -31,9 +31,11 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [reportText, setReportText] = useState('');
   const [reporting, setReporting] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [showPermanentDelete, setShowPermanentDelete] = useState(false);
 
   React.useEffect(() => {
-    if (isOpen) { setTab(initialTab); setReportText(''); }
+    if (isOpen) { setTab(initialTab); setReportText(''); setDeleteConfirmText(''); setShowPermanentDelete(false); }
   }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
@@ -60,7 +62,43 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
     }
   };
 
+  const handleDeactivateAccount = async () => {
+    if (!user?.id || user.role === 'super_admin') {
+      return showToast(isHi ? 'Super Admin खाता निष्क्रिय नहीं किया जा सकता।' : 'Super Admin cannot be deactivated.', 'error');
+    }
+    const ok = await confirmAction({
+      variant: 'save',
+      title: isHi ? 'खाता अस्थायी निष्क्रिय करें?' : 'Deactivate Account?',
+      message: isHi
+        ? 'आपकी प्रोफ़ाइल डायरेक्टरी व लॉगिन से अस्थायी रूप से छुप जाएगी। पारिवारिक वंशावली व डेटा सुरक्षित रहेगा — समाज एडमिन इसे कभी भी पुनः सक्रिय कर सकते हैं।'
+        : 'Your profile and login will be paused safely. Family lineage stays intact and an Admin can reactivate anytime.',
+      confirmText: isHi ? 'हाँ, निष्क्रिय करें' : 'Yes, Deactivate',
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      const res = await fetch('/api/auth/account/deactivate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: user.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) return showToast(data.error || 'Failed to deactivate', 'error');
+      localStorage.removeItem('gsa_member_profile');
+      logout();
+      onClose();
+      showToast(isHi ? '⏸️ आपका खाता सुरक्षित निष्क्रिय कर दिया गया है। एडमिन से इसे पुनः चालू कराया जा सकता है।' : '⏸️ Account deactivated safely.', 'success');
+    } catch {
+      showToast(isHi ? 'सर्वर से संपर्क नहीं हो सका' : 'Server unreachable', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      return showToast(isHi ? 'स्थायी हटाने के लिए बॉक्स में DELETE लिखें' : 'Type DELETE to confirm permanent removal', 'error');
+    }
     if (!user?.id || user.role === 'super_admin') {
       return showToast(
         isHi ? 'Super Admin खाता ऐप से नहीं हटाया जा सकता। संपर्क: techorlifeindia@gmail.com' : 'Super Admin cannot self-delete. Contact techorlifeindia@gmail.com',
@@ -116,7 +154,7 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
   const tabs: { id: LegalTabType; label: string; Icon: React.ElementType }[] = [
     { id: 'privacy', label: isHi ? 'गोपनीयता नीति' : 'Privacy', Icon: ShieldCheck },
     { id: 'safety', label: isHi ? 'सुरक्षा रिपोर्ट' : 'Safety Report', Icon: Flag },
-    { id: 'delete', label: isHi ? 'खाता हटाएँ' : 'Delete Account', Icon: Trash2 },
+    { id: 'delete', label: isHi ? 'खाता नियंत्रण' : 'Account', Icon: PauseCircle },
   ];
 
   return createPortal(
@@ -198,29 +236,64 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
 
           {tab === 'delete' && (
             <div className="space-y-3">
-              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 space-y-1.5 text-rose-950">
-                <p className="font-black text-xs">{isHi ? 'खाता व डेटा हटाने की प्रक्रिया' : 'Permanent Account Deletion'}</p>
-                <p className="font-medium">
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 space-y-1.5 text-amber-950">
+                <p className="font-black text-xs">{isHi ? 'सुरक्षित खाता निष्क्रियकरण (Deactivate)' : 'Safe Account Deactivation'}</p>
+                <p className="font-medium leading-relaxed">
                   {isHi
-                    ? 'नीचे बटन दबाने पर आपकी सदस्य प्रोफ़ाइल, फ़ोटो, और संपर्क विवरण डेटाबेस से स्थायी रूप से हटा दिए जाएंगे।'
-                    : 'Clicking below permanently removes your member profile, photo, and contact details from our database.'}
+                    ? 'गलती से डेटा न मिटे इसलिए पहले खाता निष्क्रिय करें — आपकी वंशावली व विवरण सुरक्षित रहेंगे और एडमिन पैनल से कभी भी वापस सक्रिय हो सकेंगे।'
+                    : 'Deactivate safely hides your profile and pauses sign-in without losing family tree or data. An Admin can reactivate your account anytime.'}
                 </p>
               </div>
               {isLoggedIn && user?.role !== 'super_admin' ? (
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={handleDeleteAccount}
-                  className="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                  <span>{isHi ? 'मेरा खाता स्थायी रूप से हटाएँ' : 'Permanently Delete My Account'}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleDeactivateAccount}
+                    className="w-full py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs flex items-center justify-center gap-2 disabled:opacity-60 shadow-sm"
+                  >
+                    {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <PauseCircle className="w-4 h-4" />}
+                    <span>{isHi ? 'खाता निष्क्रिय करें (सुरक्षित व पुनः सक्रिय योग्य)' : 'Deactivate Account (Safe & Reversible)'}</span>
+                  </button>
+
+                  <div className="pt-1 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowPermanentDelete((v) => !v)}
+                      className="text-[11px] font-bold text-slate-500 hover:text-rose-600 underline"
+                    >
+                      {isHi ? 'स्थायी रूप से खाता व डेटा हटाना चाहते हैं?' : 'Need permanent account & data deletion?'}
+                    </button>
+                    {showPermanentDelete && (
+                      <div className="mt-2 bg-rose-50/90 border border-rose-200 rounded-2xl p-3 space-y-2">
+                        <p className="text-[11px] text-rose-900 font-semibold">
+                          {isHi ? 'चेतावनी: स्थायी हटाने पर डेटा वापस नहीं मिलेगा। जारी रखने के लिए नीचे DELETE लिखें:' : 'Permanent removal cannot be undone. Type DELETE below to unlock:'}
+                        </p>
+                        <input
+                          type="text"
+                          value={deleteConfirmText}
+                          onChange={(e) => setDeleteConfirmText(e.target.value)}
+                          placeholder="DELETE"
+                          className="w-full rounded-xl border border-rose-300 bg-white px-3 py-2 text-xs font-mono font-bold text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          disabled={deleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                          onClick={handleDeleteAccount}
+                          className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs flex items-center justify-center gap-1.5 disabled:opacity-45"
+                        >
+                          {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                          <span>{isHi ? 'स्थायी रूप से हटाएँ (Permanent Delete)' : 'Permanently Delete Account'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
               ) : (
                 <p className="text-xs font-semibold text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   {isHi
-                    ? 'खाता हटाने के लिए अपने सदस्य खाते से लॉगिन करें या techorlifeindia@gmail.com पर ईमेल भेजें।'
-                    : 'Log in with your member account to self-delete, or email techorlifeindia@gmail.com.'}
+                    ? 'खाता निष्क्रिय करने के लिए अपने सदस्य खाते से लॉगिन करें या techorlifeindia@gmail.com पर ईमेल भेजें।'
+                    : 'Log in with your member account, or email techorlifeindia@gmail.com.'}
                 </p>
               )}
             </div>

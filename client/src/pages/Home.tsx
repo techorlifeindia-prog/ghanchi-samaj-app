@@ -1,7 +1,8 @@
 // [GSA-HOM-F-PG] - Royal Heritage & Apple Glassmorphism Samaj Home Screen Component
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, QrCode } from 'lucide-react';
+import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, QrCode, UserPlus } from 'lucide-react';
+import { InviteMemberModal } from '../components/profile/PeerVouchSection';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -37,6 +38,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
   const [quickQuery, setQuickQuery] = useState('');
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [memberProfile, setMemberProfile] = useState<any | null>(null);
 
   useEffect(() => {
@@ -176,14 +178,27 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
             {[gotraLabel ? `${gotraLabel} ${isHi ? 'गोत्र' : 'Gotra'}` : '', user?.mobile || ''].filter(Boolean).join(' • ') || (isHi ? 'डिजिटल समाज परिवार मंच' : 'Digital Samaj Portal')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsIdCardOpen(true)}
-          className="shrink-0 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 font-black text-[11px] shadow-xs hover:brightness-105 active:scale-95 transition-all flex items-center gap-1"
-        >
-          <CreditCard className="w-3.5 h-3.5" />
-          <span>{isHi ? 'डिजिटल ID' : 'ID Card'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isVerified && Boolean(memberProfile?.phone || user?.mobile) && (
+            <button
+              type="button"
+              onClick={() => setIsInviteOpen(true)}
+              className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-black text-[11px] active:scale-95 transition-all flex items-center gap-1"
+              title={isHi ? 'मोबाइल नंबर लॉक्ड WhatsApp आमंत्रण भेजें' : 'Send WhatsApp Invite'}
+            >
+              <UserPlus className="w-3.5 h-3.5 text-amber-300" />
+              <span>{isHi ? 'जोड़ें' : 'Invite'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsIdCardOpen(true)}
+            className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 font-black text-[11px] shadow-xs hover:brightness-105 active:scale-95 transition-all flex items-center gap-1"
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>{isHi ? 'डिजिटल ID' : 'ID Card'}</span>
+          </button>
+        </div>
       </section>
 
       {/* Apple Spotlight Quick Search Pill */}
@@ -376,6 +391,11 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
         </div>,
         document.body
       )}
+      <InviteMemberModal
+        isOpen={isInviteOpen}
+        onClose={() => setIsInviteOpen(false)}
+        userPhone={memberProfile?.phone || user?.mobile}
+      />
     </div>
   );
 };

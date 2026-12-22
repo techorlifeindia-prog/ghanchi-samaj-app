@@ -6,6 +6,97 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { pickPhoneContact, isContactPickerSupported } from '../../lib/contactPicker';
 
+export const InviteMemberModal: React.FC<{ isOpen: boolean; onClose: () => void; userPhone?: string }> = ({ isOpen, onClose, userPhone }) => {
+  const { t, language } = useLanguage();
+  const { showToast } = useToast();
+  const [targetPhone, setTargetPhone] = useState('');
+  const [targetName, setTargetName] = useState('');
+  const [targetVillage, setTargetVillage] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handlePickInviteContact = async () => {
+    if (!isContactPickerSupported()) {
+      return showToast(language === 'hi' ? '📱 कॉन्टैक्ट चयन मोबाइल ऐप में उपलब्ध है' : 'Contact picker works on mobile app', 'info');
+    }
+    const picked = await pickPhoneContact();
+    if (!picked) return;
+    if (picked.phone) setTargetPhone(picked.phone);
+    if (picked.name && !targetName.trim()) setTargetName(picked.name);
+    if (picked.phone) showToast(language === 'hi' ? `📇 ${picked.name || picked.phone} का नंबर भर दिया गया` : `📇 Filled ${picked.phone}`, 'success');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (targetPhone.length < 10) return showToast(language === 'hi' ? 'कृपया 10-अंकों का सही मोबाइल नंबर दर्ज करें' : 'Please enter a valid 10-digit mobile number', 'error');
+    if (!userPhone) return showToast(language === 'hi' ? 'आपका मोबाइल नंबर उपलब्ध नहीं है' : 'Your phone is not available', 'error');
+    setIsInviting(true);
+    try {
+      const res = await fetch('/api/vouch/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guarantorPhone: userPhone, targetPhone: targetPhone.trim(), targetName: targetName.trim(), targetVillage: targetVillage.trim() }),
+      });
+      const data = await res.json();
+      if (data.success && data.shareText) {
+        showToast(language === 'hi' ? '✨ आमंत्रण व सत्यापन तैयार! WhatsApp खुल रहा है...' : '✨ Invite ready! Opening WhatsApp...', 'success');
+        window.open(`https://api.whatsapp.com/send?phone=91${targetPhone.trim()}&text=${encodeURIComponent(data.shareText)}`, '_blank');
+        onClose();
+        setTargetPhone('');
+        setTargetName('');
+        setTargetVillage('');
+      } else {
+        showToast(data.error || 'आमंत्रण भेजने में विफल।', 'error');
+      }
+    } catch {
+      showToast('नेटवर्क समस्या, कृपया पुनः प्रयास करें।', 'error');
+    }
+    setIsInviting(false);
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/75 backdrop-blur-md p-4 overflow-y-auto">
+      <div className="ios-glass-card w-full max-w-md bg-white p-6 shadow-2xl rounded-3xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-amber-100 text-amber-800"><Share2 className="w-5 h-5 text-amber-600" /></div>
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">{t('inviteMemberTitle')}</h3>
+              <p className="text-[10.5px] text-slate-500 font-medium">100% मोबाइल नंबर लॉक्ड सत्यापन</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-4 h-4" /></button>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          <div className="ios-field-group">
+            <label className="ios-field-label font-bold text-slate-800">{language === 'hi' ? 'आगे वाले सदस्य का मोबाइल नंबर *' : 'Target Member Mobile Number *'}</label>
+            <div className="flex gap-1.5 items-stretch">
+              <input type="tel" maxLength={10} required value={targetPhone} onChange={(e) => setTargetPhone(e.target.value.replace(/\D/g, ''))} placeholder="98290XXXXX" className="ios-field-input font-mono flex-1" />
+              <button type="button" onClick={handlePickInviteContact} className="px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-[11.5px] flex items-center gap-1.5 shrink-0 shadow-2xs active:scale-95" title={language === 'hi' ? 'फ़ोन कॉन्टैक्ट्स से नंबर व नाम चुनें' : 'Pick Number & Name from Contacts'}>
+                <BookUser className="w-4 h-4 text-amber-700" /><span>{language === 'hi' ? 'कॉन्टैक्ट' : 'Contacts'}</span>
+              </button>
+            </div>
+          </div>
+          <div className="ios-field-group">
+            <label className="ios-field-label">{language === 'hi' ? 'सदस्य का नाम (वैकल्पिक)' : 'Member Name (Optional)'}</label>
+            <input type="text" value={targetName} onChange={(e) => setTargetName(e.target.value)} placeholder={language === 'hi' ? 'उदा: मांगीलाल जी' : 'e.g. Mangilal Ji'} className="ios-field-input" />
+          </div>
+          <div className="ios-field-group">
+            <label className="ios-field-label">{language === 'hi' ? 'मूल गाँव (वैकल्पिक)' : 'Native Village (Optional)'}</label>
+            <input type="text" value={targetVillage} onChange={(e) => setTargetVillage(e.target.value)} placeholder={language === 'hi' ? 'उदा: आकोली, बागरा' : 'e.g. Aakoli, Bagra'} className="ios-field-input" />
+          </div>
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 font-medium leading-relaxed">{t('vouchDisclaimer')}</div>
+          <button type="submit" disabled={isInviting || targetPhone.length < 10} className="ios-btn-gold w-full py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 disabled:opacity-50 mt-2">
+            <Share2 className="w-4 h-4" /><span>{isInviting ? 'लिंक तैयार हो रहा है...' : t('btnInviteVouch')}</span>
+          </button>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
 interface PeerVouchSectionProps {
   kycState: 'incomplete' | 'pending' | 'verified';
   userPhone?: string;
@@ -29,10 +120,6 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
   const [guarantorInputPhone, setGuarantorInputPhone] = useState('');
   const [isRequestingVouch, setIsRequestingVouch] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [inviteTargetPhone, setInviteTargetPhone] = useState('');
-  const [inviteTargetName, setInviteTargetName] = useState('');
-  const [inviteTargetVillage, setInviteTargetVillage] = useState('');
-  const [isInviting, setIsInviting] = useState(false);
 
   const handleRequestVouch = async () => {
     if (guarantorInputPhone.length < 10) {
@@ -89,48 +176,6 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
     setIsRequestingVouch(false);
   };
 
-  const handleSendInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (inviteTargetPhone.length < 10) {
-      showToast(language === 'hi' ? 'कृपया 10-अंकों का सही मोबाइल नंबर दर्ज करें' : 'Please enter a valid 10-digit mobile number', 'error');
-      return;
-    }
-    const myPhone = userPhone;
-    if (!myPhone) {
-      showToast(language === 'hi' ? 'आपका मोबाइल नंबर उपलब्ध नहीं है' : 'Your phone is not available', 'error');
-      return;
-    }
-
-    setIsInviting(true);
-    try {
-      const res = await fetch('/api/vouch/invite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guarantorPhone: myPhone,
-          targetPhone: inviteTargetPhone.trim(),
-          targetName: inviteTargetName.trim(),
-          targetVillage: inviteTargetVillage.trim()
-        })
-      });
-      const data = await res.json();
-      if (data.success && data.shareText) {
-        showToast(language === 'hi' ? '✨ आमंत्रण व सत्यापन तैयार! WhatsApp खुल रहा है...' : '✨ Invite ready! Opening WhatsApp...', 'success');
-        const waUrl = `https://api.whatsapp.com/send?phone=91${inviteTargetPhone.trim()}&text=${encodeURIComponent(data.shareText)}`;
-        window.open(waUrl, '_blank');
-        setIsInviteModalOpen(false);
-        setInviteTargetPhone('');
-        setInviteTargetName('');
-        setInviteTargetVillage('');
-      } else {
-        showToast(data.error || 'आमंत्रण भेजने में विफल।', 'error');
-      }
-    } catch (e) {
-      showToast('नेटवर्क समस्या, कृपया पुनः प्रयास करें।', 'error');
-    }
-    setIsInviting(false);
-  };
-
   const handleRespondVouch = async (vouchId: string, action: 'approve' | 'reject') => {
     try {
       const res = await fetch('/api/vouch/respond', {
@@ -150,19 +195,14 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
     }
   };
 
-  const handlePickContact = async (target: 'guarantor' | 'invite') => {
+  const handlePickGuarantorContact = async () => {
     if (!isContactPickerSupported()) {
       showToast(language === 'hi' ? '📱 कॉन्टैक्ट चयन मोबाइल ऐप में उपलब्ध है' : 'Contact picker works on mobile app', 'info');
       return;
     }
     const picked = await pickPhoneContact();
     if (!picked) return;
-    if (target === 'guarantor') {
-      if (picked.phone) setGuarantorInputPhone(picked.phone);
-    } else {
-      if (picked.phone) setInviteTargetPhone(picked.phone);
-      if (picked.name && !inviteTargetName.trim()) setInviteTargetName(picked.name);
-    }
+    if (picked.phone) setGuarantorInputPhone(picked.phone);
     if (picked.phone) {
       showToast(language === 'hi' ? `📇 ${picked.name || picked.phone} का नंबर भर दिया गया` : `📇 Filled ${picked.phone}`, 'success');
     }
@@ -265,7 +305,7 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
               />
               <button
                 type="button"
-                onClick={() => handlePickContact('guarantor')}
+                onClick={handlePickGuarantorContact}
                 className="px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-extrabold text-[11px] flex items-center gap-1 shrink-0 active:scale-95"
                 title={language === 'hi' ? 'फ़ोन कॉन्टैक्ट्स से चुनें' : 'Pick from Contacts'}
               >
@@ -286,90 +326,7 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
       )}
 
       {/* 3. Modal: Invite & Vouch For New Member */}
-      {isInviteModalOpen && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/75 backdrop-blur-md p-4 overflow-y-auto">
-          <div className="ios-glass-card w-full max-w-md bg-white p-6 shadow-2xl rounded-3xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-amber-100 text-amber-800">
-                  <Share2 className="w-5 h-5 text-amber-600" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">{t('inviteMemberTitle')}</h3>
-                  <p className="text-[10.5px] text-slate-500 font-medium">100% मोबाइल नंबर लॉक्ड सत्यापन</p>
-                </div>
-              </div>
-              <button onClick={() => setIsInviteModalOpen(false)} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSendInvite} className="space-y-3 text-xs">
-              <div className="ios-field-group">
-                <label className="ios-field-label font-bold text-slate-800">
-                  {language === 'hi' ? 'आगे वाले सदस्य का मोबाइल नंबर *' : 'Target Member Mobile Number *'}
-                </label>
-                <div className="flex gap-1.5 items-stretch">
-                  <input
-                    type="tel"
-                    maxLength={10}
-                    required
-                    value={inviteTargetPhone}
-                    onChange={(e) => setInviteTargetPhone(e.target.value.replace(/\D/g, ''))}
-                    placeholder="98290XXXXX"
-                    className="ios-field-input font-mono flex-1"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handlePickContact('invite')}
-                    className="px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-[11.5px] flex items-center gap-1.5 shrink-0 shadow-2xs active:scale-95"
-                    title={language === 'hi' ? 'फ़ोन कॉन्टैक्ट्स से नंबर व नाम चुनें' : 'Pick Number & Name from Contacts'}
-                  >
-                    <BookUser className="w-4 h-4 text-amber-700" />
-                    <span>{language === 'hi' ? 'कॉन्टैक्ट' : 'Contacts'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="ios-field-group">
-                <label className="ios-field-label">{language === 'hi' ? 'सदस्य का नाम (वैकल्पिक)' : 'Member Name (Optional)'}</label>
-                <input
-                  type="text"
-                  value={inviteTargetName}
-                  onChange={(e) => setInviteTargetName(e.target.value)}
-                  placeholder={language === 'hi' ? 'उदा: मांगीलाल जी' : 'e.g. Mangilal Ji'}
-                  className="ios-field-input"
-                />
-              </div>
-
-              <div className="ios-field-group">
-                <label className="ios-field-label">{language === 'hi' ? 'मूल गाँव (वैकल्पिक)' : 'Native Village (Optional)'}</label>
-                <input
-                  type="text"
-                  value={inviteTargetVillage}
-                  onChange={(e) => setInviteTargetVillage(e.target.value)}
-                  placeholder={language === 'hi' ? 'उदा: आकोली, बागरा' : 'e.g. Aakoli, Bagra'}
-                  className="ios-field-input"
-                />
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 font-medium leading-relaxed">
-                {t('vouchDisclaimer')}
-              </div>
-
-              <button
-                type="submit"
-                disabled={isInviting || inviteTargetPhone.length < 10}
-                className="ios-btn-gold w-full py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>{isInviting ? 'लिंक तैयार हो रहा है...' : t('btnInviteVouch')}</span>
-              </button>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
+      <InviteMemberModal isOpen={isInviteModalOpen} onClose={() => setIsInviteModalOpen(false)} userPhone={userPhone} />
     </>
   );
 };
