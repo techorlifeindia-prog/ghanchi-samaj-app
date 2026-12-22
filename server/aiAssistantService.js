@@ -358,11 +358,11 @@ function tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi) {
         },
     };
 }
-function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, directoryBusinesses, scope, isHi) {
+function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses, directoryBusinesses, locData, scope, isHi) {
     const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
     const prevUserMsgs = history.filter((h) => h.sender === 'user').slice(-3).map((h) => h.text || '');
     const wordCount = msg.trim().split(/\s+/).filter(Boolean).length;
-    const isShortFollowUp = wordCount <= 6 && /(?:samaj|समाज|naam|नाम|list|dikhao|बताओ|batao|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|baki|puri|unke|unki|unka|inke|inki)/i.test(msg.trim());
+    const isShortFollowUp = wordCount <= 6 && /(?:samaj|समाज|naam|नाम|list|dikhao|बताओ|batao|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|baki|puri|unke|unki|unka|inke|inki|vyapar|vayapar|व्यापार|व्यवसाय|dukan|dukane|दुकान|दुकानें|bandu|bandhu|बंधु|sadasya|सदस्य)/i.test(msg.trim());
     const combined = isShortFollowUp && prevUserMsgs.length ? `${prevUserMsgs.join(' ')} ${msg}` : msg;
     // A. Named Family Member Grandparent / Parent Query (e.g. "madhav ki dadi ka name")
     const relMatch = msg.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(dadi|दादी|dada|दादा|mata|माता|माँ|maa|pita|पिता|bhai|भाई|bahan|बहन)/i);
@@ -407,45 +407,99 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, directoryBusi
             }
         }
     }
-    // B. Samaj Business Directory Count, City Shops & Real Phone Lookup (930+ accurate businesses)
-    if (/(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop)/i.test(combined) && !/(mer[aei]|apn[aei]|मेरी|मेरा)/i.test(msg)) {
-        const cleanTokens = combined
+    // B. Cross-Filter: Village (e.g. Bagra/Bakra) x City (e.g. Hyderabad) -> Bandhu Count & Samaj Businesses (930+)
+    const isSelfAsk = /(^|\s)(mer[aei]|apn[aei]|my)\b/i.test(msg);
+    const asksDirectory = /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|bandu|bandhu|बंधु|nivasi|निवासी|kitne|kitni)/i.test(combined);
+    if (asksDirectory && !isSelfAsk && !/(gotra|गोत्र|risht|रिश्त|shadi|शादी|notice|सूचना|bacch|बच्च|dadi|dada|mata|pita|bhai|bahan)/i.test(combined)) {
+        const canon = (s) => String(s || '').toLowerCase().replace(/bakra/g, 'bagra').replace(/बाकरा/g, 'बागरा').replace(/(.)\1+/g, '$1');
+        const tokens = combined
             .toLowerCase()
             .replace(STOP_WORDS, ' ')
             .split(/[\s,?!]+/)
-            .filter((w) => w.length >= 3 && !/^(dukan|dukane|दुकान|दुकानें|samaj|समाज|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|kitni|kitne|naam|list|batao|dikhao|unke|unka|unki|inke|inki|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|puri|baki|kya|hai|hain)$/.test(w));
+            .filter((w) => w.length >= 3 && !/^(dukan|dukane|दुकान|दुकानें|samaj|समाज|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|kitni|kitne|naam|list|batao|dikhao|unke|unka|unki|inke|inki|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|puri|baki|kya|hai|hain|bandu|bandhu|बंधु|nivasi|निवासी|log|लोग|member|sadasya)$/.test(w));
+        const matchedVillage = locData.villages.find((v) => tokens.some((t) => {
+            const ct = canon(t);
+            const cSk = (0, types_1.toBilingualConsonantSkeleton)(ct);
+            return canon(v.nameEn).includes(ct) || canon(v.nameHi).includes(ct) || (cSk.length >= 3 && ((0, types_1.toBilingualConsonantSkeleton)(canon(v.nameEn)) === cSk || (0, types_1.toBilingualConsonantSkeleton)(canon(v.nameHi)) === cSk));
+        }));
         const aliasMap = { delhi: 'दिल्ली', mumbai: 'मुंबई', pune: 'पुणे', surat: 'सूरत', bangalore: 'बैंगलोर', bengaluru: 'बैंगलोर', chennai: 'चेन्नई', jalore: 'जालोर', hyderabad: 'हैदराबाद' };
-        const matched = cleanTokens.length
-            ? directoryBusinesses.filter((b) => {
-                const hay = `${b.city || ''} ${b.title || b.businessName || ''} ${b.ownerName || ''}`.toLowerCase();
-                const bCitySk = (0, types_1.toBilingualConsonantSkeleton)(b.city || '');
-                const bTitleSk = (0, types_1.toBilingualConsonantSkeleton)(`${b.title || b.businessName || ''} ${b.ownerName || ''}`);
-                return cleanTokens.some((tok) => {
-                    const alias = aliasMap[tok] || tok;
-                    const tokSk = (0, types_1.toBilingualConsonantSkeleton)(alias);
-                    return hay.includes(tok) || hay.includes(alias) || (tokSk.length >= 4 && (bCitySk.includes(tokSk) || bTitleSk.includes(tokSk)));
-                });
-            })
-            : directoryBusinesses;
-        if (cleanTokens.length > 0 && matched.length > 0) {
-            const wantsPhones = /(phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|contact)/i.test(msg) || /(phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर)/i.test(combined);
-            const canShowPhones = scope.isAdmin || Boolean(scope.selfMember);
-            if (wantsPhones && !canShowPhones) {
-                return { text: isHi ? '🔒 फ़ोन नंबर देखने के लिए कृपया अपने खाते से लॉगिन करें।' : '🔒 Please sign in to view contact numbers.' };
+        const cityTokens = tokens.filter((t) => {
+            if (!matchedVillage)
+                return true;
+            const ct = canon(t);
+            const cSk = (0, types_1.toBilingualConsonantSkeleton)(ct);
+            return !(canon(matchedVillage.nameEn).includes(ct) || canon(matchedVillage.nameHi).includes(ct) || (0, types_1.toBilingualConsonantSkeleton)(canon(matchedVillage.nameEn)) === cSk);
+        });
+        const matchesVillage = (val) => {
+            if (!matchedVillage)
+                return true;
+            const cv = canon(val || '');
+            const vSk = (0, types_1.toBilingualConsonantSkeleton)(cv);
+            return Boolean(cv && (cv.includes(canon(matchedVillage.nameEn)) || cv.includes(canon(matchedVillage.nameHi)) || (vSk.length >= 3 && (vSk === (0, types_1.toBilingualConsonantSkeleton)(canon(matchedVillage.nameEn)) || vSk === (0, types_1.toBilingualConsonantSkeleton)(canon(matchedVillage.nameHi))))));
+        };
+        const bizCities = Array.from(new Set(directoryBusinesses.map((b) => String(b.city || '').trim()).filter(Boolean)));
+        const memCities = Array.from(new Set(activeMembers.map((m) => String(m.currentCity || '').trim()).filter(Boolean)));
+        const allKnownCities = Array.from(new Set([...bizCities, ...memCities]));
+        const matchedCityLabel = allKnownCities.find((c) => cityTokens.some((tok) => {
+            const alias = aliasMap[canon(tok)] || tok;
+            const tokSk = (0, types_1.toBilingualConsonantSkeleton)(alias);
+            return c.toLowerCase().includes(tok) || c.toLowerCase().includes(alias) || (tokSk.length >= 4 && (0, types_1.toBilingualConsonantSkeleton)(c).includes(tokSk));
+        }));
+        const matchesCity = (val) => {
+            if (!matchedCityLabel && !cityTokens.length)
+                return true;
+            const c = String(val || '').trim();
+            if (!c)
+                return false;
+            if (matchedCityLabel) {
+                return c.toLowerCase() === matchedCityLabel.toLowerCase() || (0, types_1.toBilingualConsonantSkeleton)(c) === (0, types_1.toBilingualConsonantSkeleton)(matchedCityLabel);
             }
-            const limit = wantsPhones ? 22 : 8;
-            const cityLabel = matched[0]?.city || cleanTokens[0];
-            const topList = matched.slice(0, limit).map((b) => {
-                const phonePart = wantsPhones ? ` — 📞 ${b.phone || 'उपलब्ध नहीं'}` : '';
-                return `• **${b.title || b.businessName}** (${b.ownerName || '—'})${phonePart}`;
-            }).join('\n');
-            return {
-                text: isHi
-                    ? `🏪 **${cityLabel}** में समाज के कुल **${matched.length} व्यवसाय/दुकानें**${wantsPhones ? ' व फ़ोन नंबर' : ''}:\n${topList}${matched.length > limit ? `\n...तथा ${matched.length - limit} और ('व्यापार' टैब में देखें)` : ''}`
-                    : `🏪 **${matched.length} Samaj businesses** in **${cityLabel}**:\n${topList}`,
-            };
+            const cSk = (0, types_1.toBilingualConsonantSkeleton)(c);
+            return cityTokens.some((tok) => {
+                const alias = aliasMap[canon(tok)] || tok;
+                const tokSk = (0, types_1.toBilingualConsonantSkeleton)(alias);
+                return c.toLowerCase().includes(tok) || c.toLowerCase().includes(alias) || (tokSk.length >= 4 && cSk.includes(tokSk));
+            });
+        };
+        const memberCityOf = (m) => {
+            if (String(m.currentCity || '').trim())
+                return m.currentCity;
+            const s = allBusinesses.find((b) => b.memberId === m.id || String(b.partnerIds || '').split(',').map((x) => x.trim()).includes(m.id));
+            return s?.city || '';
+        };
+        const wantsMembers = /(bandu|bandhu|बंधु|nivasi|निवासी|log|लोग|member|sadasya|सदस्य)/i.test(combined);
+        const wantsShops = /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop)/i.test(combined);
+        const wantsPhones = /(phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|contact)/i.test(combined);
+        const canShowPhones = scope.isAdmin || Boolean(scope.selfMember);
+        if (matchedVillage || matchedCityLabel || cityTokens.length > 0) {
+            const mList = activeMembers.filter((m) => matchesVillage(m.nativeVillage) && matchesCity(memberCityOf(m)));
+            const bList = directoryBusinesses.filter((b) => matchesVillage(b.nativeVillage) && matchesCity(b.city));
+            if (matchedVillage || matchedCityLabel || bList.length > 0 || mList.length > 0) {
+                if (wantsPhones && !canShowPhones) {
+                    return { text: isHi ? '🔒 फ़ोन नंबर देखने के लिए कृपया अपने खाते से लॉगिन करें।' : '🔒 Please sign in to view contact numbers.' };
+                }
+                const vText = matchedVillage ? `${matchedVillage.nameHi} (${matchedVillage.nameEn})` : '';
+                const cText = matchedCityLabel || '';
+                const scopeTitle = [vText, cText].filter(Boolean).join(' • ');
+                const sections = [];
+                if (wantsMembers && (matchedVillage || matchedCityLabel)) {
+                    const mTop = mList.slice(0, 12).map((m) => `• **${toTitle(m.fullName)}**`).join('\n');
+                    sections.push(mList.length
+                        ? `👥 **${scopeTitle}** के कुल **${mList.length} समाज बंधु**:\n${mTop}${mList.length > 12 ? `\n...तथा ${mList.length - 12} और` : ''}`
+                        : `👥 **${scopeTitle}** में अभी कोई समाज बंधु दर्ज नहीं है।`);
+                }
+                if (wantsShops || (!wantsMembers && bList.length > 0)) {
+                    const limit = wantsPhones ? 22 : 10;
+                    const bTop = bList.slice(0, limit).map((b) => `• **${b.title || b.businessName}** (${b.ownerName || '—'})${wantsPhones ? ` — 📞 ${b.phone || 'उपलब्ध नहीं'}` : ''}`).join('\n');
+                    sections.push(bList.length
+                        ? `🏪 **${scopeTitle || bList[0]?.city || ''}** में समाज की कुल **${bList.length} दुकानें/व्यवसाय**${wantsPhones ? ' व फ़ोन नंबर' : ''}:\n${bTop}${bList.length > limit ? `\n...तथा ${bList.length - limit} और ('व्यापार' टैब में देखें)` : ''}`
+                        : `🏪 **${scopeTitle}** में अभी कोई दुकान/व्यवसाय दर्ज नहीं है।`);
+                }
+                if (sections.length > 0)
+                    return { text: sections.join('\n\n') };
+            }
         }
-        if (cleanTokens.length === 0) {
+        if (tokens.length === 0 && wantsShops && !wantsMembers) {
             return { text: isHi ? `🏪 समाज डायरेक्टरी में कुल **${directoryBusinesses.length} व्यवसाय/दुकानें** दर्ज हैं।` : `🏪 Total **${directoryBusinesses.length} businesses** registered.` };
         }
     }
@@ -604,7 +658,7 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const directUpdateCard = tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi);
     if (directUpdateCard)
         return directUpdateCard;
-    const directBizOrTreeReply = tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, directoryBusinesses, scope, isHi);
+    const directBizOrTreeReply = tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses, directoryBusinesses, locData, scope, isHi);
     if (directBizOrTreeReply)
         return directBizOrTreeReply;
     const directSelfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
