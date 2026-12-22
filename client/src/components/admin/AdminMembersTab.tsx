@@ -19,6 +19,7 @@ interface AdminMembersTabProps {
   onToggleAdminRole?: (member: AdminMember) => void;
   onAddNew: () => void;
   onOpenBulkSheet?: () => void;
+  onAutoMergeDuplicates?: () => void;
 }
 
 const cleanVal = (v?: string) => {
@@ -44,7 +45,7 @@ const displayNameWithoutGotra = (name: string, gotra?: string) => {
   return out || name;
 };
 
-export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onAddNew, onOpenBulkSheet }) => {
+export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onAddNew, onOpenBulkSheet, onAutoMergeDuplicates }) => {
   const { language } = useLanguage();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
@@ -213,6 +214,16 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           >
             <span>🔁 {duplicateIds.size}</span>
             <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Dups'}</span>
+          </button>
+        )}
+        {isSuperAdmin && onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && (
+          <button
+            type="button"
+            onClick={onAutoMergeDuplicates}
+            className="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0"
+            title={isHi ? 'समान सदस्य की दुकानें सुरक्षित मर्ज करें' : 'Merge multi-shop duplicate profiles safely'}
+          >
+            <span>⚡ {isHi ? 'मर्ज' : 'Merge'}</span>
           </button>
         )}
         {isSuperAdmin && onOpenBulkSheet && (

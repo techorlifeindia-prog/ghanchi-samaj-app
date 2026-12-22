@@ -365,6 +365,30 @@ export const AdminDashboard: React.FC<{
             onToggleAdminRole={handleToggleAdminRole}
             onAddNew={() => setEditingMember({ id: 'new', name: '', gotra: 'Borana', city: 'Jodhpur', phone: '', status: 'verified', role: 'Member', village: '' })}
             onOpenBulkSheet={() => setIsBulkSheetOpen(true)}
+            onAutoMergeDuplicates={async () => {
+              const ok = await confirmAction({
+                variant: 'save',
+                title: language === 'hi' ? 'डुप्लिकेट सदस्य मर्ज करें?' : 'Merge Duplicate Members?',
+                message: language === 'hi' ? 'एक ही सदस्य की अलग-अलग दुकानें एक प्रोफ़ाइल में जोड़कर डुप्लिकेट कार्ड सुरक्षित रूप से मर्ज किए जाएँगे।' : 'Consolidate multi-shop entries into one verified profile per member?',
+                confirmText: language === 'hi' ? 'हाँ, मर्ज करें' : 'Yes, Merge',
+              });
+              if (!ok) return;
+              try {
+                const res = await fetch('/api/admin/businesses/consolidate', { method: 'POST', headers: { 'x-actor-role': role } });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Merge failed');
+                invalidateCommunityMembersCache();
+                window.dispatchEvent(new CustomEvent('gsa:members-updated'));
+                showToast(
+                  language === 'hi'
+                    ? `✨ ${data.mergedMembers || 0} डुप्लिकेट मर्ज और ${data.addedShops || 0} व्यवसाय जोड़े गए!`
+                    : `✨ Merged ${data.mergedMembers || 0} duplicates & added ${data.addedShops || 0} shops!`,
+                  'success'
+                );
+              } catch (err: any) {
+                showToast(err?.message || 'Merge failed', 'error');
+              }
+            }}
           />
         )}
         {adminTab === 'villages' && (

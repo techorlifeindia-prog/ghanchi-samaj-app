@@ -932,19 +932,27 @@ class AdminKycStorage {
         const [profiles, allUsers] = await Promise.all([db_1.db.select().from(schema_1.memberProfiles), db_1.db.select().from(schema_1.users)]);
         const phoneByUid = new Map(allUsers.map((u) => [u.id, (0, exports.cleanPhoneNum)(u.phoneNumber)]));
         const groups = new Map();
+        const addToGroup = (k, m) => {
+            const list = groups.get(k);
+            if (list) {
+                if (!list.some((x) => x.id === m.id))
+                    list.push(m);
+            }
+            else
+                groups.set(k, [m]);
+        };
         for (const m of profiles) {
             const n = (0, types_1.toBilingualConsonantSkeleton)(m.fullName);
             const f = (0, types_1.toBilingualConsonantSkeleton)(m.fatherName);
-            if (n.length < 3 || f.length < 2)
-                continue;
-            const v = (0, types_1.toBilingualConsonantSkeleton)(m.nativeVillage);
-            const g = (0, types_1.toBilingualConsonantSkeleton)(m.paternalGotra);
-            const key = `${n}|${v}|${g}`;
-            const list = groups.get(key);
-            if (list)
-                list.push(m);
-            else
-                groups.set(key, [m]);
+            const phone = m.userId ? (phoneByUid.get(m.userId) || '') : '';
+            if (n.length >= 3 && f.length >= 2) {
+                const v = (0, types_1.toBilingualConsonantSkeleton)(m.nativeVillage);
+                const g = (0, types_1.toBilingualConsonantSkeleton)(m.paternalGotra);
+                addToGroup(`${n}|${v}|${g}`, m);
+            }
+            if (phone.length === 10 && n.length >= 3) {
+                addToGroup(`phone|${phone}|${n}`, m);
+            }
         }
         let mergedMembers = 0;
         let addedShops = 0;
@@ -956,6 +964,7 @@ class AdminKycStorage {
             const primary = arr[0];
             if (deletedIds.has(primary.id))
                 continue;
+            const pPhone = primary.userId ? (phoneByUid.get(primary.userId) || '') : '';
             for (let i = 1; i < arr.length; i++) {
                 const extra = arr[i];
                 if (deletedIds.has(extra.id))
@@ -964,23 +973,34 @@ class AdminKycStorage {
                 const g2 = (0, types_1.toBilingualConsonantSkeleton)(extra.paternalGotra);
                 if (g1 && g2 && g1 !== g2)
                     continue;
-                if (!(0, types_1.isSameFatherSkeleton)((0, types_1.toBilingualConsonantSkeleton)(primary.fatherName), (0, types_1.toBilingualConsonantSkeleton)(extra.fatherName)))
+                const f1 = (0, types_1.toBilingualConsonantSkeleton)(primary.fatherName);
+                const f2 = (0, types_1.toBilingualConsonantSkeleton)(extra.fatherName);
+                const ePhone = extra.userId ? (phoneByUid.get(extra.userId) || '') : '';
+                const sameExactPhone = Boolean(pPhone.length === 10 && pPhone === ePhone);
+                if (f1 && f2 && !(0, types_1.isSameFatherSkeleton)(f1, f2))
                     continue;
-                const s1 = (0, types_1.toBilingualConsonantSkeleton)(primary.companyName || primary.professionDetails);
-                const s2 = (0, types_1.toBilingualConsonantSkeleton)(extra.companyName || extra.professionDetails);
+                if (!sameExactPhone && (f1.length < 2 || f2.length < 2))
+                    continue;
+                const shopTitle1 = String(primary.companyName || primary.professionDetails || primary.professionType || '').trim();
+                const shopTitle2 = String(extra.companyName || extra.professionDetails || extra.professionType || '').trim();
+                const s1 = (0, types_1.toBilingualConsonantSkeleton)(shopTitle1);
+                const s2 = (0, types_1.toBilingualConsonantSkeleton)(shopTitle2);
                 const c1 = (0, types_1.toBilingualConsonantSkeleton)(primary.currentCity);
                 const c2 = (0, types_1.toBilingualConsonantSkeleton)(extra.currentCity);
-                if (!s1 || !s2 || (s1 === s2 && (!c1 || !c2 || c1 === c2)))
+                const isMultiShop = Boolean(s1 && s2 && (s1 !== s2 || (c1 && c2 && c1 !== c2)));
+                if (!isMultiShop && !sameExactPhone)
                     continue;
-                const inserted = await this.addMemberShopIfNew(primary.id, {
-                    businessName: String(extra.companyName || extra.professionDetails || '').trim(),
-                    category: String(extra.professionType || '').trim(),
-                    city: String(extra.currentCity || '').trim(),
-                    address: String(extra.currentAddress || '').trim(),
-                    phone: extra.userId ? phoneByUid.get(extra.userId) : '',
-                });
-                if (inserted)
-                    addedShops++;
+                if (isMultiShop) {
+                    const inserted = await this.addMemberShopIfNew(primary.id, {
+                        businessName: shopTitle2,
+                        category: String(extra.professionType || '').trim(),
+                        city: String(extra.currentCity || '').trim(),
+                        address: String(extra.currentAddress || '').trim(),
+                        phone: ePhone,
+                    });
+                    if (inserted)
+                        addedShops++;
+                }
                 const patch = {};
                 if (!primary.parentId && extra.parentId)
                     patch.parentId = extra.parentId;
@@ -990,8 +1010,16 @@ class AdminKycStorage {
                 }
                 if (!primary.photoUrl && extra.photoUrl)
                     patch.photoUrl = extra.photoUrl;
+                if (!primary.fatherName && extra.fatherName)
+                    patch.fatherName = extra.fatherName;
+                if (!shopTitle1 && shopTitle2) {
+                    patch.companyName = shopTitle2;
+                    patch.professionDetails = shopTitle2;
+                    patch.professionType = String(extra.professionType || shopTitle2);
+                }
                 if (Object.keys(patch).length > 0)
                     await db_1.db.update(schema_1.memberProfiles).set(patch).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, primary.id));
+                await db_1.db.update(schema_1.memberBusinesses).set({ memberId: primary.id }).where((0, drizzle_orm_1.eq)(schema_1.memberBusinesses.memberId, extra.id));
                 await db_1.db.update(schema_1.memberProfiles).set({ parentId: primary.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.parentId, extra.id));
                 await db_1.db.update(schema_1.memberProfiles).set({ spouseId: primary.id }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.spouseId, extra.id));
                 await db_1.db.delete(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, extra.id));
