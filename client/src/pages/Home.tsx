@@ -9,7 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { formatAnnouncementCategory } from '../components/admin/AdminAnnouncementsTab';
 import { SamajHistorySection } from '../components/home/SamajHistorySection';
 import { getMemberAvatar } from '../utils/avatarHelper';
-import { capitalizeWords, formatCity } from '../data/locationGotraData';
+import { capitalizeWords, formatCity, formatGotra as formatGotraInLang } from '../data/locationGotraData';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const formatEventBadge = (dateStr?: string) => {
@@ -75,10 +75,15 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   const formatCount = (n: number) => (n >= 100 ? `${n.toLocaleString()}+` : `${n}`);
   const isVerified = isAdminRole(role) || user?.kycStatus === 'verified';
   const memberCode = user?.memberId || (isAdminRole(role) ? 'GHS-SUP-001' : 'GHS-MEM');
-  const displayName = formatNameWithGotra(memberProfile?.fullName || user?.name || (isHi ? 'सदस्य' : 'Member'), memberProfile?.paternalGotra || user?.gotra) || user?.name || '';
-  const heroMemberName = capitalizeWords((memberProfile?.fullName || user?.name || '').trim()) || (isHi ? 'सदस्य' : 'Member');
+  const rawGotra = memberProfile?.paternalGotra || user?.gotra || '';
+  const gotraLabel = rawGotra ? formatGotra(rawGotra) : '';
+  const displayName = formatNameWithGotra(memberProfile?.fullName || user?.name || (isHi ? 'सदस्य' : 'Member'), rawGotra) || user?.name || '';
+  const cleanHeroBase = [formatGotraInLang(rawGotra, 'hi'), formatGotraInLang(rawGotra, 'en')].filter(Boolean).reduce(
+    (acc, g) => acc.replace(new RegExp(`\\s+(?:जी|ji\\s+)?${g.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s+(?:जी|ji))?$`, 'i'), '').trim(),
+    (memberProfile?.fullName || user?.name || '').trim()
+  );
+  const heroMemberName = capitalizeWords(cleanHeroBase) || (isHi ? 'सदस्य' : 'Member');
   const greetingName = isHi ? (/(जी|ji)$/i.test(heroMemberName) ? heroMemberName : `${heroMemberName} जी`) : heroMemberName;
-  const gotraLabel = (memberProfile?.paternalGotra || user?.gotra) ? formatGotra(memberProfile?.paternalGotra || user?.gotra) : '';
   const nanihalLabel = memberProfile?.nanihalGotra ? formatGotra(memberProfile.nanihalGotra) : '';
   const fatherLabel = capitalizeWords(String(memberProfile?.fatherName || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim());
   const nativeVillageLabel = [
