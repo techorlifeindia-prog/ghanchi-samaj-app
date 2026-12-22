@@ -116,7 +116,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
         qrUrl: idCardQrUrl,
         fields: idCardFields,
         headerTitle: isHi ? '🚩 क्षत्रिय घाँची समाज • डिजिटल पहचान पत्र' : '🚩 Kshatriya Ghanchi Samaj • Digital ID',
-        footerTag: `🛡️ Verified Digital ID  •  samaj.khatahisab.in`,
+        footerTag: isHi ? '🛡️ सत्यापित डिजिटल पहचान पत्र  •  QR स्कैन कर सत्यापित करें' : '🛡️ Verified Digital ID  •  Scan QR to Verify',
       });
       if (!blob) throw new Error('Canvas unavailable');
 
