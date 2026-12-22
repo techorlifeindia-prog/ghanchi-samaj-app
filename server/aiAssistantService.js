@@ -132,15 +132,18 @@ function buildLiveContext(msg, activeMembers, userById, locData, matList, notice
             return words.some((w) => hay.includes(w) || (w.length >= 4 && haySkel.includes(toSkeleton(w))));
         }).slice(0, 15)
         : activeMembers.slice(0, 12);
-    const memberLines = matchingMembers.map((m) => {
+    const toTitle = (s) => String(s || '').trim().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    const formatMemberSummary = (m) => {
         const phone = m.userId ? userById.get(m.userId)?.phoneNumber || '' : '';
-        return `{id:"${m.id}",name:"${m.fullName}",father:"${m.fatherName || ''}",gotra:"${m.paternalGotra}",village:"${m.nativeVillage || ''}",city:"${m.currentCity || ''}",phone:"${phone}",gender:"${m.gender || 'M'}"}`;
-    }).join('\n');
+        return `{id:"${m.id}",name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}",gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${toTitle(m.currentCity || '')}",phone:"${phone}",gender:"${m.gender || 'M'}"}`;
+    };
+    const memberLines = matchingMembers.map(formatMemberSummary).join('\n');
     const noticeLines = notices.slice(0, 5).map((n) => `• ${n.title} (${n.eventDate || ''}, ${n.location || ''}): ${n.details || ''}`).join('\n');
     const matLines = matList.slice(0, 8).map((p) => `${p.name} (${p.age}y, ${p.gotra}, ${p.city})`).join('; ');
     const ownFamilyLines = scope && !scope.isAdmin && scope.familyIds.size > 0
-        ? activeMembers.filter((m) => scope.familyIds.has(m.id)).map((m) => `{id:"${m.id}",name:"${m.fullName}",gotra:"${m.paternalGotra}",village:"${m.nativeVillage || ''}"}`).join('\n')
+        ? activeMembers.filter((m) => scope.familyIds.has(m.id)).map(formatMemberSummary).join('\n')
         : '';
+    const selfMemberLine = scope?.selfMember ? formatMemberSummary(scope.selfMember) : 'None';
     return `LIVE DB STATS:
 - Total Members: ${activeMembers.length} (Verified: ${verifiedCount}, Pending: ${activeMembers.length - verifiedCount})
 - Pattis (${locData.pattis.length}): ${pattiSummary || 'None'}
@@ -148,7 +151,7 @@ function buildLiveContext(msg, activeMembers, userById, locData, matList, notice
 - Villages (${locData.villages.length}): ${villageCounts}
 - Available Matrimony Profiles (${matList.length}): ${matLines || 'None'}
 - Active Notices (${notices.length}):\n${noticeLines || 'None'}
-- Relevant Members:\n${memberLines || 'None'}${scope && !scope.isAdmin ? `\n- Self Member: ${scope.selfMember ? `${scope.selfMember.fullName} (${scope.selfMember.id})` : 'None'}\n- User's Own Family Members:\n${ownFamilyLines || 'None'}` : ''}`;
+- Relevant Members:\n${memberLines || 'None'}${scope && !scope.isAdmin ? `\n- Self Member (Logged-in User): ${selfMemberLine}\n- User's Own Family Members:\n${ownFamilyLines || 'None'}` : ''}`;
 }
 // [GSA-BOT-B-SVC-02: Groq LLM Caller (JSON Structured Response)]
 async function queryGroqAI(userMsg, contextText, isAdmin, language, history = []) {
@@ -173,7 +176,10 @@ Return STRICT valid JSON only:
   "memberData": { "name": "", "guardianName": "", "gotra": "", "village": "", "city": "", "phone": "", "gender": "M|F", "age": null, "motherGotra": "", "nanihalPlace": "", "occupation": "" }
 }
 Rules:
-- Language: reply MUST be written strictly in ${language === 'hi' ? 'Hindi Devanagari script (e.g. "कृपया पुष्टि करें...", NOT Roman Hindi)' : 'English'}.
+- Language: reply MUST be written strictly in ${language === 'hi' ? 'natural Hindi Devanagari script (e.g. "आपका नाम Bheru है।", NOT Roman Hindi sentences)' : 'English'}, keeping "reply" concise (max 2-3 short sentences).
+- CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (for example, NEVER write "बheru" or "बabulal"). Keep names stored in English cleanly in Title Case (e.g. "Bheru", "Nenaram") OR in pure Devanagari ("भेरू"), never half-and-half!
+- Formatting: do NOT wrap names in raw Markdown stars unless bolding a short label cleanly.
+- If the user asks about themselves ("mera name kya he?", "meri jankari batao", etc.), answer accurately using "Self Member (Logged-in User)" (name, gotra, father, village).
 - Preserve exact spelling: copy user-typed names character-for-character in Title Case (e.g. "jayntilal" -> "Jayntilal", "जयंतीलाल" -> "जयंतीलाल", never alter letters).
 - Use intent="ADD_MEMBER" when admin asks to add someone OR gives profile details with a name + father/son ("ke bete", "पुत्र"), age ("उम्र"), phone, or nanihal to register a member. Otherwise set intent="ANSWER".
 - When adding a member, ALWAYS match guardian/father in Relevant Members: copy the father's exact paternalGotra into "gotra" and nativeVillage into "village".
@@ -200,7 +206,7 @@ Rules:
                 ...(t.auth && t.model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
                 messages: [{ role: 'system', content: systemPrompt }, ...priorTurns, { role: 'user', content: userMsg }],
                 temperature: 0.2,
-                max_tokens: 1800,
+                max_tokens: 2400,
             }, 15000);
             if (res.status < 200 || res.status >= 300)
                 throw new Error(`HTTP ${res.status}: ${res.text.slice(0, 120)}`);
@@ -214,6 +220,14 @@ Rules:
                     return JSON.parse(match[0]);
                 }
                 catch { }
+            }
+            if (raw.trimStart().startsWith('{')) {
+                const replyMatch = raw.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)/);
+                if (replyMatch?.[1]) {
+                    const cleanPartial = replyMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\s+\S*$/, '').trim();
+                    if (cleanPartial)
+                        return { intent: 'ANSWER', reply: cleanPartial };
+                }
             }
             return { intent: 'ANSWER', reply: raw };
         }

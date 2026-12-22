@@ -27,8 +27,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
       id: '1',
       sender: 'assistant',
       text: isHi
-        ? 'जय श्री कृष्णा! मैं आपका "श्री घाँची समाज AI सहायक" हूँ। आप मुझसे कुल सदस्य, गाँव-गोत्र गिनती, रिश्ते व सूचनाएँ पूछ सकते हैं।'
-        : 'Jai Shree Krishna! Ask me live member stats, village/gotra counts, notices, or matrimony updates.',
+        ? 'जय साँवलाजी री! मैं आपका "श्री घाँची समाज AI सहायक" हूँ। आप मुझसे कुल सदस्य, गाँव-गोत्र गिनती, रिश्ते व सूचनाएँ पूछ सकते हैं।'
+        : 'Jai Sanwlaji Ri! Ask me live member stats, village/gotra counts, notices, or matrimony updates.',
       timestamp: 'Just now',
     },
   ]);
@@ -145,6 +145,13 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
         : []),
   ];
 
+  const renderFormattedText = (text: string) =>
+    text.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+      part.startsWith('**') && part.endsWith('**') && part.length > 4
+        ? <strong key={idx} className="font-extrabold">{part.slice(2, -2)}</strong>
+        : <React.Fragment key={idx}>{part}</React.Fragment>
+    );
+
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4 overflow-y-auto">
       <div className="ios-glass-card w-full max-w-lg shadow-2xl flex flex-col h-[85vh] max-h-[650px] border border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
@@ -180,7 +187,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
             return (
               <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[88%] rounded-3xl p-3.5 shadow-sm text-sm ${msg.sender === 'user' ? 'ios-btn-primary rounded-br-none' : 'bg-white/95 text-slate-900 border border-slate-200/80 rounded-bl-none'}`}>
-                  <p className="leading-relaxed font-medium whitespace-pre-line">{msg.text}</p>
+                  <p className="leading-relaxed font-medium whitespace-pre-line">{renderFormattedText(msg.text)}</p>
 
                   {card && (card.type === 'UPDATE_STATUS_CONFIRMATION' || card.type === 'ADD_MEMBER_CONFIRMATION') && (() => {
                     const draft = { ...(card.payload || {}), ...(cardDrafts[msg.id] || {}) };
