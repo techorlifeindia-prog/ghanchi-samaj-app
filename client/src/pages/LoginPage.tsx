@@ -139,7 +139,7 @@ export const LoginPage: React.FC = () => {
   const isEmail = activeTab === 'email';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between items-center p-3 sm:p-6 relative overflow-hidden selection:bg-amber-400 selection:text-slate-950">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-between items-center p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-6 relative overflow-hidden selection:bg-amber-400 selection:text-slate-950">
       <div className="absolute top-[-10%] left-[-10%] w-[450px] h-[450px] rounded-full bg-amber-400/20 blur-[130px] pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] rounded-full bg-blue-500/15 blur-[140px] pointer-events-none" />
 

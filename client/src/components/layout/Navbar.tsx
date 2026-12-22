@@ -37,7 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   return (
     <>
       {/* [GSA-NAV-F-CM-02: Uniform Apple Glass Header Across All Non-Admin Tabs] */}
-      <header className={`${activeTab === 'admin' ? 'hidden lg:block' : ''} sticky top-0 z-40 ios-glass-nav text-slate-900 border-b border-slate-200/70 shadow-xs`}>
+      <header className={`${activeTab === 'admin' ? 'hidden lg:block' : ''} sticky top-0 z-40 ios-glass-nav text-slate-900 border-b border-slate-200/70 shadow-xs pt-[env(safe-area-inset-top,0px)]`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-4">
           <div className="flex items-center justify-between h-14 sm:h-16 gap-2 py-1">
             <div id="nav-header-logo" data-nav="home" onClick={() => setActiveTab('home')} className="flex items-center gap-2.5 cursor-pointer group min-w-0">

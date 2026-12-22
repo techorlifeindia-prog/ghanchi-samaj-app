@@ -106,6 +106,25 @@ export function MainAppContent() {
 
   const { showToast } = useToast();
 
+  useEffect(() => {
+    const syncStatusBarIcons = () => {
+      const bridge = (window as any).AndroidSystemBar;
+      if (!bridge?.setLightStatus) return;
+      const overlays = Array.from(document.querySelectorAll('div.fixed.inset-0'));
+      const hasDarkScrim = overlays.some((el) => {
+        const cls = el.className || '';
+        const isDark = cls.includes('bg-slate-900') || cls.includes('bg-black');
+        const isFullWhiteMobile = el.firstElementChild?.className?.includes('bg-white') && el.firstElementChild?.className?.includes('h-full') && window.innerWidth < 640;
+        return isDark && !isFullWhiteMobile;
+      });
+      bridge.setLightStatus(!hasDarkScrim);
+    };
+    syncStatusBarIcons();
+    const obs = new MutationObserver(syncStatusBarIcons);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
   // 🔴 Mandatory First-Load Authentication Check
   if (!isLoggedIn) {
     return <LoginPage />;
@@ -130,7 +149,7 @@ export function MainAppContent() {
         openLoginModal={handleOpenLoginModal}
       />
 
-      <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 ${activeTab === 'admin' ? 'py-1.5 pb-2' : 'py-3 pb-28'} lg:pb-10`}>
+      <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 ${activeTab === 'admin' ? 'pt-[calc(0.375rem+env(safe-area-inset-top,0px))] lg:pt-1.5 pb-2' : 'py-3 pb-28'} lg:pb-10`}>
         {activeTab === 'home' && (
           <Home
             setActiveTab={setActiveTab}

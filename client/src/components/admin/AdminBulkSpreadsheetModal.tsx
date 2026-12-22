@@ -332,7 +332,7 @@ export const AdminBulkSpreadsheetModal: React.FC<AdminBulkSpreadsheetModalProps>
     <div className="fixed inset-0 z-[9999] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center sm:p-3">
       <div className="w-full h-full sm:w-[98vw] sm:h-[94vh] bg-white sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden relative">
         {/* Top Header */}
-        <div className="p-3 sm:px-5 sm:py-3.5 bg-gradient-to-r from-blue-50 via-amber-50/40 to-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div className="p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:p-3.5 sm:px-5 bg-gradient-to-r from-blue-50 via-amber-50/40 to-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h3 className="font-black text-base sm:text-xl text-blue-700 flex items-center gap-2 truncate">
               <Grid3X3 className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />

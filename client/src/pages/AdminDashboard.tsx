@@ -299,7 +299,7 @@ export const AdminDashboard: React.FC<{
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-14px)] lg:h-[calc(100vh-120px)] max-w-6xl mx-auto ios-glass-card overflow-hidden">
+    <div className="flex flex-col h-[calc(100dvh-14px-env(safe-area-inset-top,0px))] lg:h-[calc(100vh-120px)] max-w-6xl mx-auto ios-glass-card overflow-hidden">
       {/* Compact Unified Admin Header & Navigation Pills */}
       <div className="shrink-0 px-2.5 py-2 sm:p-3.5 border-b border-slate-200/60 space-y-2 bg-white/70">
         <div className="flex items-center justify-between gap-2">
