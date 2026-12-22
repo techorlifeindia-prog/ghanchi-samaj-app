@@ -1,7 +1,7 @@
 // [GSA-APP-F-PG] - Root Application Shell & Tab Router Component
 import React, { useEffect, useState } from 'react';
 import { fetchMasterLocations } from './data/locationGotraData';
-import { prefetchCommunityMembers, prefetchBusinesses, prefetchFamilyTree, prefetchMatrimony } from './hooks/useDirectoryMembers';
+import { prefetchCommunityMembers, prefetchBusinesses, prefetchFamilyTree, prefetchMatrimony, prefetchAdminMembers, prefetchAdminKyc } from './hooks/useDirectoryMembers';
 import { Navbar } from './components/layout/Navbar';
 import { FloatingAIBot } from './components/layout/FloatingAIBot';
 import { AIAssistantModal } from './components/layout/AIAssistantModal';
@@ -60,8 +60,12 @@ export function MainAppContent() {
       prefetchBusinesses();
       prefetchFamilyTree();
       prefetchMatrimony();
+      if (isAdminRole(role)) {
+        prefetchAdminMembers();
+        prefetchAdminKyc();
+      }
     }
-  }, [isLoggedIn]);
+  }, [isLoggedIn, role]);
 
   const setActiveTab = (tab: string) => {
     if (tab !== 'family') setAdminTreeTarget(null);

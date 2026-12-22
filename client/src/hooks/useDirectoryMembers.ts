@@ -64,9 +64,16 @@ const memberSwr = createSwrFetcher('/api/members', (rows) =>
 const businessSwr = createSwrFetcher('/api/businesses');
 const familyTreeSwr = createSwrFetcher('/api/family-tree/1');
 const matrimonySwr = createSwrFetcher('/api/matrimony');
+const adminMembersSwr = createSwrFetcher('/api/admin/members');
+const adminKycSwr = createSwrFetcher('/api/admin/kyc-queue');
+const announcementsSwr = createSwrFetcher('/api/announcements');
 
 export const fetchCommunityMembers = memberSwr.fetchList;
-export const invalidateCommunityMembersCache = memberSwr.invalidate;
+export const invalidateCommunityMembersCache = () => {
+  memberSwr.invalidate();
+  adminMembersSwr.invalidate();
+  adminKycSwr.invalidate();
+};
 export const prefetchCommunityMembers = memberSwr.prefetch;
 
 export const getCachedBusinesses = businessSwr.getSnapshot;
@@ -80,6 +87,17 @@ export const prefetchFamilyTree = familyTreeSwr.prefetch;
 export const getCachedMatrimony = matrimonySwr.getSnapshot;
 export const fetchMatrimony = matrimonySwr.fetchList;
 export const prefetchMatrimony = matrimonySwr.prefetch;
+
+export const getCachedAdminMembers = adminMembersSwr.getSnapshot;
+export const fetchAdminMembers = adminMembersSwr.fetchList;
+export const prefetchAdminMembers = adminMembersSwr.prefetch;
+
+export const getCachedAdminKyc = adminKycSwr.getSnapshot;
+export const fetchAdminKyc = adminKycSwr.fetchList;
+export const prefetchAdminKyc = adminKycSwr.prefetch;
+
+export const getCachedAnnouncements = announcementsSwr.getSnapshot;
+export const fetchAnnouncementsList = announcementsSwr.fetchList;
 
 export interface FormattedDirectoryMember {
   id: string;

@@ -13,7 +13,12 @@ import { AdminVillagesTab } from '../components/admin/AdminVillagesTab';
 import { AdminBulkSpreadsheetModal } from '../components/admin/AdminBulkSpreadsheetModal';
 import { AdminEditMemberModal } from '../components/admin/AdminEditMemberModal';
 import { fetchMasterLocations } from '../data/locationGotraData';
-import { invalidateCommunityMembersCache } from '../hooks/useDirectoryMembers';
+import {
+  invalidateCommunityMembersCache,
+  getCachedAdminMembers, fetchAdminMembers,
+  getCachedAdminKyc, fetchAdminKyc,
+  getCachedAnnouncements, fetchAnnouncementsList,
+} from '../hooks/useDirectoryMembers';
 
 export interface AdminMember {
   id: string;
@@ -93,14 +98,14 @@ export const AdminDashboard: React.FC<{
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
   
-  const [kycQueue, setKycQueue] = useState<any[]>([]);
-  const [membersList, setMembersList] = useState<AdminMember[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [kycQueue, setKycQueue] = useState<any[]>(() => getCachedAdminKyc() || []);
+  const [membersList, setMembersList] = useState<AdminMember[]>(() => getCachedAdminMembers() || []);
+  const [isLoading, setIsLoading] = useState(() => !getCachedAdminMembers());
   const [editingMember, setEditingMember] = useState<AdminMember | null>(null);
   const [isBulkSheetOpen, setIsBulkSheetOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [announcements, setAnnouncements] = useState<any[]>(() => getCachedAnnouncements() || []);
 
   useEffect(() => {
     if (!aiMemberDraft) return;
@@ -134,25 +139,22 @@ export const AdminDashboard: React.FC<{
   }, [aiMemberDraft, membersList]);
 
   useEffect(() => {
-    Promise.all([
-      fetch('/api/admin/members').then((r) => r.json()),
-      fetch('/api/admin/kyc-queue').then((r) => r.json()),
-      fetch('/api/announcements').then((r) => r.json()),
-      fetchMasterLocations(true),
-    ])
-      .then(([mData, kData, aData]) => {
-        if (mData.success) setMembersList(mData.data);
-        if (kData.success) setKycQueue(kData.data);
-        if (aData.success) setAnnouncements(aData.data);
-        setIsLoading(false);
-      })
-      .catch(() => setIsLoading(false));
-
-    const onUpdated = () => {
-      fetch('/api/admin/members').then((r) => r.json()).then((d) => { if (d.success) setMembersList(d.data); }).catch(() => {});
+    let active = true;
+    const loadAll = (force = false) => {
+      Promise.all([
+        fetchAdminMembers(force).then((d) => { if (active && Array.isArray(d)) setMembersList(d); }),
+        fetchAdminKyc(force).then((d) => { if (active && Array.isArray(d)) setKycQueue(d); }),
+        fetchAnnouncementsList(force).then((d) => { if (active && Array.isArray(d)) setAnnouncements(d); }),
+        fetchMasterLocations(force),
+      ])
+        .catch(() => {})
+        .finally(() => { if (active) setIsLoading(false); });
     };
+    loadAll(false);
+
+    const onUpdated = () => loadAll(true);
     window.addEventListener('gsa:members-updated', onUpdated);
-    return () => window.removeEventListener('gsa:members-updated', onUpdated);
+    return () => { active = false; window.removeEventListener('gsa:members-updated', onUpdated); };
   }, []);
 
   const handleKycAction = async (id: string, status: 'verified' | 'rejected') => {
