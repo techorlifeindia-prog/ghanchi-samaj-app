@@ -1,8 +1,10 @@
 // [GSA-HOM-F-PG] - Royal Heritage & Apple Glassmorphism Samaj Home Screen Component
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, QrCode, UserPlus } from 'lucide-react';
+import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, UserPlus } from 'lucide-react';
 import { InviteMemberModal } from '../components/profile/PeerVouchSection';
+import { SmartQrBox } from '../components/common/SmartQrBox';
+import { LIVE_ORIGIN } from '../lib/apiBase';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -38,6 +40,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
   const [quickQuery, setQuickQuery] = useState('');
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
+  const [isQrZoomOpen, setIsQrZoomOpen] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [memberProfile, setMemberProfile] = useState<any | null>(null);
 
@@ -197,7 +200,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
           )}
           <button
             type="button"
-            onClick={() => setIsIdCardOpen(true)}
+            onClick={() => { setIsQrZoomOpen(false); setIsIdCardOpen(true); }}
             className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 font-black text-[11px] shadow-xs hover:brightness-105 active:scale-95 transition-all flex items-center gap-1"
           >
             <CreditCard className="w-3.5 h-3.5" />
@@ -332,11 +335,33 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
                 </p>
                 {mobileLabel && <p className="text-[11.5px] text-slate-300 mt-0.5">{mobileLabel}</p>}
               </div>
-              <div className="shrink-0 w-11 h-11 rounded-xl bg-white/95 text-slate-900 flex flex-col items-center justify-center border border-amber-300 shadow-xs" title={memberCode}>
-                <QrCode className="w-7 h-7 text-slate-900" />
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsQrZoomOpen((z) => !z)}
+                className="shrink-0 bg-white rounded-xl p-1 border-2 border-amber-300 shadow-xs hover:scale-105 transition-transform"
+                title={isHi ? 'नए सदस्य जोड़ने का Smart QR बड़ा करें' : 'Zoom Referral Smart QR'}
+              >
+                <SmartQrBox
+                  value={mobileLabel ? `${LIVE_ORIGIN}/?qr=join&ref=${encodeURIComponent(mobileLabel)}&name=${encodeURIComponent(greetingName)}` : `${LIVE_ORIGIN}/?qr=join`}
+                  size={48}
+                />
+              </button>
             </div>
 
+            {isQrZoomOpen ? (
+              <div className="bg-white text-slate-900 rounded-2xl p-4 flex flex-col items-center text-center gap-2 border border-amber-300">
+                <SmartQrBox
+                  value={mobileLabel ? `${LIVE_ORIGIN}/?qr=join&ref=${encodeURIComponent(mobileLabel)}&name=${encodeURIComponent(greetingName)}` : `${LIVE_ORIGIN}/?qr=join`}
+                  size={175}
+                />
+                <p className="text-[11px] font-black text-slate-900">
+                  {isHi ? '📲 समाज जुड़ें QR (Pending सत्यापन के साथ सुरक्षित)' : '📲 Join Samaj QR (Pending Approval Safe)'}
+                </p>
+                <button type="button" onClick={() => setIsQrZoomOpen(false)} className="text-[11px] font-bold text-blue-700 underline">
+                  {isHi ? 'कार्ड विवरण पर लौटें' : 'Back to Card Details'}
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-2 gap-2">
               {idCardFields.map((f) => (
                 <div key={f.label} className="bg-white/10 rounded-xl px-2.5 py-2 border border-white/10">
@@ -345,6 +370,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
                 </div>
               ))}
             </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-0.5">
               <button

@@ -1,6 +1,6 @@
 // [GSA-ATH-F-PG] - Heritage Mockup Styled Apple Glassmorphism Login Page (Real 4-Digit OTP + Super Admin)
 import React, { useState, useEffect, useRef } from 'react';
-import { Mail, MessageSquare, Loader2, CheckCircle2, RotateCw, Globe, Users, Lock } from 'lucide-react';
+import { Mail, MessageSquare, Loader2, CheckCircle2, RotateCw, Globe, Users, Lock, QrCode } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -24,7 +24,36 @@ export const LoginPage: React.FC = () => {
   const [timer, setTimer] = useState(30);
   const [isLoading, setIsLoading] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [qrInviteBanner, setQrInviteBanner] = useState<{ mode: 'invite' | 'join'; guarantor?: string; refPhone?: string; name?: string } | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const qrMode = params.get('qr');
+    const token = params.get('token') || '';
+    const phone = (params.get('phone') || '').replace(/\D/g, '').slice(-10);
+    const refPhone = (params.get('ref') || '').replace(/\D/g, '').slice(-10);
+    const refName = params.get('name') || '';
+
+    if (qrMode === 'invite' && token) {
+      setActiveTab('whatsapp');
+      if (phone.length === 10) setTarget(phone);
+      fetch(`/api/vouch/invite-info?token=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success && d.invite) {
+            if (d.invite.targetPhone) setTarget(d.invite.targetPhone);
+            setQrInviteBanner({ mode: 'invite', guarantor: d.invite.guarantorName, name: d.invite.targetName });
+          } else {
+            showToast(d.error || (isHi ? 'यह QR आमंत्रण समाप्त हो चुका है' : 'Invite QR expired'), 'error');
+          }
+        })
+        .catch(() => {});
+    } else if (qrMode === 'join') {
+      setActiveTab('whatsapp');
+      setQrInviteBanner({ mode: 'join', refPhone: refPhone.length === 10 ? refPhone : '', guarantor: refName });
+    }
+  }, []);
 
   useEffect(() => {
     if (!otpSent || timer <= 0) return;
@@ -84,11 +113,20 @@ export const LoginPage: React.FC = () => {
       const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: activeTab, target: target.trim(), otp: code }),
+        body: JSON.stringify({
+          type: activeTab,
+          target: target.trim(),
+          otp: code,
+          ref: qrInviteBanner?.mode === 'join' ? qrInviteBanner.refPhone : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success || !data.user) {
         return showToast(data.error || (isHi ? 'गलत या समाप्त OTP!' : 'Invalid or expired OTP!'), 'error');
+      }
+
+      if (window.location.search) {
+        window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash || ''}`);
       }
 
       const startTab = data.user.role === 'super_admin' ? 'admin' : 'home';
@@ -167,6 +205,17 @@ export const LoginPage: React.FC = () => {
             <span className="text-xs sm:text-sm font-extrabold tracking-wide">{t('mockupCardBanner')}</span>
           </div>
 
+          {qrInviteBanner && (
+            <div className={`rounded-2xl px-3 py-2 text-[11px] font-bold border flex items-center gap-2 ${qrInviteBanner.mode === 'invite' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-950'}`}>
+              <QrCode className="w-4 h-4 shrink-0" />
+              <span className="leading-snug">
+                {qrInviteBanner.mode === 'invite'
+                  ? (isHi ? `अधिकृत Smart QR (${qrInviteBanner.guarantor || 'सत्यापित सदस्य'} द्वारा) — OTP डालते ही तुरंत Verified खाता!` : `Authorized QR by ${qrInviteBanner.guarantor} — Instant Verified on OTP!`)
+                  : (isHi ? `समाज जुड़ें QR${qrInviteBanner.guarantor ? ` (${qrInviteBanner.guarantor} के संदर्भ से)` : ''} — OTP के बाद Pending सत्यापन सुरक्षित खाता बनेगा।` : `Samaj Join QR${qrInviteBanner.guarantor ? ` (Ref: ${qrInviteBanner.guarantor})` : ''} — Pending verification signup.`)}
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-1.5 bg-slate-100/90 p-1 rounded-2xl text-xs font-bold border border-slate-200/80">
             {tabs.map(({ id, label, icon: Icon, activeCls, iconColor }) => {
               const active = activeTab === id;
@@ -189,7 +238,7 @@ export const LoginPage: React.FC = () => {
               ) : (
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 text-slate-800 px-3 py-3 rounded-2xl text-xs font-black shrink-0"><span>🇮🇳</span><span>+91</span></div>
-                  <input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} placeholder={isHi ? '10-अंकों का व्हाट्सएप नंबर' : 'WhatsApp Mobile Number'} className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-base text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs tracking-wide placeholder:text-xs sm:placeholder:text-sm" required />
+                  <input type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} readOnly={qrInviteBanner?.mode === 'invite' && target.length === 10} value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} placeholder={isHi ? '10-अंकों का व्हाट्सएप नंबर' : 'WhatsApp Mobile Number'} className={`w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-base text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs tracking-wide placeholder:text-xs sm:placeholder:text-sm ${qrInviteBanner?.mode === 'invite' ? 'opacity-80 cursor-not-allowed' : ''}`} required />
                 </div>
               )}
 

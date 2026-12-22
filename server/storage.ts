@@ -1,5 +1,5 @@
 // [GSA-SRV-B-STORAGE: Core Community Storage Facade (Family Tree, Directory & Matrimony)]
-import { memberProfiles, matrimonialProfiles, users } from '../shared/schema';
+import { memberProfiles, matrimonialProfiles, users, verificationVouches } from '../shared/schema';
 import { MaritalStatus } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, inArray } from 'drizzle-orm';
@@ -20,6 +20,7 @@ export interface IStorage {
   updateKYCStatus(id: string, status: string): Promise<boolean>;
   addFamilyMember(memberData: any): Promise<any>;
   createVouchInvite(guarantorPhone: string, targetPhone: string, targetName?: string, targetVillage?: string): Promise<any>;
+  getInviteByToken(token: string, phone?: string): Promise<any>;
   createVouchRequest(requesterPhone: string, requesterName: string, requesterVillage: string, guarantorPhone: string): Promise<any>;
   getPendingVouchRequestsForUser(phone: string): Promise<any[]>;
   respondToVouchRequest(vouchId: string, action: 'approve' | 'reject'): Promise<any>;
@@ -929,6 +930,24 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
 
     const profile = await this.pickPrimaryProfile(userRecord.id);
+    if (!isSuper && type === 'whatsapp' && userRecord.kycStatus !== 'verified') {
+      const [approvedInvite] = await db
+        .select()
+        .from(verificationVouches)
+        .where(and(ilike(verificationVouches.targetPhone, `%${cleanTarget}%`), eq(verificationVouches.status, 'approved')));
+      if (approvedInvite) {
+        [userRecord] = await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, userRecord.id)).returning();
+        if (profile && !profile.verifiedAt) {
+          await db.update(memberProfiles).set({
+            verifiedByMemberId: approvedInvite.guarantorId,
+            verifiedAt: new Date(),
+            verificationMethod: 'peer_vouch',
+            guarantorPhone: approvedInvite.guarantorPhone,
+            guarantorName: approvedInvite.guarantorName,
+          }).where(eq(memberProfiles.id, profile.id));
+        }
+      }
+    }
     if (profile && !isSuper && userRecord.kycStatus !== 'verified' && userRecord.kycStatus !== 'rejected' && profile.verificationMethod !== 'self_signup_pending') {
       [userRecord] = await db.update(users).set({ kycStatus: 'verified' }).where(eq(users.id, userRecord.id)).returning();
       if (!profile.verifiedAt) {

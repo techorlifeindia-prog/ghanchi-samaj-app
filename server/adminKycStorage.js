@@ -504,8 +504,31 @@ class AdminKycStorage {
             })
                 .where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, targetUser.id));
         }
-        const shareText = `जय श्री घाँची समाज! 🙏\n\nमैंने (${guarantorName}) आपको श्री घाँची समाज डिजिटल ऐप में सदस्यता हेतु अधिकृत व सत्यापित किया है।\n\nआप नीचे दिए लिंक से सीधे जुड़कर अपनी डिजिटल सदस्यता पूरी करें:\nhttps://ghanchisamaj.org/ (या ऐप खोलें)\n\nअधिकृत मोबाइल नंबर: ${cleanTarget}\nसत्यापन संदर्भ: ${guarantorName} (${cleanGuarantor})`;
-        return { success: true, vouch: newVouch, shareText, inviteToken };
+        const inviteUrl = `https://samaj.khatahisab.in/?qr=invite&token=${encodeURIComponent(inviteToken)}&phone=${encodeURIComponent(cleanTarget)}`;
+        const shareText = `जय श्री घाँची समाज! 🙏\n\nमैंने (${guarantorName}) आपको श्री घाँची समाज डिजिटल ऐप में सदस्यता हेतु अधिकृत व सत्यापित किया है।\n\nआप नीचे दिए लिंक से सीधे जुड़कर अपनी डिजिटल सदस्यता पूरी करें:\n${inviteUrl}\n\nअधिकृत मोबाइल नंबर: ${cleanTarget}\nसत्यापन संदर्भ: ${guarantorName} (${cleanGuarantor})`;
+        return { success: true, vouch: newVouch, shareText, inviteToken, inviteUrl };
+    }
+    async getInviteByToken(token, phone) {
+        if (!token)
+            return null;
+        const [vouch] = await db_1.db
+            .select()
+            .from(schema_1.verificationVouches)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.verificationVouches.inviteToken, token), (0, drizzle_orm_1.eq)(schema_1.verificationVouches.status, 'approved')));
+        if (!vouch)
+            return null;
+        const cleanReqPhone = phone ? (0, exports.cleanPhoneNum)(phone) : '';
+        if (cleanReqPhone && vouch.targetPhone && (0, exports.cleanPhoneNum)(vouch.targetPhone) !== cleanReqPhone) {
+            return null;
+        }
+        return {
+            valid: true,
+            targetPhone: (0, exports.cleanPhoneNum)(vouch.targetPhone),
+            targetName: vouch.targetName || '',
+            targetVillage: vouch.targetVillage || '',
+            guarantorName: vouch.guarantorName || 'सत्यापित सदस्य',
+            guarantorPhone: (0, exports.cleanPhoneNum)(vouch.guarantorPhone),
+        };
     }
     async createVouchRequest(requesterPhone, requesterName, requesterVillage, guarantorPhone) {
         const cleanGuarantor = (0, exports.cleanPhoneNum)(guarantorPhone);

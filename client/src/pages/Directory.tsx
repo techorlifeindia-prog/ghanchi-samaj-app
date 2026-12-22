@@ -2,12 +2,15 @@
 import React, { useEffect, useRef } from 'react';
 import { Search, Users, Loader2, X, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
 import { DirectoryMemberCard } from '../components/directory/DirectoryMemberCard';
 
 export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch = '' }) => {
   // [GSA-DIR-F-PG-01: Unified Directory Hook & Filter State]
   const { t, language } = useLanguage();
+  const { user, role } = useAuth();
+  const canViewContacts = isAdminRole(role) || user?.kycStatus === 'verified';
   const {
     isLoading,
     totalCount,
@@ -133,7 +136,7 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
             {formattedMembers.map((member) => (
-              <DirectoryMemberCard key={member.id} member={member} language={language} />
+              <DirectoryMemberCard key={member.id} member={member} language={language} canViewContacts={canViewContacts} />
             ))}
           </div>
           {hasMore && (

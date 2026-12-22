@@ -899,6 +899,24 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .returning();
         }
         const profile = await this.pickPrimaryProfile(userRecord.id);
+        if (!isSuper && type === 'whatsapp' && userRecord.kycStatus !== 'verified') {
+            const [approvedInvite] = await db_1.db
+                .select()
+                .from(schema_1.verificationVouches)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.ilike)(schema_1.verificationVouches.targetPhone, `%${cleanTarget}%`), (0, drizzle_orm_1.eq)(schema_1.verificationVouches.status, 'approved')));
+            if (approvedInvite) {
+                [userRecord] = await db_1.db.update(schema_1.users).set({ kycStatus: 'verified' }).where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id)).returning();
+                if (profile && !profile.verifiedAt) {
+                    await db_1.db.update(schema_1.memberProfiles).set({
+                        verifiedByMemberId: approvedInvite.guarantorId,
+                        verifiedAt: new Date(),
+                        verificationMethod: 'peer_vouch',
+                        guarantorPhone: approvedInvite.guarantorPhone,
+                        guarantorName: approvedInvite.guarantorName,
+                    }).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
+                }
+            }
+        }
         if (profile && !isSuper && userRecord.kycStatus !== 'verified' && userRecord.kycStatus !== 'rejected' && profile.verificationMethod !== 'self_signup_pending') {
             [userRecord] = await db_1.db.update(schema_1.users).set({ kycStatus: 'verified' }).where((0, drizzle_orm_1.eq)(schema_1.users.id, userRecord.id)).returning();
             if (!profile.verifiedAt) {

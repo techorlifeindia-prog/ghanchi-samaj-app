@@ -6,9 +6,10 @@ import { FormattedDirectoryMember } from '../../hooks/useDirectoryMembers';
 interface DirectoryMemberCardProps {
   member: FormattedDirectoryMember;
   language: 'hi' | 'en';
+  canViewContacts?: boolean;
 }
 
-export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member, language }) => {
+export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member, language, canViewContacts = true }) => {
   const detailRows = [
     { icon: Heart, color: 'text-rose-500', label: member.spouseLabel || '', value: member.spouseLine },
     { icon: UserIcon, color: 'text-amber-600', label: member.fatherLabel, value: member.fatherLine },
@@ -66,7 +67,11 @@ export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member
 
       {/* [GSA-DIR-F-CM-02.B: Compact Right-Side Contact & WhatsApp Capsule] */}
       <div className="flex flex-col items-end justify-center gap-1.5 shrink-0 self-center pl-1.5 sm:pl-3">
-        {member.hasPhone && member.displayPhone ? (
+        {!canViewContacts && member.hasPhone ? (
+          <span className="text-[9.5px] sm:text-[10px] text-amber-800 bg-amber-50 px-2.5 py-1 rounded-xl font-bold border border-amber-200/80 text-right">
+            🔒 {language === 'hi' ? 'KYC बाद दिखेगा' : 'Verify to view'}
+          </span>
+        ) : member.hasPhone && member.displayPhone ? (
           <>
             <a
               href={`tel:${member.cleanPhone}`}

@@ -1,9 +1,11 @@
 // [GSA-ADM-F-CM-01: Admin Overview Statistics & Demographics Component]
 import React, { useEffect, useState, useMemo } from 'react';
-import { Users, ShieldCheck, Heart, MapPin } from 'lucide-react';
+import { Users, ShieldCheck, Heart, MapPin, QrCode } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { AdminMember } from '../../pages/AdminDashboard';
+import { SmartQrBox } from '../common/SmartQrBox';
+import { LIVE_ORIGIN } from '../../lib/apiBase';
 
 export const AdminOverviewTab: React.FC<{ membersList: AdminMember[] }> = ({ membersList }) => {
   const { language } = useLanguage();
@@ -98,6 +100,29 @@ export const AdminOverviewTab: React.FC<{ membersList: AdminMember[] }> = ({ mem
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* Official Samaj Poster / Sabha Smart QR (Pending Safe Registration) */}
+      <div className="ios-glass-card p-3.5 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 bg-gradient-to-r from-amber-50/70 via-white to-blue-50/60 border-amber-200/80">
+        <div className="space-y-1.5 text-center sm:text-left">
+          <h3 className="font-extrabold text-sm text-slate-900 flex items-center justify-center sm:justify-start gap-1.5">
+            <QrCode className="w-4 h-4 text-amber-700" />
+            <span>{isHi ? 'समाज सभा / पोस्टर स्मार्ट QR (Pending सुरक्षा सहित)' : 'Official Samaj Sabha / Poster Smart QR'}</span>
+          </h3>
+          <p className="text-[11px] text-slate-600 font-medium max-w-md leading-relaxed">
+            {isHi
+              ? 'इस QR को आमंत्रण पत्रिका, बैनर या व्हाट्सएप ग्रुप में लगाएँ। स्कैन करने वाले नए सदस्य अपने OTP से जुड़ेंगे और Admin/गवाह के सत्यापन (Pending Approval) तक संपर्क नंबर सुरक्षित रहेंगे।'
+              : 'Print on event banners or share cleanly. New signups enter Pending KYC until verified by an Admin or guarantor.'}
+          </p>
+        </div>
+        <div className="shrink-0">
+          <SmartQrBox
+            value={`${LIVE_ORIGIN}/?qr=join`}
+            size={120}
+            downloadName="ghanchi-samaj-sabha-qr.png"
+            downloadLabel={isHi ? 'पोस्टर QR डाउनलोड' : 'Download QR'}
+          />
+        </div>
       </div>
     </div>
   );

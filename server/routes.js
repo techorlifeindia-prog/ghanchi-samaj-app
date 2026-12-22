@@ -24,10 +24,13 @@ async function registerRoutes(app) {
     // API Auth Verify Real 4-Digit OTP & Login/Auto-Register User in DB
     app.post("/api/auth/verify-otp", async (req, res) => {
         try {
-            const { type, target, otp } = req.body || {};
+            const { type, target, otp, ref } = req.body || {};
             const channel = type === "email" ? "email" : "whatsapp";
             (0, otpService_1.verifyRealOtp)(channel, String(target || ""), String(otp || ""));
             const user = await storage_1.storage.findOrCreateUserByAuth(channel, String(target || ""));
+            if (ref && channel === "whatsapp" && user?.kycStatus !== "verified") {
+                storage_1.storage.createVouchRequest(String(target || ""), user?.name || "नया सदस्य", "", String(ref)).catch(() => { });
+            }
             return res.json({ success: true, user });
         }
         catch (err) {
@@ -490,6 +493,20 @@ async function registerRoutes(app) {
         }
     });
     // [GSA-SRV-B-VOUCH: Peer Vouch & Mobile-Locked Verification API Routes]
+    app.get("/api/vouch/invite-info", async (req, res) => {
+        try {
+            const token = String(req.query.token || "").trim();
+            const phone = req.query.phone ? String(req.query.phone) : undefined;
+            const invite = await storage_1.storage.getInviteByToken(token, phone);
+            if (!invite) {
+                return res.status(404).json({ success: false, error: "यह आमंत्रण QR अमान्य या समाप्त हो चुका है।" });
+            }
+            res.json({ success: true, invite });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
     app.post("/api/vouch/invite", async (req, res) => {
         try {
             const { guarantorPhone, targetPhone, targetName, targetVillage } = req.body;

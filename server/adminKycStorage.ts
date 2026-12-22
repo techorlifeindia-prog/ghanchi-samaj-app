@@ -507,8 +507,30 @@ export class AdminKycStorage {
         .where(eq(memberProfiles.userId, targetUser.id));
     }
 
-    const shareText = `जय श्री घाँची समाज! 🙏\n\nमैंने (${guarantorName}) आपको श्री घाँची समाज डिजिटल ऐप में सदस्यता हेतु अधिकृत व सत्यापित किया है।\n\nआप नीचे दिए लिंक से सीधे जुड़कर अपनी डिजिटल सदस्यता पूरी करें:\nhttps://ghanchisamaj.org/ (या ऐप खोलें)\n\nअधिकृत मोबाइल नंबर: ${cleanTarget}\nसत्यापन संदर्भ: ${guarantorName} (${cleanGuarantor})`;
-    return { success: true, vouch: newVouch, shareText, inviteToken };
+    const inviteUrl = `https://samaj.khatahisab.in/?qr=invite&token=${encodeURIComponent(inviteToken)}&phone=${encodeURIComponent(cleanTarget)}`;
+    const shareText = `जय श्री घाँची समाज! 🙏\n\nमैंने (${guarantorName}) आपको श्री घाँची समाज डिजिटल ऐप में सदस्यता हेतु अधिकृत व सत्यापित किया है।\n\nआप नीचे दिए लिंक से सीधे जुड़कर अपनी डिजिटल सदस्यता पूरी करें:\n${inviteUrl}\n\nअधिकृत मोबाइल नंबर: ${cleanTarget}\nसत्यापन संदर्भ: ${guarantorName} (${cleanGuarantor})`;
+    return { success: true, vouch: newVouch, shareText, inviteToken, inviteUrl };
+  }
+
+  async getInviteByToken(token: string, phone?: string): Promise<any> {
+    if (!token) return null;
+    const [vouch] = await db
+      .select()
+      .from(verificationVouches)
+      .where(and(eq(verificationVouches.inviteToken, token), eq(verificationVouches.status, 'approved')));
+    if (!vouch) return null;
+    const cleanReqPhone = phone ? cleanPhoneNum(phone) : '';
+    if (cleanReqPhone && vouch.targetPhone && cleanPhoneNum(vouch.targetPhone) !== cleanReqPhone) {
+      return null;
+    }
+    return {
+      valid: true,
+      targetPhone: cleanPhoneNum(vouch.targetPhone),
+      targetName: vouch.targetName || '',
+      targetVillage: vouch.targetVillage || '',
+      guarantorName: vouch.guarantorName || 'सत्यापित सदस्य',
+      guarantorPhone: cleanPhoneNum(vouch.guarantorPhone),
+    };
   }
 
   async createVouchRequest(requesterPhone: string, requesterName: string, requesterVillage: string, guarantorPhone: string): Promise<any> {
