@@ -259,6 +259,10 @@ body {
 }
 
 /* Keep all centered modals safely below status bar & above gesture bar in edge-to-edge mode */
+.fixed.inset-0 {
+  margin: 0 !important;
+}
+
 .fixed.inset-0.p-3,
 .fixed.inset-0.p-4 {
   padding-top: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));

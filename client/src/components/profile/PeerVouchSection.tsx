@@ -1,5 +1,6 @@
 // [GSA-PRO-F-CM-02: Peer Vouch & Member Guarantor Verification Component]
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Share2, HeartHandshake, Send, X, Check, ShieldAlert, BookUser } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
@@ -285,7 +286,7 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
       )}
 
       {/* 3. Modal: Invite & Vouch For New Member */}
-      {isInviteModalOpen && (
+      {isInviteModalOpen && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/75 backdrop-blur-md p-4 overflow-y-auto">
           <div className="ios-glass-card w-full max-w-md bg-white p-6 shadow-2xl rounded-3xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -366,7 +367,8 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

@@ -1,5 +1,6 @@
 // [GSA-COM-F-LGL] - Play Store Privacy Policy, Child Safety Reporting & Account Deletion Modal
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldCheck, Trash2, X, Mail, Loader2, ExternalLink, Flag } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -118,7 +119,7 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
     { id: 'delete', label: isHi ? 'खाता हटाएँ' : 'Delete Account', Icon: Trash2 },
   ];
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3">
       <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[88vh] flex flex-col">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/80">
@@ -226,6 +227,7 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
