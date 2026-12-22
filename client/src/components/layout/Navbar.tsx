@@ -112,7 +112,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
 
       {/* [GSA-NAV-F-CM-03: Apple iOS Floating Glass Mobile Bottom Dock] */}
       {activeTab !== 'admin' && (
-        <div className="lg:hidden fixed bottom-3 left-3 right-3 z-50">
+        <div
+          className="lg:hidden fixed left-3 right-3 z-50"
+          style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+        >
           <nav className="bg-white/88 backdrop-blur-2xl border border-white/90 shadow-[0_10px_32px_rgba(15,23,42,0.12)] rounded-[24px] p-1.5 grid grid-cols-5 gap-1 items-center">
             {navItems.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
