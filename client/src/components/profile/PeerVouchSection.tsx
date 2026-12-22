@@ -1,8 +1,9 @@
 // [GSA-PRO-F-CM-02: Peer Vouch & Member Guarantor Verification Component]
 import React, { useState } from 'react';
-import { Share2, HeartHandshake, Send, X, Check, ShieldAlert } from 'lucide-react';
+import { Share2, HeartHandshake, Send, X, Check, ShieldAlert, BookUser } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import { pickPhoneContact, isContactPickerSupported } from '../../lib/contactPicker';
 
 interface PeerVouchSectionProps {
   kycState: 'incomplete' | 'pending' | 'verified';
@@ -148,6 +149,24 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
     }
   };
 
+  const handlePickContact = async (target: 'guarantor' | 'invite') => {
+    if (!isContactPickerSupported()) {
+      showToast(language === 'hi' ? '📱 कॉन्टैक्ट चयन मोबाइल ऐप में उपलब्ध है' : 'Contact picker works on mobile app', 'info');
+      return;
+    }
+    const picked = await pickPhoneContact();
+    if (!picked) return;
+    if (target === 'guarantor') {
+      if (picked.phone) setGuarantorInputPhone(picked.phone);
+    } else {
+      if (picked.phone) setInviteTargetPhone(picked.phone);
+      if (picked.name && !inviteTargetName.trim()) setInviteTargetName(picked.name);
+    }
+    if (picked.phone) {
+      showToast(language === 'hi' ? `📇 ${picked.name || picked.phone} का नंबर भर दिया गया` : `📇 Filled ${picked.phone}`, 'success');
+    }
+  };
+
   return (
     <>
       {/* 1. Pending Vouch Approvals Received by this Verified Member */}
@@ -234,14 +253,25 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            <input
-              type="tel"
-              maxLength={10}
-              value={guarantorInputPhone}
-              onChange={(e) => setGuarantorInputPhone(e.target.value.replace(/\D/g, ''))}
-              placeholder={t('enterGuarantorPhone')}
-              className="ios-field-input text-xs font-mono py-2.5 flex-1"
-            />
+            <div className="flex gap-1.5 flex-1">
+              <input
+                type="tel"
+                maxLength={10}
+                value={guarantorInputPhone}
+                onChange={(e) => setGuarantorInputPhone(e.target.value.replace(/\D/g, ''))}
+                placeholder={t('enterGuarantorPhone')}
+                className="ios-field-input text-xs font-mono flex-1"
+              />
+              <button
+                type="button"
+                onClick={() => handlePickContact('guarantor')}
+                className="px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-extrabold text-[11px] flex items-center gap-1 shrink-0 active:scale-95"
+                title={language === 'hi' ? 'फ़ोन कॉन्टैक्ट्स से चुनें' : 'Pick from Contacts'}
+              >
+                <BookUser className="w-4 h-4 text-amber-700" />
+                <span className="hidden xs:inline">{language === 'hi' ? 'कॉन्टैक्ट' : 'Contacts'}</span>
+              </button>
+            </div>
             <button
               onClick={handleRequestVouch}
               disabled={isRequestingVouch || guarantorInputPhone.length < 10}
@@ -278,15 +308,26 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
                 <label className="ios-field-label font-bold text-slate-800">
                   {language === 'hi' ? 'आगे वाले सदस्य का मोबाइल नंबर *' : 'Target Member Mobile Number *'}
                 </label>
-                <input
-                  type="tel"
-                  maxLength={10}
-                  required
-                  value={inviteTargetPhone}
-                  onChange={(e) => setInviteTargetPhone(e.target.value.replace(/\D/g, ''))}
-                  placeholder="98290XXXXX"
-                  className="ios-field-input font-mono"
-                />
+                <div className="flex gap-1.5 items-stretch">
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    required
+                    value={inviteTargetPhone}
+                    onChange={(e) => setInviteTargetPhone(e.target.value.replace(/\D/g, ''))}
+                    placeholder="98290XXXXX"
+                    className="ios-field-input font-mono flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePickContact('invite')}
+                    className="px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-[11.5px] flex items-center gap-1.5 shrink-0 shadow-2xs active:scale-95"
+                    title={language === 'hi' ? 'फ़ोन कॉन्टैक्ट्स से नंबर व नाम चुनें' : 'Pick Number & Name from Contacts'}
+                  >
+                    <BookUser className="w-4 h-4 text-amber-700" />
+                    <span>{language === 'hi' ? 'कॉन्टैक्ट' : 'Contacts'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="ios-field-group">
@@ -295,7 +336,7 @@ export const PeerVouchSection: React.FC<PeerVouchSectionProps> = ({
                   type="text"
                   value={inviteTargetName}
                   onChange={(e) => setInviteTargetName(e.target.value)}
-                  placeholder={language === 'hi' ? 'उदा: बाबूलालजी' : 'e.g. Babulalji'}
+                  placeholder={language === 'hi' ? 'उदा: मांगीलाल जी' : 'e.g. Mangilal Ji'}
                   className="ios-field-input"
                 />
               </div>

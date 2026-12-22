@@ -1,20 +1,77 @@
 package in.kshatriyaghanchi.app;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.ContactsContract;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private boolean lightStatusIcons = true;
+    private String pendingContactCallbackId = null;
+
+    private final ActivityResultLauncher<Intent> contactPickerLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            String cbId = pendingContactCallbackId;
+            pendingContactCallbackId = null;
+            if (cbId == null) return;
+
+            String phone = "";
+            String name = "";
+            boolean cancelled = true;
+
+            if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && result.getData().getData() != null) {
+                Uri contactUri = result.getData().getData();
+                String[] projection = new String[] {
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+                };
+                try (Cursor cursor = getContentResolver().query(contactUri, projection, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        String rawNumber = cursor.getString(0);
+                        String rawName = cursor.getString(1);
+                        String digits = rawNumber != null ? rawNumber.replaceAll("\\D", "") : "";
+                        phone = digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+                        name = rawName != null ? rawName.trim() : "";
+                        cancelled = phone.isEmpty() && name.isEmpty();
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            dispatchContactResult(cbId, phone, name, cancelled);
+        });
+
+    private void dispatchContactResult(String cbId, String phone, String name, boolean cancelled) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("phone", phone);
+            payload.put("name", name);
+            payload.put("cancelled", cancelled);
+            String js = "window.__gsaResolveContact && window.__gsaResolveContact("
+                + JSONObject.quote(cbId) + "," + payload.toString() + ");";
+            runOnUiThread(() -> {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript(js, null);
+                }
+            });
+        } catch (Exception ignored) {}
+    }
 
     private class SystemBarBridge {
         @JavascriptInterface
@@ -30,24 +87,61 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private class ContactsBridge {
+        @JavascriptInterface
+        public void pickContact(final String callbackId) {
+            runOnUiThread(() -> {
+                pendingContactCallbackId = callbackId;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+                    contactPickerLauncher.launch(intent);
+                } catch (Exception e) {
+                    String cbId = pendingContactCallbackId;
+                    pendingContactCallbackId = null;
+                    if (cbId != null) dispatchContactResult(cbId, "", "", true);
+                }
+            });
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new SystemBarBridge(), "AndroidSystemBar");
+            getBridge().getWebView().addJavascriptInterface(new ContactsBridge(), "AndroidContacts");
         }
-        applySeamlessSystemBars();
+        applyFullScreenImmersive();
+        getWindow().getDecorView().post(this::applyFullScreenImmersive);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        applySeamlessSystemBars();
+        applyFullScreenImmersive();
+        getWindow().getDecorView().post(this::applyFullScreenImmersive);
     }
 
-    private void applySeamlessSystemBars() {
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyFullScreenImmersive();
+        }
+    }
+
+    private void applyFullScreenImmersive() {
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
+        }
+
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -57,6 +151,8 @@ public class MainActivity extends BridgeActivity {
 
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         if (controller != null) {
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.statusBars());
             controller.setAppearanceLightStatusBars(lightStatusIcons);
             controller.setAppearanceLightNavigationBars(true);
         }
@@ -65,11 +161,13 @@ public class MainActivity extends BridgeActivity {
         if (content != null) {
             ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
                 Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+                int topInset = Math.max(bars.top, cutout.top);
                 v.setPadding(bars.left, 0, bars.right, 0);
                 return new WindowInsetsCompat.Builder(insets)
                     .setInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
-                        Insets.of(0, bars.top, 0, bars.bottom)
+                        Insets.of(0, topInset, 0, bars.bottom)
                     )
                     .build();
             });

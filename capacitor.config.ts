@@ -9,10 +9,9 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   plugins: {
-    StatusBar: {
-      overlaysWebView: false,
-      style: 'DARK',
-      backgroundColor: '#f8fafc',
+    SystemBars: {
+      initialViewportFitValueHint: 'cover',
+      style: 'LIGHT',
     },
   },
 };

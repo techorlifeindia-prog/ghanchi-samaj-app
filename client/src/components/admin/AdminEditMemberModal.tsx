@@ -1,7 +1,8 @@
 // [GSA-ADM-F-CM-04: Admin 100% Complete Member Edit & Create Modal Component]
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Save, Camera } from 'lucide-react';
+import { X, Save, Camera, BookUser } from 'lucide-react';
+import { pickPhoneContact, isContactPickerSupported } from '../../lib/contactPicker';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
@@ -146,7 +147,38 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
                 </select>
               </div>
 
-              {renderInput(isHi ? 'मोबाइल नंबर' : 'Mobile Number', member.phone === 'N/A' ? '' : (member.phone || ''), (v) => onChange({ ...member, phone: v }), { placeholder: '9829012345' })}
+              <div className="ios-field-group">
+                <label className="ios-field-label">{isHi ? 'मोबाइल नंबर' : 'Mobile Number'}</label>
+                <div className="flex gap-1.5 items-stretch">
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={member.phone === 'N/A' ? '' : (member.phone || '')}
+                    onChange={(e) => onChange({ ...member, phone: e.target.value.replace(/\D/g, '') })}
+                    placeholder="9829012345"
+                    className="ios-field-input font-mono flex-1"
+                  />
+                  {isContactPickerSupported() && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const c = await pickPhoneContact();
+                        if (!c) return;
+                        onChange({
+                          ...member,
+                          phone: c.phone || member.phone,
+                          name: !member.name?.trim() && c.name ? c.name : member.name,
+                        });
+                        if (c.phone) showToast(isHi ? `📇 ${c.name || c.phone} चुना गया` : `📇 Selected ${c.phone}`, 'success');
+                      }}
+                      className="px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs flex items-center shrink-0 active:scale-95"
+                      title={isHi ? 'कॉन्टैक्ट से नंबर चुनें' : 'Pick from Contacts'}
+                    >
+                      <BookUser className="w-4 h-4 text-amber-700" />
+                    </button>
+                  )}
+                </div>
+              </div>
               {renderInput(isHi ? 'ईमेल (Email)' : 'Email Address', member.email || '', (v) => onChange({ ...member, email: v }), { type: 'email', placeholder: 'member@gmail.com' })}
 
               <div className="ios-field-group">

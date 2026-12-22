@@ -243,7 +243,7 @@ export const AdminBulkSpreadsheetModal: React.FC<AdminBulkSpreadsheetModalProps>
   const downloadSampleCsv = () => {
     const headers = COLS.map((c) => c.labelHi.replace('*', '')).join(',');
     const sample1 = 'रमेश कुमार,मगारामजी,M,Bhati,Akoli,Jalore,9876543210,Jodhpur,28,व्यापार';
-    const sample2 = 'गीता देवी,बाबूलालजी,F,Solanki,Bagra,Jalore,,Ahmedabad,25,गृहणी';
+    const sample2 = 'गीता देवी,मांगीलाल जी,F,Solanki,Bagra,Jalore,,Ahmedabad,25,गृहणी';
     const blob = new Blob([`\uFEFF${headers}\n${sample1}\n${sample2}\n`], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
