@@ -15,7 +15,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   // [GSA-NAV-F-CM-01: Navigation Items & Auth Identity]
-  const { t, language, formatGotra } = useLanguage();
+  const { t, language, formatNameWithGotra } = useLanguage();
   const { user, role } = useAuth();
   const isHi = language === 'hi';
 
@@ -29,12 +29,9 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
 
   const isSuperAdmin = role === 'super_admin';
   const isAnyAdmin = isAdminRole(role);
-  const gotraName = formatGotra(user?.gotra);
-  const baseName = user?.name?.trim() || (isHi ? 'समाज बंधु' : 'Member');
-  const hasGotra = [user?.gotra?.trim().toLowerCase(), gotraName.toLowerCase()].some((g) => g && baseName.toLowerCase().includes(g));
   const displayName = isSuperAdmin
     ? (isHi ? 'मुख्य व्यवस्थापक (Super Admin)' : 'Super Admin')
-    : (user?.name && gotraName && !hasGotra ? `${baseName} ${gotraName}` : baseName);
+    : (user?.name?.trim() ? formatNameWithGotra(user.name, user?.gotra) : (isHi ? 'समाज बंधु' : 'Member'));
   const isVerified = isSuperAdmin || user?.kycStatus === 'verified';
 
   return (
@@ -51,7 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                   {isVerified && <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 fill-emerald-100 shrink-0" />}
                 </div>
                 <p className="flex text-[10px] sm:text-[10.5px] text-slate-500 font-semibold tracking-tight truncate items-center gap-1 mt-0.5">
-                  <span>🚩</span><span>{t('appTitle')}</span>
+                  <span>{t('appTitle')}</span>
                   {user?.memberId && (
                     <>
                       <span className="text-slate-300">•</span>

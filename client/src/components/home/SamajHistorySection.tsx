@@ -18,35 +18,35 @@ export const SamajHistorySection: React.FC = () => {
 
   return (
     <>
-      <div className="ios-glass-card p-4 bg-gradient-to-br from-amber-50/95 via-white to-orange-50/70 border border-amber-200/90 shadow-sm space-y-2.5">
-        <div className="flex items-start justify-between gap-2">
+      <div className="bg-gradient-to-r from-amber-50/90 via-white/95 to-orange-50/60 backdrop-blur-md p-3 rounded-2xl border border-amber-200/80 shadow-xs space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center shrink-0">
-              <Crown className="w-4.5 h-4.5" />
+            <div className="w-8 h-8 rounded-xl bg-amber-100/90 border border-amber-300/80 text-amber-800 flex items-center justify-center shrink-0">
+              <Crown className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-black text-xs sm:text-sm text-slate-900 truncate">
-                {isHi ? 'क्षत्रिय घाँची समाज — गौरवशाली इतिहास' : 'Kshatriya Ghanchi Samaj — Royal Heritage'}
+              <h3 className="font-extrabold text-xs sm:text-sm text-slate-900 truncate">
+                {isHi ? 'गौरवशाली क्षत्रिय विरासत' : 'Kshatriya Royal Heritage'}
               </h3>
-              <p className="text-[10.5px] text-amber-900 font-bold truncate">
-                {isHi ? 'पाटण के राजा सिद्धराज जयसिंह सोलंकी के वंशज • 10 क्षत्रिय गोत्र' : 'Descendants of King Siddharaj Jaisingh Solanki of Patan • 10 Gotras'}
+              <p className="text-[11px] text-amber-900/90 font-semibold truncate">
+                {isHi ? 'पाटण राजवंश • 10 क्षत्रिय गोत्र' : 'Patan Dynasty • 10 Kshatriya Gotras'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[10.5px] flex items-center gap-1 shrink-0 shadow-xs"
+            className="apple-gradient-gold px-2.5 py-1 rounded-xl text-[11px] flex items-center gap-1 shrink-0"
           >
             <BookOpen className="w-3 h-3" />
-            <span>{isHi ? 'इतिहास पढ़ें' : 'Read More'}</span>
+            <span>{isHi ? 'इतिहास' : 'History'}</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
           {gotras.map((g) => (
-            <span key={g} className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-white/90 border border-amber-200 text-amber-950">
-              🚩 {g}
+            <span key={g} className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-white/95 border border-amber-200/80 text-amber-950 shrink-0">
+              {g}
             </span>
           ))}
         </div>

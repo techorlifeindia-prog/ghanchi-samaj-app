@@ -214,7 +214,7 @@ export const capitalizeWords = (str: string): string => {
 
 export const formatNameWithGotra = (name?: string | null, gotra?: string | null, lang: 'hi' | 'en' = 'hi'): string => {
   if (!name) return '';
-  const cleanName = name.trim();
+  const cleanName = capitalizeWords(name.trim());
   if (!gotra) return cleanName;
 
   const gEn = formatGotra(gotra, 'en');

@@ -245,6 +245,10 @@ body {
   padding-bottom: 0.2em;
 }
 
+/* Hide horizontal scrollbar cleanly on mobile pill strips */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
 /* Prevent iOS Safari / iPhone Auto-Zoom on Input Focus (< 16px triggers zoom) */
 @supports (-webkit-touch-callout: none) {
   input:not([type="checkbox"]):not([type="radio"]),

@@ -1,10 +1,14 @@
-// [GSA-HOM-F-PG] - Professional Minimalist Samaj Home Screen Component
+// [GSA-HOM-F-PG] - Royal Heritage & Apple Glassmorphism Samaj Home Screen Component
 import React, { useState, useEffect } from 'react';
-import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, Search, Sparkles, ShieldCheck, CreditCard, Share2, PencilLine, QrCode } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, isAdminRole } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatAnnouncementCategory } from '../components/admin/AdminAnnouncementsTab';
 import { SamajHistorySection } from '../components/home/SamajHistorySection';
+import { getMemberAvatar } from '../utils/avatarHelper';
+import { capitalizeWords, formatCity } from '../data/locationGotraData';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const formatEventBadge = (dateStr?: string) => {
@@ -13,19 +17,29 @@ const formatEventBadge = (dateStr?: string) => {
   return { month: MONTHS[d.getMonth()], day: String(d.getDate()).padStart(2, '0') };
 };
 
-export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: () => void }> = ({ setActiveTab }) => {
-  // [GSA-HOM-F-PG-01: Live Community Stats & Announcements Fetch]
-  const { t, language } = useLanguage();
+interface HomeProps {
+  setActiveTab: (tab: string) => void;
+  openAIBot?: () => void;
+  onQuickSearch?: (tab: 'directory' | 'business', query: string) => void;
+}
+
+export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSearch }) => {
+  // [GSA-HOM-F-PG-01: Live Community Stats, Member Profile & Announcements Fetch]
+  const { t, language, formatGotra, formatVillage, formatDistrict, formatNameWithGotra } = useLanguage();
   const { user, role } = useAuth();
+  const { showToast } = useToast();
   const isHi = language === 'hi';
-  const [stats, setStats] = useState({ membersCount: 0, villagesCount: 0, matchesCount: 0, isLoading: true });
+  const [stats, setStats] = useState({ membersCount: 0, villagesCount: 0, matchesCount: 0, businessesCount: 0, isLoading: true });
   const [liveEvents, setLiveEvents] = useState<any[]>([]);
   const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [isIdCardOpen, setIsIdCardOpen] = useState(false);
+  const [memberProfile, setMemberProfile] = useState<any | null>(null);
 
   useEffect(() => {
     fetch('/api/community/stats')
       .then((r) => r.json())
-      .then((d) => { if (d.success && d.stats) setStats({ ...d.stats, isLoading: false }); })
+      .then((d) => { if (d.success && d.stats) setStats((prev) => ({ ...prev, ...d.stats, isLoading: false })); })
       .catch(() => setStats((p) => ({ ...p, isLoading: false })));
 
     fetch('/api/announcements')
@@ -34,70 +48,192 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
       .catch(() => {});
   }, []);
 
-  const formatCount = (n: number) => (n >= 100 ? `${n.toLocaleString()}+` : `${n}`);
+  useEffect(() => {
+    const contact = user?.mobile || user?.email || user?.id;
+    if (!contact || isAdminRole(role)) return;
+    fetch(`/api/auth/current-user?id=${encodeURIComponent(user?.id || '')}&phone=${encodeURIComponent(user?.mobile || '')}&email=${encodeURIComponent(user?.email || '')}`)
+      .then((r) => r.json())
+      .then((d) => { if (d.success && d.user) setMemberProfile(d.user); })
+      .catch(() => {});
+  }, [user?.id, user?.mobile, user?.email, role]);
 
-  // [GSA-HOM-F-PG-02: Hub Cards & Stat Bar Configurations]
-  const hubCards = [
-    { tab: 'family', icon: Users, wrap: 'bg-blue-50 text-blue-600 border-blue-100', hover: 'group-hover:text-blue-600', title: t('cardFamilyTitle'), sub: isHi ? 'पारिवारिक वंशावली व पीढ़ियां' : 'Generations & Lineage' },
-    { tab: 'matrimony', icon: Heart, iconCls: 'fill-rose-500 text-rose-500', wrap: 'bg-rose-50 text-rose-600 border-rose-100', hover: 'group-hover:text-rose-600', title: t('cardMatrimonyTitle'), sub: isHi ? 'सत्यापित वैवाहिक रिश्ते' : 'Verified Matches' },
-    { tab: 'directory', icon: UserCheck, wrap: 'bg-amber-50 text-amber-700 border-amber-200', hover: 'group-hover:text-amber-700', title: t('cardDirectoryTitle'), sub: isHi ? 'गोत्र व मूल गाँव अनुसार' : 'By Gotra & Village' },
-    { tab: 'business', icon: Briefcase, wrap: 'bg-emerald-50 text-emerald-600 border-emerald-100', hover: 'group-hover:text-emerald-600', title: t('cardBusinessTitle'), sub: isHi ? 'समाज व्यवसाय निर्देशिका' : 'Community Businesses' },
+  const formatCount = (n: number) => (n >= 100 ? `${n.toLocaleString()}+` : `${n}`);
+  const isVerified = isAdminRole(role) || user?.kycStatus === 'verified';
+  const memberCode = user?.memberId || (isAdminRole(role) ? 'GHS-SUP-001' : 'GHS-MEM');
+  const displayName = formatNameWithGotra(memberProfile?.fullName || user?.name || (isHi ? 'सदस्य' : 'Member'), memberProfile?.paternalGotra || user?.gotra) || user?.name || '';
+  const heroMemberName = capitalizeWords((memberProfile?.fullName || user?.name || '').trim()) || (isHi ? 'सदस्य' : 'Member');
+  const gotraLabel = (memberProfile?.paternalGotra || user?.gotra) ? formatGotra(memberProfile?.paternalGotra || user?.gotra) : '';
+  const nanihalLabel = memberProfile?.nanihalGotra ? formatGotra(memberProfile.nanihalGotra) : '';
+  const fatherLabel = capitalizeWords(String(memberProfile?.fatherName || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim());
+  const nativeVillageLabel = [
+    memberProfile?.nativeVillage ? formatVillage(memberProfile.nativeVillage) : '',
+    memberProfile?.nativeDistrict ? formatDistrict(memberProfile.nativeDistrict) : '',
+  ].filter(Boolean).join(', ');
+  const currentCityLabel = memberProfile?.currentCity ? formatCity(memberProfile.currentCity, language) : '';
+  const businessLabel = memberProfile?.companyName || memberProfile?.professionType || '';
+  const mobileLabel = memberProfile?.phone || user?.mobile || '';
+
+  const shareIdCard = async () => {
+    const lines = [
+      `🚩 ${isHi ? 'क्षत्रिय घाँची समाज • डिजिटल पहचान पत्र' : 'Kshatriya Ghanchi Samaj • Digital ID'}`,
+      `${displayName} (${memberCode})`,
+      fatherLabel ? `${isHi ? 'पिता / सुपुत्र' : 'S/o'}: ${fatherLabel}` : '',
+      gotraLabel ? `${isHi ? 'गोत्र' : 'Gotra'}: ${gotraLabel}${nanihalLabel ? ` (${isHi ? 'ननिहाल' : 'Nanihal'}: ${nanihalLabel})` : ''}` : '',
+      nativeVillageLabel ? `${isHi ? 'मूल गाँव' : 'Native Village'}: ${nativeVillageLabel}` : '',
+      currentCityLabel ? `${isHi ? 'वर्तमान शहर' : 'City'}: ${currentCityLabel}` : '',
+      businessLabel ? `${isHi ? 'व्यवसाय' : 'Business'}: ${businessLabel}` : '',
+      mobileLabel ? `📞 ${mobileLabel}` : '',
+      'https://samaj.khatahisab.in',
+    ].filter(Boolean).join('\n');
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: displayName, text: lines });
+        return;
+      }
+      await navigator.clipboard.writeText(lines);
+      showToast(isHi ? 'डिजिटल ID कार्ड विवरण कॉपी हो गया!' : 'Digital ID card copied!', 'success');
+    } catch {}
+  };
+
+  const idCardFields = [
+    { label: isHi ? 'गोत्र / ननिहाल' : 'Gotra / Nanihal', value: [gotraLabel, nanihalLabel ? `(${isHi ? 'ननिहाल' : 'Mat'}: ${nanihalLabel})` : ''].filter(Boolean).join(' ') || '—' },
+    { label: isHi ? 'मूल गाँव' : 'Native Village', value: nativeVillageLabel || '—' },
+    { label: isHi ? 'वर्तमान शहर' : 'Current City', value: currentCityLabel || '—' },
+    { label: isHi ? 'व्यवसाय / कार्य' : 'Business / Work', value: businessLabel || '—' },
   ];
 
-  const statItems = [
-    { tab: 'directory', val: stats.membersCount, label: isHi ? 'कुल सदस्य' : 'Members', color: 'text-slate-900 group-hover:text-blue-600' },
-    { tab: 'directory', val: stats.villagesCount, label: isHi ? 'मूल गाँव' : 'Villages', color: 'text-blue-600 group-hover:underline' },
-    { tab: 'matrimony', val: stats.matchesCount, label: isHi ? 'विवाह रिश्ते' : 'Matches', color: 'text-amber-600 group-hover:underline' },
+  const triggerSearch = (tab: 'directory' | 'business') => {
+    const q = quickQuery.trim();
+    if (onQuickSearch) onQuickSearch(tab, q);
+    else setActiveTab(tab);
+  };
+
+  // [GSA-HOM-F-PG-02: Apple Compact Bento Hub Config (Zero Duplicate Numbers)]
+  const matchLabel = stats.matchesCount === 1 ? (isHi ? '1 रिश्ता' : '1 Match') : `${stats.matchesCount} ${isHi ? 'रिश्ते' : 'Matches'}`;
+  const hubCards = [
+    {
+      tab: 'family', icon: Users, badgeCls: 'bg-blue-50 text-blue-700 border-blue-200/70',
+      iconBox: 'bg-blue-600/10 text-blue-600 border-blue-200/60', hover: 'group-hover:text-blue-600',
+      badge: isHi ? 'पीढ़ियां' : 'Lineage', title: t('cardFamilyTitle'), sub: isHi ? 'पारिवारिक वृक्ष व वंश' : 'Family Tree',
+    },
+    {
+      tab: 'matrimony', icon: Heart, iconCls: 'fill-rose-500 text-rose-500', badgeCls: 'bg-rose-50 text-rose-700 border-rose-200/70',
+      iconBox: 'bg-rose-500/10 text-rose-600 border-rose-200/60', hover: 'group-hover:text-rose-600',
+      badge: stats.isLoading ? '...' : matchLabel, title: t('cardMatrimonyTitle'), sub: isHi ? 'सत्यापित बायोडाटा' : 'Verified Matches',
+    },
+    {
+      tab: 'directory', icon: UserCheck, badgeCls: 'bg-amber-50 text-amber-800 border-amber-200/80',
+      iconBox: 'bg-amber-500/10 text-amber-700 border-amber-200/70', hover: 'group-hover:text-amber-700',
+      badge: stats.isLoading ? '...' : `${formatCount(stats.membersCount)} • ${stats.villagesCount} ${isHi ? 'गाँव' : 'Vil'}`,
+      title: t('cardDirectoryTitle'), sub: isHi ? 'गोत्र व मूल गाँव' : 'Gotra & Village',
+    },
+    {
+      tab: 'business', icon: Briefcase, badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+      iconBox: 'bg-emerald-500/10 text-emerald-600 border-emerald-200/60', hover: 'group-hover:text-emerald-600',
+      badge: stats.isLoading ? '...' : `${formatCount(stats.businessesCount)} ${isHi ? 'व्यापार' : 'Biz'}`,
+      title: t('cardBusinessTitle'), sub: isHi ? 'समाज के व्यवसाय' : 'Businesses',
+    },
   ];
 
   return (
-    // [GSA-HOM-F-PG-03: Minimalist Home Screen Layout]
-    <div className="space-y-4 max-w-3xl mx-auto pb-6">
-      {role !== 'super_admin' && user?.kycStatus !== 'verified' && (
-        <div onClick={() => setActiveTab('profile')} className="ios-glass-card p-3 sm:p-3.5 bg-amber-50/95 border border-amber-200/90 flex items-center justify-between gap-3 cursor-pointer hover:bg-amber-100/90 shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-            <p className="text-xs font-bold text-amber-950 truncate">
-              {isHi ? 'सदस्यता सत्यापन (KYC) अधूरा है — 1-सदस्य गारंटी से तुरंत सत्यापित करें' : 'Membership Verification (KYC) Pending — Verify now'}
+    // [GSA-HOM-F-PG-03: Ultra-Compact Apple Glass Home Layout]
+    <div className="space-y-2.5 sm:space-y-3 max-w-3xl mx-auto pb-24 sm:pb-8">
+      {!isVerified && (
+        <div onClick={() => setActiveTab('profile')} className="bg-amber-50/95 border border-amber-200/90 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-amber-100/90 shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+            <p className="text-[11px] font-bold text-amber-950 truncate">
+              {isHi ? 'सदस्यता सत्यापन (KYC) अधूरा है — तुरंत सत्यापित करें' : 'KYC Verification Pending — Verify now'}
             </p>
           </div>
-          <span className="text-[11px] font-black text-amber-800 flex items-center gap-0.5 shrink-0 bg-white/90 px-2.5 py-1 rounded-xl border border-amber-300 shadow-xs">
-            {isHi ? 'सत्यापित करें' : 'Verify'} <ChevronRight className="w-3 h-3 text-amber-700" />
+          <span className="text-[10.5px] font-black text-amber-900 flex items-center gap-0.5 shrink-0 bg-white px-2 py-0.5 rounded-lg border border-amber-300">
+            {isHi ? 'सत्यापित करें' : 'Verify'} <ChevronRight className="w-3 h-3" />
           </span>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-        {hubCards.map(({ tab, icon: Icon, iconCls, wrap, hover, title, sub }) => (
-          <div key={tab} onClick={() => setActiveTab(tab)} className="ios-glass-card p-3 sm:p-3.5 cursor-pointer group hover:scale-[1.01] active:scale-[0.98] transition-all bg-white border-slate-200/80 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center border group-hover:scale-105 transition-transform ${wrap}`}>
-                <Icon className={`w-5 h-5 ${iconCls || ''}`} />
-              </div>
-              <ChevronRight className={`w-3.5 h-3.5 text-slate-300 group-hover:translate-x-0.5 transition-all ${hover}`} />
-            </div>
-            <div>
-              <h3 className={`font-black text-xs sm:text-sm text-slate-900 transition-colors ${hover}`}>{title}</h3>
-              <p className="text-[10px] text-slate-500 font-medium mt-0.5 truncate">{sub}</p>
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* Slim Royal Navy-Gold Greeting Strip (No Header Duplication) */}
+      <section className="rounded-2xl px-3.5 py-2.5 bg-gradient-to-r from-[#0f1f3d] via-[#172e57] to-[#1e3a6e] text-white border border-amber-400/35 shadow-sm flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs sm:text-sm font-extrabold tracking-tight truncate">
+            {isHi ? `जय साँवलाजी री, ${heroMemberName} जी` : `Jay Savlaji Ri, ${heroMemberName}`}
+          </p>
+          <p className="text-[11px] text-slate-200/85 font-medium truncate mt-0.5">
+            {[gotraLabel ? `${gotraLabel} ${isHi ? 'गोत्र' : 'Gotra'}` : '', user?.mobile || ''].filter(Boolean).join(' • ') || (isHi ? 'डिजिटल समाज परिवार मंच' : 'Digital Samaj Portal')}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsIdCardOpen(true)}
+          className="shrink-0 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 font-black text-[11px] shadow-xs hover:brightness-105 active:scale-95 transition-all flex items-center gap-1"
+        >
+          <CreditCard className="w-3.5 h-3.5" />
+          <span>{isHi ? 'डिजिटल ID' : 'ID Card'}</span>
+        </button>
+      </section>
 
-      <div className="ios-glass-card p-3 bg-slate-50/80 border-slate-200/70 shadow-sm grid grid-cols-3 divide-x divide-slate-200 text-center">
-        {statItems.map((s) => (
-          <div key={s.label} onClick={() => setActiveTab(s.tab)} className="px-2 cursor-pointer hover:bg-slate-100/70 rounded-xl py-1 transition-colors group">
-            <span className={`block text-sm sm:text-base font-black ${s.color}`}>{stats.isLoading ? '...' : formatCount(s.val)}</span>
-            <span className="block text-[10px] text-slate-500 font-semibold">{s.label}</span>
+      {/* Apple Spotlight Quick Search Pill */}
+      <form
+        onSubmit={(e) => { e.preventDefault(); triggerSearch('directory'); }}
+        className="bg-white/90 backdrop-blur-md rounded-2xl border border-slate-200/80 px-3 py-1.5 shadow-2xs flex items-center gap-2 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all"
+      >
+        <Search className="w-4 h-4 text-slate-400 shrink-0" />
+        <input
+          type="text"
+          value={quickQuery}
+          onChange={(e) => setQuickQuery(e.target.value)}
+          placeholder={isHi ? 'नाम, गाँव, गोत्र या व्यापार खोजें...' : 'Search name, village, gotra or shop...'}
+          className="w-full text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 bg-transparent outline-none py-0.5"
+        />
+        {quickQuery.trim() ? (
+          <div className="flex items-center gap-1 shrink-0">
+            <button type="submit" className="px-2.5 py-1 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold">
+              {isHi ? 'सदस्य' : 'People'}
+            </button>
+            <button type="button" onClick={() => triggerSearch('business')} className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold">
+              {isHi ? 'व्यापार' : 'Shop'}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openAIBot?.()}
+            className="shrink-0 px-2.5 py-1 rounded-xl bg-indigo-50/90 border border-indigo-200/80 text-indigo-700 text-[11px] font-extrabold flex items-center gap-1 hover:bg-indigo-100 transition-colors"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{isHi ? 'AI मित्र' : 'AI Guide'}</span>
+          </button>
+        )}
+      </form>
+
+      {/* Compact Apple 2x2 Bento Grid (Subtle Squircles + Integrated Live Counts) */}
+      <div className="grid grid-cols-2 gap-2.5">
+        {hubCards.map(({ tab, icon: Icon, iconCls, badgeCls, iconBox, hover, badge, title, sub }) => (
+          <div
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className="bg-white/95 backdrop-blur-xl rounded-2xl p-3 border border-slate-200/80 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] hover:shadow-md hover:border-slate-300 cursor-pointer group active:scale-[0.98] transition-all flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${iconBox}`}>
+                <Icon className={`w-4 h-4 ${iconCls || ''}`} />
+              </div>
+              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border truncate ${badgeCls}`}>{badge}</span>
+            </div>
+            <div className="min-w-0">
+              <h3 className={`font-extrabold text-xs sm:text-sm text-slate-900 truncate transition-colors ${hover}`}>{title}</h3>
+              <p className="text-[10.5px] text-slate-500 font-medium truncate">{sub}</p>
+            </div>
           </div>
         ))}
       </div>
 
       <SamajHistorySection />
 
-      <div className="ios-glass-card p-4 sm:p-5 space-y-3 bg-white shadow-sm border-slate-200/80">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-          <h3 className="font-black text-xs sm:text-sm text-slate-900 flex items-center gap-2">
+      {/* Upcoming Announcements Card */}
+      <div className="bg-white/95 backdrop-blur-xl rounded-2xl p-3.5 space-y-2.5 shadow-xs border border-slate-200/80">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+          <h3 className="font-extrabold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-blue-600" /><span>{t('eventsHeader')}</span>
           </h3>
           <span onClick={() => setActiveTab('directory')} className="text-[11px] font-extrabold text-blue-600 cursor-pointer hover:underline flex items-center gap-0.5">
@@ -105,15 +241,15 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {liveEvents.length === 0 ? (
-            <p className="text-center text-xs text-slate-400 py-3 font-medium">{isHi ? 'फिलहाल कोई आगामी सूचना नहीं है' : 'No upcoming announcements'}</p>
+            <p className="text-center text-xs text-slate-400 py-2 font-medium">{isHi ? 'फिलहाल कोई आगामी सूचना नहीं है' : 'No upcoming announcements'}</p>
           ) : liveEvents.map((ev, idx) => {
             const { month, day } = formatEventBadge(ev.eventDate);
             const isAlt = idx % 2 === 1;
             return (
-              <div key={ev.id || ev.title} onClick={() => setSelectedNotice(ev)} className={`bg-slate-50/90 rounded-2xl p-3 border border-slate-200/70 flex items-start gap-3.5 transition-all cursor-pointer ${isAlt ? 'hover:border-amber-300' : 'hover:border-blue-300'}`}>
-                <div className={`rounded-xl p-2 h-fit text-center min-w-[48px] shadow-sm font-black shrink-0 ${isAlt ? 'ios-btn-gold text-slate-950 border border-amber-300' : 'bg-blue-600 text-white'}`}>
+              <div key={ev.id || ev.title} onClick={() => setSelectedNotice(ev)} className={`bg-slate-50/90 rounded-xl p-2.5 border border-slate-200/70 flex items-start gap-3 transition-all cursor-pointer ${isAlt ? 'hover:border-amber-300' : 'hover:border-blue-300'}`}>
+                <div className={`rounded-xl px-2 py-1.5 h-fit text-center min-w-[44px] shadow-2xs font-black shrink-0 ${isAlt ? 'ios-btn-gold text-slate-950 border border-amber-300' : 'bg-blue-600 text-white'}`}>
                   <span className="block text-[9px] font-extrabold uppercase">{month}</span>
                   <span className="block text-sm font-black leading-tight">{day}</span>
                 </div>
@@ -121,10 +257,9 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
                   <span className={`inline-block text-[9.5px] font-extrabold px-2 py-0.2 rounded-full ${isAlt ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'}`}>
                     {formatAnnouncementCategory(ev.category, language)}
                   </span>
-                  <h4 className="font-extrabold text-xs text-slate-900">{ev.title}</h4>
-                  {ev.details && <p className="text-[11px] text-slate-600 line-clamp-2 whitespace-pre-line">{ev.details}</p>}
+                  <h4 className="font-extrabold text-xs text-slate-900 truncate">{ev.title}</h4>
                   {ev.location && (
-                    <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium truncate">
+                    <p className="text-[10.5px] text-slate-500 flex items-center gap-1 font-medium truncate">
                       <MapPin className="w-3 h-3 text-slate-400 shrink-0" /> {ev.location}
                     </p>
                   )}
@@ -136,8 +271,72 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
         </div>
       </div>
 
-      {selectedNotice && (
-        <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3" onClick={() => setSelectedNotice(null)}>
+      {/* [GSA-HOM-F-PG-04: Rich Digital Samaj Member ID & Notice Detail Modals] */}
+      {isIdCardOpen && createPortal(
+        <div className="fixed inset-0 z-[999] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setIsIdCardOpen(false)}>
+          <div className="w-full max-w-sm rounded-3xl bg-gradient-to-br from-[#0f1f3d] via-[#18305a] to-[#112244] text-white p-5 border-2 border-amber-400/70 shadow-2xl space-y-4 relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
+              <span className="text-xs font-extrabold text-amber-300 tracking-wide">
+                {isHi ? 'क्षत्रिय घाँची समाज • डिजिटल ID कार्ड' : 'Kshatriya Ghanchi Samaj • Digital ID'}
+              </span>
+              <button type="button" onClick={() => setIsIdCardOpen(false)} className="p-1 rounded-lg bg-white/15 hover:bg-white/25">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <img
+                src={getMemberAvatar(memberProfile?.photoUrl || user?.photoUrl, 'M', user?.name)}
+                alt={displayName}
+                className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 bg-amber-100 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <h4 className="text-base font-black truncate">{displayName}</h4>
+                {fatherLabel && <p className="text-[11.5px] text-slate-200 font-semibold truncate">{isHi ? 'सुपुत्र:' : 'S/o:'} {fatherLabel}</p>}
+                <p className="text-xs text-amber-300 font-bold flex items-center gap-1 mt-0.5">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> {memberCode} • {isVerified ? (isHi ? 'सत्यापित' : 'Verified') : (isHi ? 'लंबित' : 'Pending')}
+                </p>
+                {mobileLabel && <p className="text-[11.5px] text-slate-300 mt-0.5">{mobileLabel}</p>}
+              </div>
+              <div className="shrink-0 w-11 h-11 rounded-xl bg-white/95 text-slate-900 flex flex-col items-center justify-center border border-amber-300 shadow-xs" title={memberCode}>
+                <QrCode className="w-7 h-7 text-slate-900" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {idCardFields.map((f) => (
+                <div key={f.label} className="bg-white/10 rounded-xl px-2.5 py-2 border border-white/10">
+                  <span className="block text-[10px] text-amber-200/80 font-bold">{f.label}</span>
+                  <span className="block text-xs text-white font-extrabold truncate mt-0.5">{f.value}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => { setIsIdCardOpen(false); setActiveTab('profile'); }}
+                className="py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5 border border-white/15 transition-colors"
+              >
+                <PencilLine className="w-3.5 h-3.5" />
+                <span>{isHi ? 'प्रोफ़ाइल सुधारें' : 'Edit Profile'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={shareIdCard}
+                className="py-2 px-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-sm hover:brightness-105 transition-all"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>{isHi ? 'कार्ड शेयर करें' : 'Share Card'}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {selectedNotice && createPortal(
+        <div className="fixed inset-0 z-[999] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3" onClick={() => setSelectedNotice(null)}>
           <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/80">
               <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
@@ -160,7 +359,8 @@ export const Home: React.FC<{ setActiveTab: (tab: string) => void; openAIBot?: (
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,0 +1,1 @@
+ALTER TABLE "member_businesses" ADD COLUMN "partner_ids" text DEFAULT '' NOT NULL;

@@ -1,12 +1,13 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, MoreVertical } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown } from 'lucide-react';
 import { toBilingualConsonantSkeleton, isSameFatherSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { AdminMember } from '../../pages/AdminDashboard';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { ActionMenu, ActionMenuItem } from '../common/ActionMenu';
 
 interface AdminMembersTabProps {
   membersList: AdminMember[];
@@ -50,20 +51,28 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   useEffect(() => { setVisibleLimit(50); }, [searchTerm, onlyDuplicates]);
 
-  useEffect(() => {
-    if (!openMenuId) return;
-    const close = () => setOpenMenuId(null);
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, [openMenuId]);
-
   const renderActions = (m: AdminMember) => {
-    const hasMoreMenu = isSuperAdmin;
-    const isMenuOpen = openMenuId === m.id;
+    const moreItems: ActionMenuItem[] = isSuperAdmin
+      ? [
+          ...(onToggleAdminRole
+            ? [{
+                label: m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin'),
+                icon: <ShieldCheck className={`w-3.5 h-3.5 ${m.appRole === 'admin' ? 'text-amber-600' : 'text-slate-500'}`} />,
+                onClick: () => onToggleAdminRole(m),
+              }]
+            : []),
+          {
+            label: isHi ? 'सदस्य हटाएं' : 'Delete Member',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            onClick: () => setMemberToDelete(m.id),
+            variant: 'danger',
+          },
+        ]
+      : [];
+
     return (
       <div className="flex items-center justify-end gap-1 shrink-0 relative">
         {onManageFamily && (
@@ -75,40 +84,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         <button type="button" onClick={() => onEdit(m)} className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-100" title={isHi ? 'संपादित करें' : 'Edit'}>
           <Edit3 className="w-3.5 h-3.5" />
         </button>
-        {hasMoreMenu && (
-          <div className="relative" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={() => setOpenMenuId(isMenuOpen ? null : m.id)}
-              className={`p-1.5 rounded-lg border transition-colors ${isMenuOpen ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-slate-200'}`}
-              title={isHi ? 'अन्य विकल्प' : 'More actions'}
-            >
-              <MoreVertical className="w-3.5 h-3.5" />
-            </button>
-            {isMenuOpen && (
-              <div className="absolute right-0 top-full mt-1 w-40 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-30 text-left">
-                {onToggleAdminRole && (
-                  <button
-                    type="button"
-                    onClick={() => { setOpenMenuId(null); onToggleAdminRole(m); }}
-                    className="w-full px-3 py-2 text-[11px] font-bold text-slate-800 hover:bg-amber-50 flex items-center gap-2"
-                  >
-                    <ShieldCheck className={`w-3.5 h-3.5 ${m.appRole === 'admin' ? 'text-amber-600' : 'text-slate-500'}`} />
-                    <span>{m.appRole === 'admin' ? (isHi ? 'एडमिन हटाएं' : 'Remove Admin') : (isHi ? 'एडमिन बनाएं' : 'Make Admin')}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => { setOpenMenuId(null); setMemberToDelete(m.id); }}
-                  className="w-full px-3 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2 border-t border-slate-100"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{isHi ? 'सदस्य हटाएं' : 'Delete Member'}</span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        <ActionMenu size="sm" title={isHi ? 'अन्य विकल्प' : 'More actions'} items={moreItems} />
       </div>
     );
   };

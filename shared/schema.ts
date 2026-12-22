@@ -154,5 +154,6 @@ export const memberBusinesses = pgTable('member_businesses', {
   city: varchar('city', { length: 100 }).default('').notNull(),
   address: text('address').default('').notNull(),
   phone: varchar('phone', { length: 20 }).default('').notNull(),
+  partnerIds: text('partner_ids').default('').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

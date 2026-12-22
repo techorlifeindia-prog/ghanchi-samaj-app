@@ -29,29 +29,71 @@ export interface IStorage {
   updateFamilyMember(id: string, data: any): Promise<any>;
   linkFamilySpouse(memberId: string, partnerId: string, maritalStatus?: string): Promise<any>;
   deleteFamilyMember(id: string): Promise<boolean>;
-  getCommunityStats(): Promise<{ membersCount: number; villagesCount: number; matchesCount: number }>;
+  syncLinkedLineage(anchorIds?: string[]): Promise<{ healedSpouses: number; healedChildren: number }>;
+  getCommunityStats(): Promise<{ membersCount: number; villagesCount: number; matchesCount: number; businessesCount: number }>;
 }
 
 // [GSA-SRV-B-STORAGE-01: Community PostgreSQL Operations]
+type LineageIndex = {
+  byId: Map<string, any>;
+  reverseSpouse: Map<string, any>;
+};
+
+function buildLineageIndex(rows: any[]): LineageIndex {
+  const byId = new Map(rows.map((m) => [m.id, m]));
+  const reverseSpouse = new Map<string, any>();
+  for (const m of rows) {
+    if (m.spouseId && isUuid(m.spouseId) && !reverseSpouse.has(m.spouseId)) {
+      reverseSpouse.set(m.spouseId, m);
+    }
+  }
+  return { byId, reverseSpouse };
+}
+
+function resolveMemberLineage(m: any, idx: LineageIndex) {
+  const p1 = m.parentId && isUuid(m.parentId) ? idx.byId.get(m.parentId) || null : null;
+  const p2 = p1 ? ((p1.spouseId ? idx.byId.get(p1.spouseId) : null) || idx.reverseSpouse.get(p1.id) || null) : null;
+  const parents = [p1, p2].filter(Boolean);
+  const fatherNode = parents.find((p) => p.gender === 'M') || null;
+  const motherNode = parents.find((p) => p.gender === 'F') || null;
+  const directSpouse = (m.spouseId ? idx.byId.get(m.spouseId) : null) || idx.reverseSpouse.get(m.id) || null;
+
+  const motherGotra = motherNode?.paternalGotra && motherNode.paternalGotra !== 'Not Specified' ? motherNode.paternalGotra : '';
+  return {
+    fatherName: (m.fatherName || '').trim() || fatherNode?.fullName || '',
+    motherName: (m.motherName || '').trim() || motherNode?.fullName || '',
+    nanihalGotra: (m.nanihalGotra || '').trim() || motherGotra,
+    nanihalPlace: (m.nanihalPlace || '').trim() || motherNode?.nativeVillage || '',
+    spouseId: m.spouseId || directSpouse?.id || null,
+    spouseName: (m.spouseName || '').trim() || directSpouse?.fullName || '',
+    fatherNode,
+    motherNode,
+  };
+}
+
 export class DatabaseStorage extends AdminKycStorage implements IStorage {
-  async getCommunityStats(): Promise<{ membersCount: number; villagesCount: number; matchesCount: number }> {
+  async getCommunityStats(): Promise<{ membersCount: number; villagesCount: number; matchesCount: number; businessesCount: number }> {
     try {
-      const allMembers = await db.select({ id: memberProfiles.id, village: memberProfiles.nativeVillage }).from(memberProfiles);
+      const [allMembers, allMatrimony, allBusinesses] = await Promise.all([
+        db.select({ id: memberProfiles.id, village: memberProfiles.nativeVillage }).from(memberProfiles),
+        db
+          .select({ id: matrimonialProfiles.id, status: matrimonialProfiles.maritalStatus, spouseId: memberProfiles.spouseId })
+          .from(matrimonialProfiles)
+          .innerJoin(memberProfiles, eq(matrimonialProfiles.memberId, memberProfiles.id))
+          .where(and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true))),
+        this.getAllBusinesses(),
+      ]);
       const uniqueVillages = new Set(allMembers.map((m) => (m.village || '').trim().toLowerCase()).filter(Boolean));
-      const allMatrimony = await db
-        .select({ id: matrimonialProfiles.id, status: matrimonialProfiles.maritalStatus, spouseId: memberProfiles.spouseId })
-        .from(matrimonialProfiles)
-        .innerJoin(memberProfiles, eq(matrimonialProfiles.memberId, memberProfiles.id))
-        .where(and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true)));
       const matchesCount = allMatrimony.filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status)).length;
       return {
         membersCount: allMembers.length,
         villagesCount: uniqueVillages.size,
         matchesCount,
+        businessesCount: allBusinesses.length,
       };
     } catch (err) {
       console.error('DB Error in getCommunityStats:', err);
-      return { membersCount: 0, villagesCount: 0, matchesCount: 0 };
+      return { membersCount: 0, villagesCount: 0, matchesCount: 0, businessesCount: 0 };
     }
   }
 
@@ -65,6 +107,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         .from(memberProfiles)
         .leftJoin(users, eq(memberProfiles.userId, users.id));
 
+      const allRows = results.map((r) => r.profile);
+      const lineageIdx = buildLineageIndex(allRows);
       const matRows = await db.select({ memberId: matrimonialProfiles.memberId, status: matrimonialProfiles.maritalStatus }).from(matrimonialProfiles);
       const matByMember = new Map(matRows.map((r) => [r.memberId, r.status]));
 
@@ -75,12 +119,13 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         })
         .map((r) => {
           const m = r.profile;
+          const lin = resolveMemberLineage(m, lineageIdx);
           const matStatus = matByMember.get(m.id);
           const isUnmarried = matStatus === 'Never Married';
           const isEngaged = matStatus === 'Engaged';
           const isDivorced = matStatus === 'Divorced';
           const isWidowed = matStatus === 'Widowed';
-          const isMarried = !isEngaged && !isUnmarried && !isDivorced && !isWidowed && Boolean(m.spouseId || m.spouseName || m.userId);
+          const isMarried = !isEngaged && !isUnmarried && !isDivorced && !isWidowed && Boolean(lin.spouseId || lin.spouseName || m.userId);
 
           let statusHi: string | undefined;
           let statusEn: string | undefined;
@@ -115,8 +160,11 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             roleEn: 'Member',
             roleHi: 'सदस्य',
             gender: m.gender,
-            fatherName: m.fatherName || '',
-            spouseName: m.spouseName || '',
+            fatherName: lin.fatherName,
+            motherName: lin.motherName,
+            nanihalGotra: lin.nanihalGotra,
+            nanihalPlace: lin.nanihalPlace,
+            spouseName: lin.spouseName,
             phone: r.userPhone || '',
             dob: m.dob || '',
             age: m.age || null,
@@ -124,7 +172,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             district: m.nativeDistrict || '',
             gotra: m.paternalGotra || '',
             parentId: m.parentId || null,
-            spouseId: m.spouseId || null,
+            spouseId: lin.spouseId,
             avatarUrl: m.photoUrl || null,
             statusHi,
             statusEn,
@@ -152,6 +200,58 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         await db.update(memberProfiles).set({ userId: newUser.id }).where(eq(memberProfiles.id, memberId));
       }
     }
+  }
+
+  async syncLinkedLineage(anchorIds?: string[]): Promise<{ healedSpouses: number; healedChildren: number }> {
+    const allRows = await db.select().from(memberProfiles);
+    const idx = buildLineageIndex(allRows);
+    let healedSpouses = 0;
+    let healedChildren = 0;
+
+    const anchorSet = anchorIds?.length ? new Set(anchorIds.filter(isUuid)) : null;
+
+    // 1. Heal one-way spouse links (e.g. Sajana Devi -> Nenaram JI missing reverse link)
+    for (const m of allRows) {
+      if (m.spouseId && isUuid(m.spouseId)) {
+        const partner = idx.byId.get(m.spouseId);
+        if (partner && (!partner.spouseId || !partner.spouseName)) {
+          if (!anchorSet || anchorSet.has(m.id) || anchorSet.has(partner.id)) {
+            await db.update(memberProfiles).set({ spouseId: m.id, spouseName: m.fullName }).where(eq(memberProfiles.id, partner.id));
+            partner.spouseId = m.id;
+            partner.spouseName = m.fullName;
+            healedSpouses++;
+          }
+        }
+      }
+    }
+
+    const refreshedIdx = buildLineageIndex(allRows);
+    for (const m of allRows) {
+      if (anchorSet) {
+        const linCheck = resolveMemberLineage(m, refreshedIdx);
+        const matchesAnchor =
+          anchorSet.has(m.id) ||
+          (m.parentId && anchorSet.has(m.parentId)) ||
+          (linCheck.fatherNode && anchorSet.has(linCheck.fatherNode.id)) ||
+          (linCheck.motherNode && anchorSet.has(linCheck.motherNode.id));
+        if (!matchesAnchor) continue;
+      }
+
+      const lin = resolveMemberLineage(m, refreshedIdx);
+      const patch: any = {};
+      if (!(m.fatherName || '').trim() && lin.fatherName) patch.fatherName = lin.fatherName;
+      if (!(m.motherName || '').trim() && lin.motherName) patch.motherName = lin.motherName;
+      if (!(m.nanihalGotra || '').trim() && lin.nanihalGotra) patch.nanihalGotra = lin.nanihalGotra;
+      if (!(m.nanihalPlace || '').trim() && lin.nanihalPlace) patch.nanihalPlace = lin.nanihalPlace;
+      if (!(m.spouseName || '').trim() && lin.spouseName) patch.spouseName = lin.spouseName;
+      if (!m.spouseId && lin.spouseId) patch.spouseId = lin.spouseId;
+
+      if (Object.keys(patch).length > 0) {
+        await db.update(memberProfiles).set(patch).where(eq(memberProfiles.id, m.id));
+        healedChildren++;
+      }
+    }
+    return { healedSpouses, healedChildren };
   }
 
   async addFamilyMember(memberData: any): Promise<any> {
@@ -271,21 +371,30 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         await this.syncMemberPhone(newMember.id, memberData.phone);
       }
 
+      const syncIds = [newMember.id, targetParentId, memberData.focusId].filter((v): v is string => Boolean(v && isUuid(v)));
+      await this.syncLinkedLineage(syncIds).catch(() => {});
+
+      const [finalMember] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, newMember.id));
+      const out = finalMember || newMember;
+
       return {
-        id: newMember.id,
-        userId: newMember.userId || null,
-        nameEn: newMember.fullName,
-        nameHi: newMember.fullName,
+        id: out.id,
+        userId: out.userId || null,
+        nameEn: out.fullName,
+        nameHi: out.fullName,
         roleEn: memberData.roleEn || 'Family Member',
-        gender: newMember.gender,
-        dob: newMember.dob || '',
-        age: newMember.age || null,
-        gotra: newMember.paternalGotra || '',
-        village: newMember.nativeVillage || '',
-        district: newMember.nativeDistrict || '',
+        gender: out.gender,
+        dob: out.dob || '',
+        age: out.age || null,
+        gotra: out.paternalGotra || '',
+        nanihalGotra: out.nanihalGotra || '',
+        fatherName: out.fatherName || '',
+        motherName: out.motherName || '',
+        village: out.nativeVillage || '',
+        district: out.nativeDistrict || '',
         phone: memberData.phone || '',
-        parentId: memberData.parentId || null,
-        spouseId: memberData.spouseId || null,
+        parentId: out.parentId || null,
+        spouseId: out.spouseId || null,
       };
     } catch (err) {
       console.error('DB Error in addFamilyMember:', err);
@@ -331,6 +440,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         if (data.maritalStatus || data.statusEn) {
           await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn);
         }
+        await this.syncLinkedLineage([id]).catch(() => {});
       }
       return { id, ...data };
     } catch (err) {
@@ -398,6 +508,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     await db.update(memberProfiles).set({ spouseId: member.id, spouseName: member.fullName }).where(eq(memberProfiles.id, partner.id));
     await this.syncMemberMaritalStatus(member.id, maritalStatus);
     await this.syncMemberMaritalStatus(partner.id, maritalStatus);
+    await this.syncLinkedLineage([member.id, partner.id]).catch(() => {});
     return { memberId: member.id, partnerId: partner.id, partnerName: partner.fullName, maritalStatus };
   }
 
@@ -465,6 +576,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         await db.update(memberProfiles).set({ parentId: target.id }).where(eq(memberProfiles.id, father.id));
       }
     }
+    await this.syncLinkedLineage([focusId, targetId, focusParentId].filter((v): v is string => Boolean(v && isUuid(v)))).catch(() => {});
     return { focusId, targetId, relationType };
   }
 
@@ -500,16 +612,28 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         .leftJoin(users, eq(memberProfiles.userId, users.id))
         .where(conditions.length ? and(...conditions) : undefined);
 
+      const lookupRows = conditions.length ? await db.select().from(memberProfiles) : results.map((r) => r.profile);
+      const lineageIdx = buildLineageIndex(lookupRows);
+
       return results
-        .map((r) => ({
-          ...r.profile,
-          phone: r.userPhone || (r.profile as any).phone || (r.profile as any).guarantorPhone || null,
-          kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
-        }))
+        .map((r) => {
+          const lin = resolveMemberLineage(r.profile, lineageIdx);
+          return {
+            ...r.profile,
+            fatherName: lin.fatherName || r.profile.fatherName || null,
+            motherName: lin.motherName || r.profile.motherName || null,
+            nanihalGotra: lin.nanihalGotra || r.profile.nanihalGotra || null,
+            nanihalPlace: lin.nanihalPlace || r.profile.nanihalPlace || null,
+            spouseId: lin.spouseId,
+            spouseName: lin.spouseName || r.profile.spouseName || null,
+            phone: r.userPhone || (r.profile as any).phone || (r.profile as any).guarantorPhone || null,
+            kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
+          };
+        })
         .filter((m: any) => {
           const name = (m.fullName || '').toLowerCase();
           const role = (m.role || '').toLowerCase();
-          return !name.includes('admin') && !name.includes('एडमिन') && role !== 'admin';
+          return !name.includes('admin') && !name.includes('एडमिन') && role !== 'super_admin';
         });
     } catch (err) {
       console.error('DB Error in getMemberProfiles:', err);
@@ -548,11 +672,14 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       const results = (rawResults || []).filter((r) => !r.spouseId && !['Engaged', 'Married'].includes(r.status));
       if (results.length === 0) return [];
 
-      const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName));
+      const needParents = results.some((r) => r.parentId && (!r.fatherName || !r.motherName || !r.nanihal));
       const familyLookup = needParents
-        ? await db.select({ id: memberProfiles.id, fullName: memberProfiles.fullName, gender: memberProfiles.gender, spouseId: memberProfiles.spouseId }).from(memberProfiles)
+        ? await db.select({
+            id: memberProfiles.id, fullName: memberProfiles.fullName, gender: memberProfiles.gender,
+            spouseId: memberProfiles.spouseId, paternalGotra: memberProfiles.paternalGotra, nativeVillage: memberProfiles.nativeVillage,
+          }).from(memberProfiles)
         : [];
-      const byId = new Map(familyLookup.map((m) => [m.id, m]));
+      const lineageIdx = buildLineageIndex(familyLookup);
 
       return results.map((r) => {
         let computedAge = r.age;
@@ -566,16 +693,16 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             if (a >= 0) computedAge = a;
           }
         }
-        let fatherName = r.fatherName;
-        let motherName = r.motherName;
-        if (r.parentId && (!fatherName || !motherName)) {
-          const p = byId.get(r.parentId);
-          const s = p?.spouseId ? byId.get(p.spouseId) : familyLookup.find((m) => m.spouseId === r.parentId);
-          const pair = [p, s].filter(Boolean);
-          fatherName = fatherName || pair.find((m) => m?.gender === 'M')?.fullName || null;
-          motherName = motherName || pair.find((m) => m?.gender === 'F')?.fullName || null;
-        }
-        return { ...r, age: computedAge || 25, fatherName, motherName };
+        const lin = r.parentId
+          ? resolveMemberLineage({ parentId: r.parentId, fatherName: r.fatherName, motherName: r.motherName, nanihalGotra: r.nanihal }, lineageIdx)
+          : null;
+        return {
+          ...r,
+          age: computedAge || 25,
+          fatherName: lin?.fatherName || r.fatherName || null,
+          motherName: lin?.motherName || r.motherName || null,
+          nanihal: lin?.nanihalGotra || r.nanihal || '',
+        };
       });
     } catch (err) {
       console.error('Error in getMatrimonialProfiles:', err);
@@ -723,11 +850,29 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       const isSuper = Boolean(resolvedEmail && resolvedEmail === superEmail);
 
       if (!profile && !userRecord) return null;
+      let resolvedFather = profile?.fatherName || '';
+      let resolvedMother = profile?.motherName || '';
+      let resolvedNanihalGotra = profile?.nanihalGotra || '';
+      let resolvedNanihalPlace = profile?.nanihalPlace || '';
+      if (profile?.parentId && (!resolvedFather || !resolvedMother || !resolvedNanihalGotra || !resolvedNanihalPlace)) {
+        const allProfiles = await db.select({
+          id: memberProfiles.id, fullName: memberProfiles.fullName, gender: memberProfiles.gender,
+          parentId: memberProfiles.parentId, spouseId: memberProfiles.spouseId,
+          paternalGotra: memberProfiles.paternalGotra, nativeVillage: memberProfiles.nativeVillage,
+        }).from(memberProfiles);
+        const lin = resolveMemberLineage(profile, buildLineageIndex(allProfiles));
+        resolvedFather = resolvedFather || lin.fatherName;
+        resolvedMother = resolvedMother || lin.motherName;
+        resolvedNanihalGotra = resolvedNanihalGotra || lin.nanihalGotra;
+        resolvedNanihalPlace = resolvedNanihalPlace || lin.nanihalPlace;
+      }
+
       return {
         id: profile?.id || userRecord?.id || '',
         fullName: profile?.fullName || (isSuper ? 'मुख्य व्यवस्थापक' : ''),
         paternalGotra: profile?.paternalGotra || '',
-        nanihalGotra: profile?.nanihalGotra || '',
+        nanihalGotra: resolvedNanihalGotra,
+        nanihalPlace: resolvedNanihalPlace,
         role: isSuper ? 'super_admin' : (userRecord?.role || 'member'),
         phone: userRecord?.phoneNumber || '',
         email: userRecord?.email || '',
@@ -737,7 +882,9 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         currentCity: profile?.currentCity || '',
         currentAddress: profile?.currentAddress || '',
         professionType: profile?.professionType || profile?.professionDetails || '',
-        fatherName: profile?.fatherName || '',
+        companyName: profile?.companyName || '',
+        fatherName: resolvedFather,
+        motherName: resolvedMother,
         photoUrl: profile?.photoUrl || '',
       };
     } catch (err) {

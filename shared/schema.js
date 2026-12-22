@@ -143,5 +143,6 @@ exports.memberBusinesses = (0, pg_core_1.pgTable)('member_businesses', {
     city: (0, pg_core_1.varchar)('city', { length: 100 }).default('').notNull(),
     address: (0, pg_core_1.text)('address').default('').notNull(),
     phone: (0, pg_core_1.varchar)('phone', { length: 20 }).default('').notNull(),
+    partnerIds: (0, pg_core_1.text)('partner_ids').default('').notNull(),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
 });

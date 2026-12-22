@@ -22,7 +22,7 @@ function createSwrFetcher(url: string, transform: (rows: any[]) => any[] = (r) =
   const invalidate = () => { cached = null; cacheAt = 0; };
   if (typeof window !== 'undefined') window.addEventListener('gsa:members-updated', invalidate);
 
-  const fetchList = async (force = false): Promise<any[]> => {
+  const fetchList = async (force = false, retries = 1): Promise<any[]> => {
     if (!force && cached && Date.now() - cacheAt < CACHE_TTL_MS) return cached;
     if (!force && inflight) return inflight;
     inflight = fetch(url)
@@ -33,7 +33,14 @@ function createSwrFetcher(url: string, transform: (rows: any[]) => any[] = (r) =
         cacheAt = Date.now();
         return cached;
       })
-      .catch(() => cached || [])
+      .catch(async () => {
+        if (!cached && retries > 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+          inflight = null;
+          return fetchList(true, retries - 1);
+        }
+        return cached || [];
+      })
       .finally(() => { inflight = null; });
     return inflight;
   };
@@ -51,7 +58,7 @@ const memberSwr = createSwrFetcher('/api/members', (rows) =>
   rows.filter((m: any) => {
     const name = (m.fullName || m.name || '').toLowerCase();
     const role = (m.role || '').toLowerCase();
-    return !name.includes('admin') && !name.includes('एडमिन') && role !== 'admin';
+    return !name.includes('admin') && !name.includes('एडमिन') && role !== 'super_admin';
   })
 );
 const businessSwr = createSwrFetcher('/api/businesses');
@@ -194,13 +201,17 @@ function formatDirectoryMember(
 }
 
 // [GSA-DIR-F-HK-01.B: SWR Fetch, Progressive Slicing & Bilingual Search Hook]
-export function useDirectoryMembers(language: 'hi' | 'en') {
+export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
   const [members, setMembers] = useState<any[]>(() => memberSwr.getSnapshot() || []);
   const [isLoading, setIsLoading] = useState(!memberSwr.getSnapshot());
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [selectedGotra, setSelectedGotraState] = useState('');
   const [selectedVillage, setSelectedVillageState] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH);
+
+  useEffect(() => {
+    if (initialSearch) setSearchTerm(initialSearch);
+  }, [initialSearch]);
 
   useEffect(() => {
     let active = true;

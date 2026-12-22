@@ -42,6 +42,7 @@ export function MainAppContent() {
   const [activeTab, setActiveTabState] = useState<string>(getInitialTab);
   const [adminTreeTarget, setAdminTreeTarget] = useState<{ id: string; name: string } | null>(null);
   const [aiAdminDraft, setAiAdminDraft] = useState<any>(null);
+  const [quickSearch, setQuickSearch] = useState<{ tab: string; query: string } | null>(null);
 
   useEffect(() => {
     const handleOpenAdminForm = (e: any) => {
@@ -124,16 +125,22 @@ export function MainAppContent() {
       />
 
       <main className={`flex-1 max-w-7xl w-full mx-auto px-[2px] ${activeTab === 'admin' ? 'py-1 pb-2' : 'py-2 pb-28'} lg:pb-10`}>
-        {activeTab === 'home' && <Home setActiveTab={setActiveTab} openAIBot={() => setIsAIOpen(true)} />}
+        {activeTab === 'home' && (
+          <Home
+            setActiveTab={setActiveTab}
+            openAIBot={() => setIsAIOpen(true)}
+            onQuickSearch={(tab, query) => { setQuickSearch({ tab, query }); setActiveTab(tab); }}
+          />
+        )}
         {activeTab === 'family' && (
           <FamilyTree
             targetMember={adminTreeTarget}
             onBackToAdmin={() => { setAdminTreeTarget(null); setActiveTab('admin'); }}
           />
         )}
-        {activeTab === 'directory' && <Directory />}
+        {activeTab === 'directory' && <Directory initialSearch={quickSearch?.tab === 'directory' ? quickSearch.query : ''} />}
         {activeTab === 'matrimony' && <Matrimony />}
-        {activeTab === 'business' && <Business />}
+        {activeTab === 'business' && <Business initialSearch={quickSearch?.tab === 'business' ? quickSearch.query : ''} />}
         {activeTab === 'profile' && <ProfileKYC />}
         {activeTab === 'admin' && (
           isAdminRole(role) ? (

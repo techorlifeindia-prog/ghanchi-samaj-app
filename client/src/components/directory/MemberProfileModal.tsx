@@ -109,7 +109,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
       setAadhaar(initialData?.aadhaar || '');
       setPhotoUrl(initialData?.photoUrl || '');
     }
-  }, [isOpen, initialData, language]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

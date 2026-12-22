@@ -196,6 +196,7 @@ export class AdminKycStorage {
       if (data.occupation !== undefined) {
         updateData.professionType = data.occupation;
         updateData.professionDetails = data.occupation;
+        if (data.companyName === undefined) updateData.companyName = data.occupation;
       }
       if (data.photoUrl !== undefined) updateData.photoUrl = data.photoUrl;
 
@@ -663,7 +664,7 @@ export class AdminKycStorage {
   // [GSA-BIZ-B-STORAGE-01: Multi-Business Shops & Safe Member Consolidation]
   async addMemberShopIfNew(
     memberId: string,
-    shop: { businessName: string; category?: string; city?: string; address?: string; phone?: string }
+    shop: { businessName: string; category?: string; city?: string; address?: string; phone?: string; partnerIds?: string[] }
   ): Promise<boolean> {
     const title = String(shop.businessName || '').trim();
     if (!isUuid(memberId) || !title) return false;
@@ -674,9 +675,15 @@ export class AdminKycStorage {
     const sig = (t?: string | null, c?: string | null) => `${toBilingualConsonantSkeleton(t)}|${toBilingualConsonantSkeleton(c)}`;
     const newSig = sig(title, shop.city);
     const primarySig = sig(owner.companyName || owner.professionDetails || owner.professionType, owner.currentCity);
-    if (newSig === primarySig || existingExtras.some((e) => sig(e.businessName, e.city) === newSig)) {
+    const partnerStr = (shop.partnerIds || []).filter((pid) => isUuid(pid) && pid !== memberId).join(',');
+    const matchingExtra = existingExtras.find((e) => sig(e.businessName, e.city) === newSig);
+    if (matchingExtra) {
+      if (partnerStr && partnerStr !== matchingExtra.partnerIds) {
+        await db.update(memberBusinesses).set({ partnerIds: partnerStr }).where(eq(memberBusinesses.id, matchingExtra.id));
+      }
       return false;
     }
+    if (!partnerStr && newSig === primarySig) return false;
 
     await db.insert(memberBusinesses).values({
       memberId,
@@ -685,6 +692,7 @@ export class AdminKycStorage {
       city: String(shop.city || '').trim(),
       address: String(shop.address || '').trim(),
       phone: cleanPhoneNum(shop.phone),
+      partnerIds: partnerStr,
     });
     return true;
   }
@@ -698,6 +706,7 @@ export class AdminKycStorage {
         currentCity: memberProfiles.currentCity, currentAddress: memberProfiles.currentAddress,
         companyName: memberProfiles.companyName, professionType: memberProfiles.professionType,
         professionDetails: memberProfiles.professionDetails, guarantorPhone: memberProfiles.guarantorPhone,
+        parentId: memberProfiles.parentId, spouseId: memberProfiles.spouseId,
         verifiedAt: memberProfiles.verifiedAt,
       }).from(memberProfiles),
       db.select({ id: users.id, role: users.role, phoneNumber: users.phoneNumber, kycStatus: users.kycStatus }).from(users),
@@ -705,41 +714,59 @@ export class AdminKycStorage {
     ]);
     const userById = new Map(allUsers.map((u) => [u.id, u]));
     const profileById = new Map(profiles.map((p) => [p.id, p]));
-    const items: any[] = [];
-    const seenSig = new Set<string>();
+    const rawItems: any[] = [];
+    const seenOwnerShop = new Map<string, any>();
 
-    const pushItem = (owner: any, shop: { id: string; isExtraShop: boolean; title: string; category: string; city: string; address: string; phone: string }) => {
+    const toOwnerMeta = (p: any, explicitPhone = '') => {
+      const userRec = p.userId ? userById.get(p.userId) : null;
+      return {
+        memberId: p.id,
+        ownerName: (p.fullName || '').trim(),
+        fatherName: stripGuardianPrefix(p.fatherName),
+        gotra: p.paternalGotra || '',
+        gender: p.gender || 'M',
+        nativeVillage: p.nativeVillage || '',
+        nativeDistrict: p.nativeDistrict || '',
+        phone: cleanPhoneNum(explicitPhone) || cleanPhoneNum(userRec?.phoneNumber) || cleanPhoneNum(p.guarantorPhone),
+        verified: userRec?.kycStatus === 'verified' || Boolean(p.verifiedAt),
+      };
+    };
+
+    const pushRaw = (owner: any, shop: { id: string; isExtraShop: boolean; title: string; category: string; city: string; address: string; phone: string; partnerIds?: string }) => {
       const ownerName = (owner.fullName || '').trim();
       const userRec = owner.userId ? userById.get(owner.userId) : null;
       if (!shop.title || ['not specified', 'member', 'n/a'].includes(shop.title.toLowerCase())) return;
-      if (ownerName.toLowerCase().includes('admin') || ownerName.includes('एडमिन') || userRec?.role === 'admin') return;
+      if (ownerName.toLowerCase().includes('admin') || ownerName.includes('एडमिन') || userRec?.role === 'super_admin') return;
+      const partnerList = (shop.partnerIds || '').split(',').map((s) => s.trim()).filter((pid) => isUuid(pid) && pid !== owner.id);
       const sig = `${owner.id}|${toBilingualConsonantSkeleton(shop.title)}|${toBilingualConsonantSkeleton(shop.city)}`;
-      if (seenSig.has(sig)) return;
-      seenSig.add(sig);
-
-      items.push({
+      const existing = seenOwnerShop.get(sig);
+      if (existing) {
+        if (partnerList.length > 0) {
+          partnerList.forEach((pid) => existing.explicitPartners.add(pid));
+          existing.id = shop.id;
+          existing.isExtraShop = shop.isExtraShop;
+        }
+        return;
+      }
+      const entry = {
         id: shop.id,
         memberId: owner.id,
         isExtraShop: shop.isExtraShop,
         title: shop.title,
-        ownerName,
-        fatherName: stripGuardianPrefix(owner.fatherName),
-        gotra: owner.paternalGotra || '',
-        gender: owner.gender || 'M',
-        nativeVillage: owner.nativeVillage || '',
-        nativeDistrict: owner.nativeDistrict || '',
         category: shop.category,
         city: shop.city,
         address: shop.address,
-        phone: cleanPhoneNum(shop.phone) || cleanPhoneNum(userRec?.phoneNumber) || cleanPhoneNum(owner.guarantorPhone),
-        verified: userRec?.kycStatus === 'verified' || Boolean(owner.verifiedAt),
-      });
+        ownerMeta: toOwnerMeta(owner, shop.phone),
+        explicitPartners: new Set<string>(partnerList),
+      };
+      seenOwnerShop.set(sig, entry);
+      rawItems.push(entry);
     };
 
     for (const m of profiles) {
       const title = (m.companyName || m.professionDetails || m.professionType || '').trim();
       if (!title) continue;
-      pushItem(m, {
+      pushRaw(m, {
         id: m.id,
         isExtraShop: false,
         title,
@@ -753,7 +780,7 @@ export class AdminKycStorage {
     for (const b of extraRows) {
       const owner = profileById.get(b.memberId);
       if (!owner) continue;
-      pushItem(owner, {
+      pushRaw(owner, {
         id: b.id,
         isExtraShop: true,
         title: (b.businessName || '').trim(),
@@ -761,12 +788,101 @@ export class AdminKycStorage {
         city: (b.city || '').trim(),
         address: (b.address || '').trim(),
         phone: (b.phone || '').trim(),
+        partnerIds: b.partnerIds || '',
       });
     }
 
+    const areSameFamily = (a: any, b: any): boolean => {
+      if (!a || !b) return false;
+      if (a.id === b.id) return true;
+      if (a.parentId === b.id || b.parentId === a.id || a.spouseId === b.id || b.spouseId === a.id) return true;
+      if (a.parentId && b.parentId && a.parentId === b.parentId) return true;
+      const v1 = toBilingualConsonantSkeleton(a.nativeVillage);
+      const v2 = toBilingualConsonantSkeleton(b.nativeVillage);
+      const g1 = toBilingualConsonantSkeleton(a.paternalGotra);
+      const g2 = toBilingualConsonantSkeleton(b.paternalGotra);
+      const f1 = toBilingualConsonantSkeleton(stripGuardianPrefix(a.fatherName));
+      const f2 = toBilingualConsonantSkeleton(stripGuardianPrefix(b.fatherName));
+      return Boolean(v1 && v1 === v2 && (!g1 || !g2 || g1 === g2) && f1.length >= 2 && isSameFatherSkeleton(f1, f2));
+    };
+
+    // Merge joint firms (Auto-family match on same title+city OR explicit partner links)
+    const groups: any[] = [];
+    for (const it of rawItems) {
+      const titleSk = toBilingualConsonantSkeleton(it.title);
+      const citySk = toBilingualConsonantSkeleton(it.city);
+      const curProf = profileById.get(it.memberId);
+
+      const match = groups.find((g) => {
+        if (g.titleSk !== titleSk || g.citySk !== citySk) return false;
+        const explicitMatch = g.explicitPartners.has(it.memberId) || g.owners.some((o: any) => it.explicitPartners.has(o.memberId));
+        if (explicitMatch) return true;
+        return Boolean(citySk) && g.owners.some((o: any) => areSameFamily(profileById.get(o.memberId), curProf));
+      });
+
+      if (match) {
+        if (!match.owners.some((o: any) => o.memberId === it.memberId)) match.owners.push(it.ownerMeta);
+        it.explicitPartners.forEach((pid: string) => match.explicitPartners.add(pid));
+        if (!match.address && it.address) match.address = it.address;
+        if (!match.category && it.category) match.category = it.category;
+        if (it.isExtraShop && !match.isExtraShop) {
+          match.id = it.id;
+          match.memberId = it.memberId;
+          match.isExtraShop = true;
+        }
+      } else {
+        groups.push({
+          ...it,
+          titleSk,
+          citySk,
+          owners: [it.ownerMeta],
+          explicitPartners: new Set<string>(it.explicitPartners),
+        });
+      }
+    }
+
+    // Hydrate explicit partners that did not create their own duplicate row
+    for (const g of groups) {
+      for (const pid of g.explicitPartners) {
+        if (g.owners.some((o: any) => o.memberId === pid)) continue;
+        const p = profileById.get(pid);
+        if (p) g.owners.push(toOwnerMeta(p));
+      }
+    }
+
     const countByMember = new Map<string, number>();
-    for (const it of items) countByMember.set(it.memberId, (countByMember.get(it.memberId) || 0) + 1);
-    return items.map((it) => ({ ...it, branchCount: countByMember.get(it.memberId) || 1 }));
+    for (const g of groups) {
+      for (const o of g.owners) countByMember.set(o.memberId, (countByMember.get(o.memberId) || 0) + 1);
+    }
+
+    return groups.map((g) => {
+      const primary = g.owners[0];
+      const leadProfile = profileById.get(primary.memberId);
+      const allFamily = g.owners.length > 1 && g.owners.slice(1).every((o: any) => areSameFamily(leadProfile, profileById.get(o.memberId)));
+      const jointType = g.owners.length > 1 ? (allFamily ? 'family' : 'partnership') : null;
+      return {
+        id: g.id,
+        memberId: g.memberId,
+        isExtraShop: g.isExtraShop,
+        title: g.title,
+        ownerName: primary.ownerName,
+        fatherName: primary.fatherName,
+        gotra: primary.gotra,
+        gender: primary.gender,
+        nativeVillage: primary.nativeVillage,
+        nativeDistrict: primary.nativeDistrict,
+        category: g.category,
+        city: g.city,
+        address: g.address,
+        phone: primary.phone,
+        verified: g.owners.some((o: any) => o.verified),
+        owners: g.owners,
+        partnerMemberIds: g.owners.map((o: any) => o.memberId),
+        explicitPartnerIds: Array.from(g.explicitPartners),
+        jointType,
+        branchCount: Math.max(...g.owners.map((o: any) => countByMember.get(o.memberId) || 1)),
+      };
+    });
   }
 
   async saveMemberBusiness(data: any): Promise<any> {
@@ -776,16 +892,22 @@ export class AdminKycStorage {
     const address = String(data.businessAddress || data.address || '').trim();
     const category = String(data.category || '').trim();
     const phone = cleanPhoneNum(data.phone);
+    const partnerIds = Array.isArray(data.partnerIds) ? Array.from(new Set<string>(data.partnerIds.filter(isUuid))) : [];
     if (!title) throw new Error('व्यवसाय का नाम आवश्यक है।');
 
     if (isUuid(data.id) && data.isExtraShop) {
-      const [updated] = await db.update(memberBusinesses).set({ businessName: title, category, city, address, phone }).where(eq(memberBusinesses.id, data.id)).returning();
-      if (!updated) throw new Error('Business not found');
+      const [existing] = await db.select().from(memberBusinesses).where(eq(memberBusinesses.id, data.id));
+      if (!existing) throw new Error('Business not found');
+      const partnerStr = partnerIds.filter((pid) => pid !== existing.memberId).join(',');
+      const [updated] = await db.update(memberBusinesses).set({ businessName: title, category, city, address, phone, partnerIds: partnerStr }).where(eq(memberBusinesses.id, data.id)).returning();
       return { success: true, data: updated };
     }
     if (isUuid(data.id) && !data.isExtraShop) {
       const [updated] = await db.update(memberProfiles).set({ companyName: title, professionDetails: title, professionType: category || title, currentCity: city, currentAddress: address }).where(eq(memberProfiles.id, data.id)).returning();
       if (!updated) throw new Error('Member not found');
+      if (partnerIds.some((pid) => pid !== data.id)) {
+        await this.addMemberShopIfNew(data.id, { businessName: title, category, city, address, phone, partnerIds });
+      }
       return { success: true, data: updated };
     }
 
@@ -801,8 +923,11 @@ export class AdminKycStorage {
 
     if (owner) {
       const hasPrimary = Boolean((owner.companyName || owner.professionDetails || '').trim());
-      if (hasPrimary) {
-        await this.addMemberShopIfNew(owner.id, { businessName: title, category, city, address, phone });
+      if (hasPrimary || partnerIds.some((pid) => pid !== owner.id)) {
+        if (!hasPrimary) {
+          await db.update(memberProfiles).set({ companyName: title, professionDetails: title, professionType: category || title, currentCity: city, currentAddress: address }).where(eq(memberProfiles.id, owner.id));
+        }
+        await this.addMemberShopIfNew(owner.id, { businessName: title, category, city, address, phone, partnerIds });
       } else {
         await db.update(memberProfiles).set({ companyName: title, professionDetails: title, professionType: category || title, currentCity: city, currentAddress: address }).where(eq(memberProfiles.id, owner.id));
       }

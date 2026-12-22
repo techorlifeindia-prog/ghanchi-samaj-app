@@ -336,6 +336,18 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    app.post("/api/admin/lineage/sync", async (req, res) => {
+        try {
+            if (req.headers["x-actor-role"] !== "super_admin") {
+                return res.status(403).json({ success: false, error: "केवल Super Admin ही सिंक कर सकता है।" });
+            }
+            const result = await storage_1.storage.syncLinkedLineage();
+            res.json({ success: true, ...result });
+        }
+        catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
     app.get("/api/admin/members", async (req, res) => {
         try {
             const members = await storage_1.storage.getAdminMembers();

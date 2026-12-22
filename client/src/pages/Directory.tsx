@@ -5,7 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
 import { DirectoryMemberCard } from '../components/directory/DirectoryMemberCard';
 
-export const Directory: React.FC = () => {
+export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch = '' }) => {
   // [GSA-DIR-F-PG-01: Unified Directory Hook & Filter State]
   const { t, language } = useLanguage();
   const {
@@ -24,7 +24,7 @@ export const Directory: React.FC = () => {
     availableVillages,
     hasActiveFilter,
     resetFilters,
-  } = useDirectoryMembers(language);
+  } = useDirectoryMembers(language, initialSearch);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
