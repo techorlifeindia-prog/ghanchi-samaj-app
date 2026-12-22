@@ -62,6 +62,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
   const memberCode = user?.memberId || (isAdminRole(role) ? 'GHS-SUP-001' : 'GHS-MEM');
   const displayName = formatNameWithGotra(memberProfile?.fullName || user?.name || (isHi ? 'सदस्य' : 'Member'), memberProfile?.paternalGotra || user?.gotra) || user?.name || '';
   const heroMemberName = capitalizeWords((memberProfile?.fullName || user?.name || '').trim()) || (isHi ? 'सदस्य' : 'Member');
+  const greetingName = isHi ? (/(जी|ji)$/i.test(heroMemberName) ? heroMemberName : `${heroMemberName} जी`) : heroMemberName;
   const gotraLabel = (memberProfile?.paternalGotra || user?.gotra) ? formatGotra(memberProfile?.paternalGotra || user?.gotra) : '';
   const nanihalLabel = memberProfile?.nanihalGotra ? formatGotra(memberProfile.nanihalGotra) : '';
   const fatherLabel = capitalizeWords(String(memberProfile?.fatherName || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim());
@@ -156,7 +157,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
       <section className="rounded-2xl px-3.5 py-2.5 bg-gradient-to-r from-[#0f1f3d] via-[#172e57] to-[#1e3a6e] text-white border border-amber-400/35 shadow-sm flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs sm:text-sm font-extrabold tracking-tight truncate">
-            {isHi ? `जय साँवलाजी री, ${heroMemberName} जी` : `Jay Savlaji Ri, ${heroMemberName}`}
+            {isHi ? `जय साँवलाजी री, ${greetingName}` : `Jay Savlaji Ri, ${greetingName}`}
           </p>
           <p className="text-[11px] text-slate-200/85 font-medium truncate mt-0.5">
             {[gotraLabel ? `${gotraLabel} ${isHi ? 'गोत्र' : 'Gotra'}` : '', user?.mobile || ''].filter(Boolean).join(' • ') || (isHi ? 'डिजिटल समाज परिवार मंच' : 'Digital Samaj Portal')}
