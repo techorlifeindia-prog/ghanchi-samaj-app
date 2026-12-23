@@ -45,7 +45,7 @@ const ScrollableGenGroup: React.FC<{
 
   return (
     <div className="flex flex-col items-center w-full">
-      <div className="flex items-center justify-center gap-1.5 mb-2 flex-nowrap whitespace-nowrap px-2 max-w-full overflow-x-auto">
+      <div className="flex items-center justify-center gap-1.5 mb-1 flex-nowrap whitespace-nowrap px-2 max-w-full overflow-x-auto">
         <span
           className={`text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full border shrink-0 ${
             highlight
@@ -289,7 +289,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
           )}
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center gap-5 py-4">
+        <div className="flex-1 flex flex-col items-center justify-start gap-1.5 py-1">
           {genBands.map((band, idx) => {
             const renderNodeList = (list: FamilyMember[], markFocus = false) =>
               list.map((node) => {
@@ -310,7 +310,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
 
             return (
               <div key={band.key} className="flex flex-col items-center w-full">
-                {idx > 0 && <div className="w-0.5 h-6 bg-slate-300 mb-3" />}
+                {idx > 0 && <div className="w-0.5 h-3.5 bg-slate-300 mb-1" />}
                 <ScrollableGenGroup
                   gen={band.gen}
                   hiLabel={band.hi}
@@ -324,7 +324,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
                   highlight={Boolean(band.isFocus)}
                   innerClassName={
                     band.isFocus
-                      ? 'p-3.5 sm:p-4 bg-amber-500/10 rounded-3xl border border-amber-400/30 backdrop-blur-sm'
+                      ? 'p-2.5 sm:p-3 bg-amber-500/10 rounded-3xl border border-amber-400/30 backdrop-blur-sm'
                       : 'px-2'
                   }
                 >
