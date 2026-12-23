@@ -69,6 +69,10 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   const [addToMatrimony, setAddToMatrimony] = useState(() => parseStatusFromMember(member) === 'unmarried');
   const [selectedPartner, setSelectedPartner] = useState<FamilyMember | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [initSnap, setInitSnap] = useState('');
+
+  const curSnap = JSON.stringify([name.trim(), fatherName.trim(), gotra, village.trim(), mobile.trim(), dob, age, roleHi, status, photoUrl]);
+  const hasChanges = Boolean(initSnap && (curSnap !== initSnap || selectedPartner));
 
   React.useEffect(() => {
     if (!member) return;
@@ -76,17 +80,23 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     const calcAge = calculateAgeFromDob(member.dob);
     const canonical = toCanonicalGotra(member.gotra);
     const savedV = (member.village || '').trim();
-    setName(stripGotraFromName(member.nameHi || member.nameEn || '', [member.gotra]));
-    setFatherName(stripGotraFromName(member.fatherName || '', [member.gotra]));
+    const initName = stripGotraFromName(member.nameHi || member.nameEn || '', [member.gotra]);
+    const initFather = stripGotraFromName(member.fatherName || '', [member.gotra]);
+    const initAge = calcAge !== null ? String(calcAge) : (member.age ? String(member.age) : '');
+    const initRole = member.roleHi || 'सदस्य';
+    const initPhoto = member.avatarUrl || '';
+    setName(initName);
+    setFatherName(initFather);
     setGotra(canonical); setIsGotraUnlocked(!canonical);
     setVillage(savedV); setIsVillageUnlocked(!savedV);
     setMobile(member.phone || '');
     setDob(member.dob || '');
-    setAge(calcAge !== null ? String(calcAge) : (member.age ? String(member.age) : ''));
-    setRoleHi(member.roleHi || 'सदस्य'); setRoleEn(member.roleEn || 'Member');
-    setPhotoUrl(member.avatarUrl || '');
+    setAge(initAge);
+    setRoleHi(initRole); setRoleEn(member.roleEn || 'Member');
+    setPhotoUrl(initPhoto);
     setStatus(parsedStatus); setAddToMatrimony(parsedStatus === 'unmarried');
     setSelectedPartner(null);
+    setInitSnap(JSON.stringify([initName.trim(), initFather.trim(), canonical, savedV, member.phone || '', member.dob || '', initAge, initRole, parsedStatus, initPhoto]));
   }, [member]);
 
   if (!isOpen || !member) return null;
@@ -277,31 +287,28 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   ].filter(Boolean) as { key: string; label: string; unlocked: boolean; unlock: () => void; lockedText: string; editor: React.ReactNode }[];
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4 overflow-y-auto">
-      <div className="ios-glass-card w-full max-w-md bg-white p-5 sm:p-6 shadow-2xl rounded-3xl border border-amber-200/90 space-y-4 my-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center"><Edit3 className="w-4 h-4" /></div>
-            <div>
-              <h3 className="font-extrabold text-base text-slate-900 leading-tight">{isHi ? 'सदस्य विवरण संपादित करें' : 'Edit Member Details'}</h3>
-              <p className="text-[10px] text-slate-500 font-semibold">{isHi ? 'ज़रूरी फ़ील्ड्स में सुधार करें' : 'Update essential member details'}</p>
-            </div>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-2.5 sm:p-4">
+      <div className="ios-glass-card w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden bg-white shadow-2xl rounded-3xl border border-amber-200/90">
+        <div className="shrink-0 flex items-center justify-between border-b border-slate-100 px-4 py-2.5 bg-white">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0"><Edit3 className="w-3.5 h-3.5" /></div>
+            <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{isHi ? 'सदस्य विवरण संपादित करें' : 'Edit Member Details'}</h3>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 shrink-0"><X className="w-4 h-4" /></button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-3 text-xs font-medium text-slate-700">
-          <div className="flex items-center gap-3.5 bg-amber-50/60 p-3 rounded-2xl border border-amber-200/70">
+        <form id="edit-member-form" onSubmit={handleSave} className="flex-1 overflow-y-auto px-4 py-2.5 space-y-2.5 text-xs font-medium text-slate-700">
+          <div className="flex items-center gap-2.5 bg-amber-50/60 px-2.5 py-1.5 rounded-2xl border border-amber-200/70">
             <div className="relative shrink-0">
-              <img src={getMemberAvatar(photoUrl, member.gender, roleHi || roleEn)} alt={name} className="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow-xs" />
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute -bottom-1 -right-1 w-6 h-6 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-full border border-white flex items-center justify-center shadow-xs" title={isHi ? 'फ़ोटो बदलें' : 'Change Photo'}>
-                <Camera className="w-3 h-3" />
+              <img src={getMemberAvatar(photoUrl, member.gender, roleHi || roleEn)} alt={name} className="w-10 h-10 rounded-xl object-cover border border-white shadow-xs" />
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-full border border-white flex items-center justify-center shadow-xs" title={isHi ? 'फ़ोटो बदलें' : 'Change Photo'}>
+                <Camera className="w-2.5 h-2.5" />
               </button>
               <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-amber-800">{isHi ? 'प्रोफ़ाइल फ़ोटो' : 'Member Photo'}</span>
-              <p className="text-[11px] text-slate-500 truncate">{isHi ? 'कैमरा आइकन दबाकर नई फ़ोटो लगाएं' : 'Tap camera icon to update photo'}</p>
+              <span className="text-[10.5px] font-extrabold text-amber-800 block leading-tight">{isHi ? 'प्रोफ़ाइल फ़ोटो' : 'Member Photo'}</span>
+              <p className="text-[10px] text-slate-500 truncate">{isHi ? 'कैमरा आइकन दबाकर फ़ोटो बदलें' : 'Tap camera icon to update'}</p>
             </div>
           </div>
 
@@ -417,21 +424,35 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             <label className="block font-bold text-slate-900 mb-1">{isHi ? 'मोबाइल नंबर' : 'Mobile Number'}</label>
             <input type="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="98765XXXXX" maxLength={10} className={inputCls} />
           </div>
-
-          <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
-            {onDelete && (
-              <button type="button" onClick={handleDelete} className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-1">
-                <Trash2 className="w-3.5 h-3.5" /><span>{isHi ? 'हटाएं' : 'Remove'}</span>
-              </button>
-            )}
-            <div className="flex items-center gap-2 ml-auto">
-              <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">{isHi ? 'रद्द करें' : 'Cancel'}</button>
-              <button type="submit" disabled={isSubmitting} className="px-4 py-1.5 rounded-xl text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1.5 disabled:opacity-50">
-                <CheckCircle2 className="w-4 h-4 text-emerald-800" /><span>{isSubmitting ? (isHi ? 'सेव हो रहा है...' : 'Saving...') : (isHi ? 'सुरक्षित करें' : 'Save Changes')}</span>
-              </button>
-            </div>
-          </div>
         </form>
+
+        {/* Always-Visible Sticky Bottom Save Footer */}
+        <div className="shrink-0 px-4 py-2.5 flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 backdrop-blur-md">
+          {onDelete && (
+            <button type="button" onClick={handleDelete} className="px-2 py-1.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-1 shrink-0">
+              <Trash2 className="w-3.5 h-3.5" /><span>{isHi ? 'हटाएं' : 'Remove'}</span>
+            </button>
+          )}
+          <div className="flex items-center gap-2 ml-auto">
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border hidden sm:inline-flex ${hasChanges ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+              {hasChanges ? (isHi ? '● बदलाव तैयार' : '● Unsaved') : (isHi ? '✓ अपडेट है' : '✓ Saved')}
+            </span>
+            <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">{isHi ? 'रद्द' : 'Cancel'}</button>
+            <button
+              type="submit"
+              form="edit-member-form"
+              disabled={isSubmitting}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs disabled:opacity-50 ${
+                hasChanges
+                  ? 'text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 border border-amber-300'
+                  : 'text-white bg-slate-900 hover:bg-slate-800'
+              }`}
+            >
+              <CheckCircle2 className={`w-3.5 h-3.5 ${hasChanges ? 'text-emerald-800' : 'text-emerald-400'}`} />
+              <span>{isSubmitting ? (isHi ? 'सेव हो रहा...' : 'Saving...') : (hasChanges ? (isHi ? 'अपडेट सहेजें' : 'Save Updates') : (isHi ? 'सुरक्षित करें' : 'Save'))}</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>,
     document.body
