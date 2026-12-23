@@ -418,7 +418,7 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
         const stripFillers = (text) => text
             .toLowerCase()
             .replace(STOP_WORDS, ' ')
-            .split(/[\s,?!.।]+/)
+            .split(/[\s,?!.।"'“”‘’]+/)
             .filter((w) => w.length >= 3 && !/^(dukan|dukane|दुकान|दुकानें|samaj|समाज|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|kitni|kitne|कितने|कितनी|naam|नाम|list|लिस्ट|batao|बताओ|बताइए|dikhao|दिखाओ|unke|unka|unki|inke|inki|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|सभी|puri|पूरी|baki|बाकी|kya|क्या|hai|hain|हैं|bandu|bandhu|बंधु|nivasi|निवासी|log|लोग|member|sadasya|सदस्य|gav|gaon|गाँव|वर्तमान|vartaman|रहते|rahte|rahete|जहाँ|कहाँ|कौन|kaun|shahar|शहर|wale|वाले|aur)$/.test(w));
         const bizCities = Array.from(new Set(directoryBusinesses.map((b) => String(b.city || '').trim()).filter(Boolean)));
         const memCities = Array.from(new Set(activeMembers.map((m) => String(m.currentCity || '').trim()).filter(Boolean)));
@@ -497,25 +497,48 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
                     }
                     const showMembers = explicitMembers || (!explicitShops && Boolean(matchedVillage || matchedCityLabel));
                     const showShops = explicitShops || (!explicitMembers && bList.length > 0);
+                    const wantsList = /(naam|नाम|list|लिस्ट|dikhao|दिखाओ|kaun|कौन|sabhi|सभी|puri|पूरी)/i.test(msg);
                     const vText = matchedVillage ? `${matchedVillage.nameHi} (${matchedVillage.nameEn})` : '';
                     const cText = matchedCityLabel || '';
-                    const scopeTitle = [vText, cText].filter(Boolean).join(' • ');
-                    const sections = [];
-                    if (showMembers && (matchedVillage || matchedCityLabel)) {
-                        const mTop = mList.slice(0, 12).map((m) => `• **${toTitle(m.fullName)}**`).join('\n');
-                        sections.push(mList.length
-                            ? `👥 **${scopeTitle}** के कुल **${mList.length} समाज बंधु**:\n${mTop}${mList.length > 12 ? `\n...तथा ${mList.length - 12} और` : ''}`
-                            : `👥 **${scopeTitle}** में अभी कोई समाज बंधु दर्ज नहीं है।`);
+                    const scopeTitle = [vText, cText].filter(Boolean).join(' • ') || bList[0]?.city || '';
+                    if (wantsPhones && showShops) {
+                        const bTop = bList.slice(0, 22).map((b) => `• **${b.title || b.businessName}** (${b.ownerName || '—'}) — 📞 ${b.phone || 'उपलब्ध नहीं'}`).join('\n');
+                        return {
+                            text: bList.length
+                                ? `📞 **${scopeTitle} (${bList.length} दुकानें):**\n${bTop}${bList.length > 22 ? `\n...तथा ${bList.length - 22} और ('व्यापार' टैब में देखें)` : ''}`
+                                : `🏪 **${scopeTitle}** में अभी कोई दुकान/व्यवसाय दर्ज नहीं है।`,
+                        };
+                    }
+                    if (showMembers && showShops) {
+                        const out = [`📍 **${scopeTitle}:** **${mList.length} समाज बंधु** • **${bList.length} ${bList.length === 1 ? 'दुकान' : 'दुकानें'}**`];
+                        if (mList.length) {
+                            const mCap = wantsList ? 12 : 6;
+                            out.push(`**बंधु:** ${mList.slice(0, mCap).map((m) => toTitle(m.fullName)).join(', ')}${mList.length > mCap ? ` (+${mList.length - mCap} और)` : ''}`);
+                        }
+                        if (bList.length) {
+                            const bCap = wantsList ? 10 : 4;
+                            out.push(`**व्यापार:** ${bList.slice(0, bCap).map((b) => b.title || b.businessName).join(', ')}${bList.length > bCap ? ` (+${bList.length - bCap} और)` : ''}`);
+                        }
+                        return { text: out.join('\n') };
+                    }
+                    if (showMembers) {
+                        if (!mList.length)
+                            return { text: `👥 **${scopeTitle}** में अभी कोई समाज बंधु दर्ज नहीं है।` };
+                        const mCap = wantsList ? 15 : 6;
+                        const mNames = mList.slice(0, mCap).map((m) => toTitle(m.fullName)).join(', ');
+                        return {
+                            text: `👥 **${scopeTitle} (${mList.length} समाज बंधु):** ${mNames}${mList.length > mCap ? ` (+${mList.length - mCap} और)` : ''}`,
+                        };
                     }
                     if (showShops) {
-                        const limit = wantsPhones ? 22 : 10;
-                        const bTop = bList.slice(0, limit).map((b) => `• **${b.title || b.businessName}** (${b.ownerName || '—'})${wantsPhones ? ` — 📞 ${b.phone || 'उपलब्ध नहीं'}` : ''}`).join('\n');
-                        sections.push(bList.length
-                            ? `🏪 **${scopeTitle || bList[0]?.city || ''}** में समाज की कुल **${bList.length} दुकानें/व्यवसाय**${wantsPhones ? ' व फ़ोन नंबर' : ''}:\n${bTop}${bList.length > limit ? `\n...तथा ${bList.length - limit} और ('व्यापार' टैब में देखें)` : ''}`
-                            : `🏪 **${scopeTitle}** में अभी कोई दुकान/व्यवसाय दर्ज नहीं है।`);
+                        if (!bList.length)
+                            return { text: `🏪 **${scopeTitle}** में अभी कोई दुकान/व्यवसाय दर्ज नहीं है।` };
+                        const bCap = wantsList ? 15 : 5;
+                        const bNames = bList.slice(0, bCap).map((b) => `${b.title || b.businessName} (${b.ownerName || '—'})`).join(', ');
+                        return {
+                            text: `🏪 **${scopeTitle} (${bList.length} ${bList.length === 1 ? 'दुकान' : 'दुकानें'}):** ${bNames}${bList.length > bCap ? ` (+${bList.length - bCap} और — 'व्यापार' टैब में देखें)` : ''}`,
+                        };
                     }
-                    if (sections.length > 0)
-                        return { text: sections.join('\n\n') };
                 }
             }
             if (!matchedVillage && !matchedCityLabel && explicitShops && !explicitMembers) {
