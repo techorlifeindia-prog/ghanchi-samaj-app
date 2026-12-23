@@ -19,15 +19,15 @@ const locationStorage_1 = require("./locationStorage");
 const types_1 = require("../shared/types");
 // [GSA-BOT-B-SVC-00: Own-Family Graph Scope Resolver (Admin = All, Member = Connected Lineage Only)]
 function computeOwnFamilyScope(allMembers, allUsers, allRelations, actorRole = 'member', actorUserId, actorPhone) {
-    if (ADMIN_ROLES.includes(actorRole)) {
-        return { isAdmin: true, selfMember: null, familyIds: new Set(allMembers.map((m) => m.id)) };
-    }
     const cleanPhone = (0, adminKycStorage_1.cleanPhoneNum)(actorPhone);
     const phoneUsers = cleanPhone
         ? allUsers.filter((u) => (0, adminKycStorage_1.cleanPhoneNum)(u.phoneNumber) === cleanPhone).map((u) => u.id)
         : [];
     const selfCandidates = allMembers.filter((m) => ((0, adminKycStorage_1.isUuid)(actorUserId) && m.userId === actorUserId) || (m.userId && phoneUsers.includes(m.userId)));
     const selfMember = selfCandidates.find((m) => Boolean(m.parentId || m.spouseId)) || selfCandidates[0] || null;
+    if (ADMIN_ROLES.includes(actorRole)) {
+        return { isAdmin: true, selfMember, familyIds: new Set(allMembers.map((m) => m.id)) };
+    }
     const familyIds = new Set();
     if (!selfMember)
         return { isAdmin: false, selfMember: null, familyIds };
@@ -178,7 +178,7 @@ function buildLiveContext(msg, activeMembers, userById, allBusinesses, directory
             return m.gender === 'F' ? 'sister' : 'brother';
         return 'relative';
     };
-    const toMemberCode = (m, u) => (u?.role === 'super_admin' ? 'GHS-SUP-001' : `GHS-${String(u?.id || m?.userId || m?.id || '').slice(0, 4).toUpperCase()}`);
+    const toMemberCode = (m, u) => (!m?.id && u?.role === 'super_admin' ? 'GHS-SUP-001' : `GHS-${String(u?.id || m?.userId || m?.id || '').slice(0, 4).toUpperCase()}`);
     const formatMemberSummary = (m, includeRelation = false) => {
         const u = m.userId ? userById.get(m.userId) : undefined;
         const phone = u?.phoneNumber || '';
@@ -212,7 +212,7 @@ function buildLiveContext(msg, activeMembers, userById, allBusinesses, directory
 - Villages (${locData.villages.length}): ${villageCounts}
 - Available Matrimony Profiles (${matList.length}): ${matLines || 'None'}
 - Active Notices (${notices.length}):\n${noticeLines || 'None'}
-- Relevant Members:\n${memberLines || 'None'}${scope && !scope.isAdmin ? `\n- Self Member (Logged-in User): ${selfMemberLine}\n- User's Own Family Members:\n${ownFamilyLines || 'None'}` : ''}`;
+- Relevant Members:\n${memberLines || 'None'}${scope?.selfMember ? `\n- Self Member (Logged-in User): ${selfMemberLine}` : ''}${scope && !scope.isAdmin ? `\n- User's Own Family Members:\n${ownFamilyLines || 'None'}` : ''}`;
 }
 // [GSA-BOT-B-SVC-02: Groq LLM Caller (JSON Structured Response)]
 async function queryGroqAI(userMsg, contextText, isAdmin, language, history = []) {
@@ -411,7 +411,8 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
         }
     }
     // B. Cross-Filter: Village (e.g. Bakra / Bagra / Akoli) x City (e.g. Hyderabad) -> Bandhu Count & Samaj Businesses (930+)
-    const isSelfAsk = /(^|\s)(mer[aei]|apn[aei]|my)\b/i.test(msg);
+    const asksOwnVillage = Boolean(scope?.selfMember?.nativeVillage) && /(?:mer[aei]|apn[aei]|my)\s+(?:gav|gaon|गाँव)/i.test(msg);
+    const isSelfAsk = /(^|\s)(mer[aei]|apn[aei]|my)\b/i.test(msg) && !asksOwnVillage;
     const blockList = /(gotra|गोत्र|risht|रिश्त|shadi|शादी|notice|सूचना|bacch|बच्च|dadi|dada|mata|pita|bhai|bahan|\bid\b|आईडी|profile|प्रोफ़ाइल|add|जोड़|update|अपडेट|umr|उम्र)/i;
     if (!isSelfAsk && !blockList.test(msg)) {
         const canon = (s) => String(s || '').toLowerCase().replace(/(.)\1+/g, '$1');
@@ -454,10 +455,15 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
             return { village, city, remToks };
         };
         const curLoc = detectLocation(msg);
+        if (asksOwnVillage && !curLoc.village && scope?.selfMember?.nativeVillage) {
+            const sv = canon(scope.selfMember.nativeVillage);
+            const sSk = vKey(sv);
+            curLoc.village = locData.villages.find((v) => canon(v.nameEn) === sv || vKey(v.nameEn) === sSk || vKey(v.nameHi) === sSk);
+        }
         let histVillage;
         let histCity;
         let histCityTokens = [];
-        if (isShortFollowUp || (curLoc.village && !curLoc.city && wordCount <= 5)) {
+        if (isShortFollowUp || asksOwnVillage || (curLoc.village && !curLoc.city && wordCount <= 5)) {
             for (let i = prevUserMsgs.length - 1; i >= 0; i--) {
                 const pLoc = detectLocation(prevUserMsgs[i]);
                 if (!histVillage && pLoc.village)
@@ -471,9 +477,9 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
             }
         }
         const matchedVillage = curLoc.village || (isShortFollowUp ? histVillage : undefined);
-        const matchedCityLabel = curLoc.city || ((isShortFollowUp || (curLoc.village && wordCount <= 5)) ? histCity : undefined);
+        const matchedCityLabel = curLoc.city || ((isShortFollowUp || asksOwnVillage || (curLoc.village && wordCount <= 5)) ? histCity : undefined);
         const cityTokens = curLoc.city ? curLoc.remToks : (curLoc.village ? histCityTokens : (curLoc.remToks.length ? curLoc.remToks : histCityTokens));
-        const asksDirKeyword = /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|bandu|bandhu|बंधु|nivasi|निवासी|kitne|kitni|sadasya|सदस्य|rahte|rahete|रहते|gav|gaon|गाँव)/i.test(combined);
+        const asksDirKeyword = asksOwnVillage || /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|bandu|bandhu|बंधु|nivasi|निवासी|kitne|kitni|sadasya|सदस्य|rahte|rahete|रहते|gav|gaon|गाँव)/i.test(combined);
         const hasLocationFollowUp = Boolean((curLoc.village || curLoc.city) && (wordCount <= 8 || /^(or|aur|और)\b/i.test(msg.trim())));
         if (asksDirKeyword || hasLocationFollowUp) {
             const matchesVillage = (val) => {
@@ -516,6 +522,21 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
                 if (matchedVillage || matchedCityLabel || bList.length > 0 || mList.length > 0) {
                     if (wantsPhones && !canShowPhones) {
                         return { text: isHi ? '🔒 फ़ोन नंबर देखने के लिए कृपया अपने खाते से लॉगिन करें।' : '🔒 Please sign in to view contact numbers.' };
+                    }
+                    const asksVillageBreakdown = Boolean(matchedCityLabel && !matchedVillage) && /(kitn[aei]|कितने|किन|kon|kaun|कौन)\s+(?:gav|gaon|गाँव)/i.test(msg);
+                    if (asksVillageBreakdown && mList.length > 0) {
+                        const byVillage = new Map();
+                        for (const m of mList) {
+                            const rawV = String(m.nativeVillage || '').trim() || (isHi ? 'अन्य' : 'Other');
+                            const mv = locData.villages.find((v) => canon(v.nameEn) === canon(rawV) || vKey(v.nameEn) === vKey(rawV));
+                            const label = mv ? `${mv.nameHi} (${mv.nameEn})` : rawV;
+                            byVillage.set(label, (byVillage.get(label) || 0) + 1);
+                        }
+                        const sorted = Array.from(byVillage.entries()).sort((a, b) => b[1] - a[1]);
+                        const bullets = sorted.slice(0, 12).map(([v, cnt]) => `• **${v}:** ${cnt} बंधु`).join('\n');
+                        return {
+                            text: `🏘️ **${matchedCityLabel}** में कुल **${sorted.length} गाँवों** के **${mList.length} समाज बंधु** हैं:\n${bullets}`,
+                        };
                     }
                     const showMembers = explicitMembers || (!explicitShops && Boolean(matchedVillage || matchedCityLabel));
                     const showShops = explicitShops || (!explicitMembers && bList.length > 0);
@@ -612,9 +633,7 @@ function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scop
     const bizList = shops.map((s) => `${s.businessName}${s.city ? ` (${s.city})` : ''}`).join(', ') || [self.companyName, self.professionType].filter(Boolean).join(' - ');
     const city = String(self.currentCity || '').trim() || shops.map((s) => s.city).find(Boolean) || '';
     const userRec = self.userId ? userById.get(self.userId) : null;
-    const memberCode = userRec?.role === 'super_admin'
-        ? 'GHS-SUP-001'
-        : `GHS-${String(userRec?.id || self.userId || self.id || '').slice(0, 4).toUpperCase()}`;
+    const memberCode = `GHS-${String(userRec?.id || self.userId || self.id || '').slice(0, 4).toUpperCase()}`;
     const missing = [];
     if (!String(self.photoUrl || '').trim())
         missing.push(isHi ? 'प्रोफ़ाइल फ़ोटो' : 'Profile Photo');
