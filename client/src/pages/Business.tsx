@@ -403,24 +403,19 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
 
               return (
             <div key={b.id} className="bg-white/90 backdrop-blur-xl rounded-[22px] border border-slate-200/80 shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] p-3.5 space-y-2.5 hover:border-emerald-400 transition-all">
-              {/* Header: Apple Squircle Monogram + Title + Share/Menu */}
+              {/* Header: Firm Title + Badges + Share/Menu */}
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-slate-900 via-slate-800 to-slate-700 text-amber-300 font-black text-sm flex items-center justify-center shadow-xs shrink-0 select-none">
-                    <span>{b.title.trim().charAt(0) || '🏪'}</span>
-                    {b.verified && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 fill-white absolute -bottom-1 -right-1 rounded-full" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
-                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
+                  <div className="flex items-center gap-1.5 flex-wrap mt-1">
                       {b.jointType === 'family' && (
                         <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                          <Users className="w-2.5 h-2.5 text-amber-700" />{isHi ? 'संयुक्त परिवार उद्यम' : 'Family Enterprise'}
+                          {b.verified && <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />}<Users className="w-2.5 h-2.5 text-amber-700" />{isHi ? 'संयुक्त परिवार उद्यम' : 'Family Enterprise'}
                         </span>
                       )}
                       {b.jointType === 'partnership' && (
                         <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                          🤝 {isHi ? `संयुक्त साझेदारी (${b.owners.length} साझेदार)` : `Joint Partnership (${b.owners.length})`}
+                          {b.verified && <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />}🤝 {isHi ? `संयुक्त साझेदारी (${b.owners.length} साझेदार)` : `Joint Partnership (${b.owners.length})`}
                         </span>
                       )}
                       {!b.jointType && (
@@ -433,7 +428,6 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
                           🏪 {b.branchCount} {isHi ? 'व्यवसाय' : 'Firms'}
                         </button>
                       )}
-                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
