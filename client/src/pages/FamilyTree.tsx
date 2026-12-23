@@ -37,8 +37,17 @@ const ScrollableGenGroup: React.FC<{
   language, highlight = false, children, innerClassName = 'px-2',
 }) => {
   const rowRef = useRef<HTMLDivElement>(null);
+  const siblingsSectionRef = useRef<HTMLDivElement>(null);
   const showScrollHint = count >= 3;
   const scrollRow = (dir: -1 | 1) => rowRef.current?.scrollBy({ left: dir * 200, behavior: 'smooth' });
+
+  useEffect(() => {
+    if (!showSiblings) return;
+    const timer = setTimeout(() => {
+      siblingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [showSiblings]);
 
   return (
     <div className="flex flex-col items-center w-full">
@@ -94,7 +103,7 @@ const ScrollableGenGroup: React.FC<{
         </div>
       </div>
       {showSiblings && siblingCards && (
-        <div className="w-full flex flex-col items-center mt-2.5">
+        <div ref={siblingsSectionRef} className="w-full flex flex-col items-center mt-2.5 pb-4 scroll-mb-28">
           <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mb-1.5">
             {language === 'hi'
               ? `पीढ़ी ${gen} • भाई-बहन (${siblings.length})${siblings.length >= 3 ? ' • दाएँ स्वाइप →' : ''}`
@@ -230,7 +239,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
     : [];
 
   return (
-    <div className="relative min-h-[calc(100vh-140px)] pb-32 max-w-4xl mx-auto flex flex-col justify-between">
+    <div className="relative min-h-[calc(100vh-140px)] pb-36 max-w-4xl mx-auto flex flex-col justify-between">
       {/* [GSA-FAM-F-PG-02: Unified Compact Control Header] */}
       <div className="flex items-center justify-between py-2 px-2.5 sm:px-3 mb-2 backdrop-blur-md bg-white/75 rounded-2xl border border-slate-200/70 shadow-xs gap-2">
         <div className="flex items-center gap-2 min-w-0">
