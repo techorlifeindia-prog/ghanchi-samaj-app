@@ -36,7 +36,7 @@ export function MainAppContent() {
       if (saved && ['home', 'family', 'directory', 'matrimony', 'business', 'profile', 'admin'].includes(saved)) {
         return saved;
       }
-    } catch (e) {}
+    } catch (e) { }
     return 'home';
   };
 
@@ -55,7 +55,7 @@ export function MainAppContent() {
   }, []);
 
   useEffect(() => {
-    fetchMasterLocations().catch(() => {});
+    fetchMasterLocations().catch(() => { });
     if (isLoggedIn) {
       prefetchCommunityMembers();
       prefetchBusinesses();
@@ -106,7 +106,7 @@ export function MainAppContent() {
   });
   const setIsAIOpen = (open: boolean) => {
     setIsAIOpenState(open);
-    try { sessionStorage.setItem('gsa_ai_open', open ? '1' : '0'); } catch {}
+    try { sessionStorage.setItem('gsa_ai_open', open ? '1' : '0'); } catch { }
   };
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginDefaultTab, setLoginDefaultTab] = useState<'email' | 'whatsapp' | 'admin'>('email');
@@ -114,7 +114,7 @@ export function MainAppContent() {
     try {
       const p = new URLSearchParams(window.location.search);
       return p.get('qr') === 'id' && p.get('mid') ? p.get('mid') : null;
-    } catch {}
+    } catch { }
     return null;
   });
 
@@ -124,7 +124,7 @@ export function MainAppContent() {
       if (window.location.search.includes('qr=id')) {
         window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash || ''}`);
       }
-    } catch {}
+    } catch { }
   };
 
   const { showToast } = useToast();
@@ -171,14 +171,14 @@ export function MainAppContent() {
 
   return (
     <div className={`min-h-screen bg-slate-100 text-slate-900 flex flex-col ${activeTab === 'admin' ? 'pb-2' : 'pb-20'} lg:pb-0 selection:bg-amber-400 selection:text-slate-950 font-sans`}>
-      <Navbar 
-        activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
-        openAIBot={() => setIsAIOpen(true)} 
+      <Navbar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        openAIBot={() => setIsAIOpen(true)}
         openLoginModal={handleOpenLoginModal}
       />
 
-      <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 ${activeTab === 'admin' ? 'pt-[calc(0.375rem+env(safe-area-inset-top,0px))] lg:pt-1.5 pb-2' : 'py-3 pb-28'} lg:pb-10`}>
+      <main className={`flex-1 max-w-7xl w-full mx-auto px-0.5 sm:px-3 ${activeTab === 'admin' ? 'pt-[calc(0.375rem+env(safe-area-inset-top,0px))] lg:pt-1.5 pb-2' : 'py-3 pb-28'} lg:pb-10`}>
         {activeTab === 'home' && (
           <Home
             setActiveTab={setActiveTab}
@@ -220,15 +220,15 @@ export function MainAppContent() {
       {/* Floating Smart AI Bot (WhatsApp Engine Style) */}
       <FloatingAIBot onClick={() => setIsAIOpen(true)} />
 
-      <AIAssistantModal 
-        isOpen={isAIOpen} 
-        onClose={() => setIsAIOpen(false)} 
-        onUpdateStatus={handleUpdateStatus} 
+      <AIAssistantModal
+        isOpen={isAIOpen}
+        onClose={() => setIsAIOpen(false)}
+        onUpdateStatus={handleUpdateStatus}
       />
 
-      <LoginModal 
-        isOpen={isLoginOpen} 
-        onClose={() => setIsLoginOpen(false)} 
+      <LoginModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
         defaultTab={loginDefaultTab}
       />
       {scannedPassMid && <VerifiedIdPassModal memberIdentifier={scannedPassMid} onClose={closeScannedPass} />}
