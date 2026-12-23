@@ -7,6 +7,7 @@ exports.isSameFatherSkeleton = isSameFatherSkeleton;
 exports.isSameMemberIdentity = isSameMemberIdentity;
 exports.prepareBilingualQuery = prepareBilingualQuery;
 exports.scoreBilingualText = scoreBilingualText;
+exports.stripGotraFromName = stripGotraFromName;
 exports.scoreBilingualFields = scoreBilingualFields;
 exports.GHANCHI_GOTRAS = [
     "बोराणा (Borana)",
@@ -141,6 +142,41 @@ function scoreBilingualText(pq, fieldVal) {
     if (pq.qStemSkel.length >= 2 && (fSkel === pq.qStemSkel || (pq.qStemSkel.length >= 3 && fSkel.startsWith(pq.qStemSkel))))
         return 1;
     return 0;
+}
+const GOTRA_STRIP_SET = (() => {
+    const s = new Set([
+        'bhati', 'bhatti', 'भाटी', 'rathore', 'rathor', 'राठौड़', 'राठौर',
+        'chauhan', 'chouhan', 'चौहान', 'solanki', 'solanky', 'सोलंकी',
+        'parmar', 'परमार', 'panwar', 'पंवार', 'borana', 'बोराणा',
+        'gehlot', 'गहलोत', 'deora', 'devda', 'देवड़ा', 'sankhla', 'सांखला',
+        'parihar', 'pratihar', 'परिहार', 'प्रतिहार', 'tank', 'taak', 'टांक', 'टाक',
+        'dayma', 'दायमा', 'songara', 'सोनगरा', 'khandelwal', 'खंडेलवाल',
+        'katariya', 'काटारिया', 'bhatiwal', 'भाटीवाल', 'goyal', 'गोयल', 'kag', 'काग',
+    ]);
+    for (const g of exports.GHANCHI_GOTRAS) {
+        for (const part of g.replace(/[()]/g, ' ').split(/\s+/)) {
+            if (part.trim().length >= 2)
+                s.add(part.trim().toLowerCase());
+        }
+    }
+    return s;
+})();
+function stripGotraFromName(rawName, extraGotras) {
+    const clean = (rawName || '').replace(/\s+/g, ' ').trim();
+    if (!clean)
+        return '';
+    const tokens = clean.split(' ');
+    if (tokens.length <= 1)
+        return clean;
+    const extras = new Set(GOTRA_STRIP_SET);
+    for (const eg of extraGotras || []) {
+        for (const part of String(eg || '').replace(/[()]/g, ' ').split(/\s+/)) {
+            if (part.trim().length >= 2)
+                extras.add(part.trim().toLowerCase());
+        }
+    }
+    const filtered = tokens.filter((w) => !extras.has(w.replace(/[(),.]/g, '').toLowerCase()));
+    return (filtered.length > 0 ? filtered.join(' ') : clean).replace(/[,.\s]+$/, '').trim();
 }
 function scoreBilingualFields(pq, groups) {
     const maxOf = (arr) => {

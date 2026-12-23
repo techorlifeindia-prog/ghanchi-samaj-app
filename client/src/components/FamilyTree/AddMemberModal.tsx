@@ -10,6 +10,7 @@ import {
 } from '../../types/family';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { GOTRA_OPTIONS, toCanonicalGotra, formatGotra, formatVillage } from '../../data/locationGotraData';
+import { stripGotraFromName } from '@shared/types';
 import { VillageInput } from '../common/LocationDatalists';
 import { SpousePickerFlow } from './SpousePickerFlow';
 
@@ -208,10 +209,12 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
     const gender: 'M' | 'F' = isFirstMember ? selfGender : selectedRelMeta?.gender || 'M';
     const effectiveAge = calculateAgeFromDob(dob) ?? (age ? parseInt(age, 10) : undefined);
 
+    const cleanName = stripGotraFromName(name, [gotra]);
+    const cleanFather = stripGotraFromName(fatherName, [gotra]);
     const newMember: FamilyMember = {
       id: isFirstMember ? 'c1' : Date.now().toString(),
-      nameHi: name,
-      nameEn: name,
+      nameHi: cleanName,
+      nameEn: cleanName,
       roleHi: isFirstMember ? 'मुखिया' : (selectedRelMeta?.roleHi || 'सदस्य'),
       roleEn: isFirstMember ? 'Head' : (selectedRelMeta?.roleEn || 'Member'),
       parentId: isFirstMember ? null : focusId,
@@ -219,7 +222,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
       gender,
       detailsHi: mobile ? `📞 ${mobile}` : undefined,
       detailsEn: mobile ? `📞 ${mobile}` : undefined,
-      fatherName,
+      fatherName: cleanFather,
       gotra: gotra || 'Not Specified',
       village: village.trim() || resolvedVillage || undefined,
       phone: mobile,

@@ -212,6 +212,39 @@ export function scoreBilingualText(pq: PreparedBilingualQuery, fieldVal?: string
   return 0;
 }
 
+const GOTRA_STRIP_SET: Set<string> = (() => {
+  const s = new Set<string>([
+    'bhati', 'bhatti', 'भाटी', 'rathore', 'rathor', 'राठौड़', 'राठौर',
+    'chauhan', 'chouhan', 'चौहान', 'solanki', 'solanky', 'सोलंकी',
+    'parmar', 'परमार', 'panwar', 'पंवार', 'borana', 'बोराणा',
+    'gehlot', 'गहलोत', 'deora', 'devda', 'देवड़ा', 'sankhla', 'सांखला',
+    'parihar', 'pratihar', 'परिहार', 'प्रतिहार', 'tank', 'taak', 'टांक', 'टाक',
+    'dayma', 'दायमा', 'songara', 'सोनगरा', 'khandelwal', 'खंडेलवाल',
+    'katariya', 'काटारिया', 'bhatiwal', 'भाटीवाल', 'goyal', 'गोयल', 'kag', 'काग',
+  ]);
+  for (const g of GHANCHI_GOTRAS) {
+    for (const part of g.replace(/[()]/g, ' ').split(/\s+/)) {
+      if (part.trim().length >= 2) s.add(part.trim().toLowerCase());
+    }
+  }
+  return s;
+})();
+
+export function stripGotraFromName(rawName?: string | null, extraGotras?: Array<string | null | undefined>): string {
+  const clean = (rawName || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const tokens = clean.split(' ');
+  if (tokens.length <= 1) return clean;
+  const extras = new Set(GOTRA_STRIP_SET);
+  for (const eg of extraGotras || []) {
+    for (const part of String(eg || '').replace(/[()]/g, ' ').split(/\s+/)) {
+      if (part.trim().length >= 2) extras.add(part.trim().toLowerCase());
+    }
+  }
+  const filtered = tokens.filter((w) => !extras.has(w.replace(/[(),.]/g, '').toLowerCase()));
+  return (filtered.length > 0 ? filtered.join(' ') : clean).replace(/[,.\s]+$/, '').trim();
+}
+
 export function scoreBilingualFields(
   pq: PreparedBilingualQuery,
   groups: { primary?: Array<string | null | undefined>; secondary?: Array<string | null | undefined>; meta?: Array<string | null | undefined> }

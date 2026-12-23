@@ -13,6 +13,7 @@ import {
 import { compressImageFile } from '../../utils/imageCompressor';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { GOTRA_OPTIONS, toCanonicalGotra, formatGotra, formatVillage } from '../../data/locationGotraData';
+import { stripGotraFromName } from '@shared/types';
 import { VillageInput } from '../common/LocationDatalists';
 import { getCascadeGotraIds } from '../../utils/familyTreeGraph';
 import { SpousePickerFlow } from './SpousePickerFlow';
@@ -49,8 +50,8 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   const { confirmAction } = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [name, setName] = useState(member?.nameHi || member?.nameEn || '');
-  const [fatherName, setFatherName] = useState(member?.fatherName || '');
+  const [name, setName] = useState(() => stripGotraFromName(member?.nameHi || member?.nameEn || '', [member?.gotra]));
+  const [fatherName, setFatherName] = useState(() => stripGotraFromName(member?.fatherName || '', [member?.gotra]));
   const [gotra, setGotra] = useState(() => toCanonicalGotra(member?.gotra));
   const [isGotraUnlocked, setIsGotraUnlocked] = useState(() => !toCanonicalGotra(member?.gotra));
   const [village, setVillage] = useState((member?.village || '').trim());
@@ -75,8 +76,8 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     const calcAge = calculateAgeFromDob(member.dob);
     const canonical = toCanonicalGotra(member.gotra);
     const savedV = (member.village || '').trim();
-    setName(member.nameHi || member.nameEn || '');
-    setFatherName(member.fatherName || '');
+    setName(stripGotraFromName(member.nameHi || member.nameEn || '', [member.gotra]));
+    setFatherName(stripGotraFromName(member.fatherName || '', [member.gotra]));
     setGotra(canonical); setIsGotraUnlocked(!canonical);
     setVillage(savedV); setIsVillageUnlocked(!savedV);
     setMobile(member.phone || '');
@@ -164,8 +165,10 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     const inferredGender: 'M' | 'F' = roleMeta?.gender ?? member.gender;
     const nextVillage = village.trim();
 
+    const cleanName = stripGotraFromName(name, [gotra, member.gotra]);
+    const cleanFather = stripGotraFromName(fatherName, [gotra, member.gotra]);
     const updated: FamilyMember = {
-      ...member, gender: inferredGender, nameHi: name, nameEn: name, fatherName: fatherName || undefined,
+      ...member, gender: inferredGender, nameHi: cleanName, nameEn: cleanName, fatherName: cleanFather || undefined,
       gotra: gotra || member.gotra, village: nextVillage || undefined, phone: mobile || undefined,
       dob: dob || undefined, age: effectiveAge, roleHi, roleEn: roleMeta?.roleEn || roleEn,
       statusHi: meta.hi, statusEn: meta.en, statusColor: meta.color, avatarUrl: photoUrl || member.avatarUrl,
@@ -183,7 +186,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, role) },
         body: JSON.stringify({
-          name, gender: inferredGender, fatherName, gotra: gotra || undefined, village: nextVillage || undefined,
+          name: cleanName, gender: inferredGender, fatherName: cleanFather, gotra: gotra || undefined, village: nextVillage || undefined,
           cascadeMemberIds, cascadeGotra: gotraChanged, cascadeVillage: villageChanged,
           phone: mobile, dob: dob || null, age: effectiveAge ?? null, avatarUrl: photoUrl, maritalStatus: status,
         }),

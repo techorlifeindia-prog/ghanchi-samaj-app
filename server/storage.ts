@@ -1,6 +1,6 @@
 // [GSA-SRV-B-STORAGE: Core Community Storage Facade (Family Tree, Directory & Matrimony)]
 import { memberProfiles, matrimonialProfiles, users, verificationVouches, memberBusinesses } from '../shared/schema';
-import { MaritalStatus } from '../shared/types';
+import { MaritalStatus, stripGotraFromName } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, inArray } from 'drizzle-orm';
 import { AdminKycStorage, isUuid, cleanPhoneNum, isSameMemberIdentity } from './adminKycStorage';
@@ -289,7 +289,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           const [createdFather] = await db
             .insert(memberProfiles)
             .values({
-              fullName: memberData.fatherName.trim(),
+              fullName: stripGotraFromName(memberData.fatherName, [gotra]),
               gender: 'M',
               paternalGotra: gotra,
               nativeVillage: village,
@@ -335,14 +335,14 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         .insert(memberProfiles)
         .values({
           ...(selfUserId ? { userId: selfUserId } : {}),
-          fullName: memberData.nameEn || 'Unknown',
+          fullName: stripGotraFromName(memberData.nameEn, [gotra]) || 'Unknown',
           gender: memberData.gender || 'M',
           dob: memberData.dob || null,
           age: parsedAge && !Number.isNaN(parsedAge) ? parsedAge : null,
           paternalGotra: gotra,
           nativeVillage: village,
           nativeDistrict: district,
-          fatherName: memberData.fatherName || null,
+          fatherName: memberData.fatherName ? stripGotraFromName(memberData.fatherName, [gotra]) : null,
           parentId: targetParentId,
           spouseId: memberData.spouseId || null,
         })
@@ -408,10 +408,10 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
   async updateFamilyMember(id: string, data: any): Promise<any> {
     try {
       const updateData: any = {};
-      if (data.name) updateData.fullName = data.name;
-      if (data.nameEn) updateData.fullName = data.nameEn;
-      if (data.nameHi) updateData.fullName = data.nameHi;
-      if (data.fatherName !== undefined) updateData.fatherName = data.fatherName;
+      if (data.name) updateData.fullName = stripGotraFromName(data.name, [data.gotra]);
+      if (data.nameEn) updateData.fullName = stripGotraFromName(data.nameEn, [data.gotra]);
+      if (data.nameHi) updateData.fullName = stripGotraFromName(data.nameHi, [data.gotra]);
+      if (data.fatherName !== undefined) updateData.fatherName = data.fatherName ? stripGotraFromName(data.fatherName, [data.gotra]) : data.fatherName;
       if (data.gotra !== undefined) updateData.paternalGotra = data.gotra || null;
       if (data.village !== undefined) updateData.nativeVillage = data.village || null;
       if (data.district !== undefined) updateData.nativeDistrict = data.district || null;
@@ -748,8 +748,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             .set({
               dob: data.dob || existingMember.dob || null,
               age: parseInt(data.age) || existingMember.age || 25,
-              fatherName: data.fatherName || existingMember.fatherName || null,
-              motherName: data.motherName || existingMember.motherName || null,
+              fatherName: data.fatherName ? stripGotraFromName(data.fatherName, [data.gotra]) : (existingMember.fatherName || null),
+              motherName: data.motherName ? stripGotraFromName(data.motherName, [data.gotra, data.nanihal]) : (existingMember.motherName || null),
               paternalGotra: data.gotra || existingMember.paternalGotra || 'भाटी',
               nanihalGotra: data.nanihal || existingMember.nanihalGotra || null,
               currentCity: data.city || existingMember.currentCity || null,
@@ -769,14 +769,14 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         const [newMember] = await db
           .insert(memberProfiles)
           .values({
-            fullName: data.name,
+            fullName: stripGotraFromName(data.name, [data.gotra]),
             gender: data.gender || 'male',
             dob: data.dob || null,
             age: parseInt(data.age) || 25,
             paternalGotra: data.gotra || 'भाटी',
             nanihalGotra: data.nanihal || '',
-            fatherName: data.fatherName || '',
-            motherName: data.motherName || '',
+            fatherName: stripGotraFromName(data.fatherName, [data.gotra]),
+            motherName: stripGotraFromName(data.motherName, [data.gotra, data.nanihal]),
             currentCity: data.city || '',
             nativeVillage: data.village || '',
             educationQualification: data.education || '',

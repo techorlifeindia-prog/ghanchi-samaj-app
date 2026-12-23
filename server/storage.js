@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.storage = exports.DatabaseStorage = void 0;
 // [GSA-SRV-B-STORAGE: Core Community Storage Facade (Family Tree, Directory & Matrimony)]
 const schema_1 = require("../shared/schema");
+const types_1 = require("../shared/types");
 const db_1 = require("./db");
 const drizzle_orm_1 = require("drizzle-orm");
 const adminKycStorage_1 = require("./adminKycStorage");
@@ -252,7 +253,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     const [createdFather] = await db_1.db
                         .insert(schema_1.memberProfiles)
                         .values({
-                        fullName: memberData.fatherName.trim(),
+                        fullName: (0, types_1.stripGotraFromName)(memberData.fatherName, [gotra]),
                         gender: 'M',
                         paternalGotra: gotra,
                         nativeVillage: village,
@@ -296,14 +297,14 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .insert(schema_1.memberProfiles)
                 .values({
                 ...(selfUserId ? { userId: selfUserId } : {}),
-                fullName: memberData.nameEn || 'Unknown',
+                fullName: (0, types_1.stripGotraFromName)(memberData.nameEn, [gotra]) || 'Unknown',
                 gender: memberData.gender || 'M',
                 dob: memberData.dob || null,
                 age: parsedAge && !Number.isNaN(parsedAge) ? parsedAge : null,
                 paternalGotra: gotra,
                 nativeVillage: village,
                 nativeDistrict: district,
-                fatherName: memberData.fatherName || null,
+                fatherName: memberData.fatherName ? (0, types_1.stripGotraFromName)(memberData.fatherName, [gotra]) : null,
                 parentId: targetParentId,
                 spouseId: memberData.spouseId || null,
             })
@@ -367,13 +368,13 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
         try {
             const updateData = {};
             if (data.name)
-                updateData.fullName = data.name;
+                updateData.fullName = (0, types_1.stripGotraFromName)(data.name, [data.gotra]);
             if (data.nameEn)
-                updateData.fullName = data.nameEn;
+                updateData.fullName = (0, types_1.stripGotraFromName)(data.nameEn, [data.gotra]);
             if (data.nameHi)
-                updateData.fullName = data.nameHi;
+                updateData.fullName = (0, types_1.stripGotraFromName)(data.nameHi, [data.gotra]);
             if (data.fatherName !== undefined)
-                updateData.fatherName = data.fatherName;
+                updateData.fatherName = data.fatherName ? (0, types_1.stripGotraFromName)(data.fatherName, [data.gotra]) : data.fatherName;
             if (data.gotra !== undefined)
                 updateData.paternalGotra = data.gotra || null;
             if (data.village !== undefined)
@@ -721,8 +722,8 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                         .set({
                         dob: data.dob || existingMember.dob || null,
                         age: parseInt(data.age) || existingMember.age || 25,
-                        fatherName: data.fatherName || existingMember.fatherName || null,
-                        motherName: data.motherName || existingMember.motherName || null,
+                        fatherName: data.fatherName ? (0, types_1.stripGotraFromName)(data.fatherName, [data.gotra]) : (existingMember.fatherName || null),
+                        motherName: data.motherName ? (0, types_1.stripGotraFromName)(data.motherName, [data.gotra, data.nanihal]) : (existingMember.motherName || null),
                         paternalGotra: data.gotra || existingMember.paternalGotra || 'भाटी',
                         nanihalGotra: data.nanihal || existingMember.nanihalGotra || null,
                         currentCity: data.city || existingMember.currentCity || null,
@@ -742,14 +743,14 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 const [newMember] = await db_1.db
                     .insert(schema_1.memberProfiles)
                     .values({
-                    fullName: data.name,
+                    fullName: (0, types_1.stripGotraFromName)(data.name, [data.gotra]),
                     gender: data.gender || 'male',
                     dob: data.dob || null,
                     age: parseInt(data.age) || 25,
                     paternalGotra: data.gotra || 'भाटी',
                     nanihalGotra: data.nanihal || '',
-                    fatherName: data.fatherName || '',
-                    motherName: data.motherName || '',
+                    fatherName: (0, types_1.stripGotraFromName)(data.fatherName, [data.gotra]),
+                    motherName: (0, types_1.stripGotraFromName)(data.motherName, [data.gotra, data.nanihal]),
                     currentCity: data.city || '',
                     nativeVillage: data.village || '',
                     educationQualification: data.education || '',

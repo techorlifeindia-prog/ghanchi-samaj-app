@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { UserCheck, X, Save, Camera, Upload, Trash2 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
-import { GOTRA_OPTIONS, capitalizeWords, formatGotra, formatVillage, formatDistrict, formatNameWithGotra } from '../../data/locationGotraData';
+import { GOTRA_OPTIONS, capitalizeWords, formatGotra, formatVillage, formatDistrict } from '../../data/locationGotraData';
+import { stripGotraFromName } from '@shared/types';
 import { LocationDatalists } from '../common/LocationDatalists';
 import { compressImageFile } from '../../utils/imageCompressor';
 
@@ -90,12 +91,8 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
     if (isOpen) {
       const rawName = initialData?.name || '';
       const rawGotra = initialData?.gotra || '';
-      const formattedName = rawName && rawGotra
-        ? formatNameWithGotra(rawName, rawGotra, language)
-        : rawName;
-
-      setName(formattedName);
-      setGuardianName(initialData?.guardianName || '');
+      setName(stripGotraFromName(rawName, [rawGotra]));
+      setGuardianName(stripGotraFromName(initialData?.guardianName || '', [rawGotra]));
       setGotra(rawGotra ? formatGotra(rawGotra, language) : '');
       setMotherGotra(initialData?.motherGotra ? formatGotra(initialData.motherGotra, language) : '');
       setVillage(initialData?.village ? formatVillage(initialData.village, language) : '');
@@ -128,12 +125,12 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
     });
     if (!confirmed) return;
 
-    const finalName = formatNameWithGotra(name.trim(), gotra, language);
+    const finalName = stripGotraFromName(name.trim(), [gotra]);
 
     onSave({
       id: initialData?.id || 'm_' + Date.now(),
       name: finalName,
-      guardianName,
+      guardianName: stripGotraFromName(guardianName, [gotra]),
       gotra: formatGotra(gotra, 'en'),
       motherGotra: formatGotra(motherGotra, 'en'),
       village,
@@ -273,7 +270,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 labelHi: 'निज गोत्र', labelEn: 'Paternal Gotra', emptyHi: '-- गोत्र चुनें --', emptyEn: '-- Select Gotra --',
                 val: gotra, onChange: (val: string) => {
                   setGotra(val);
-                  if (name.trim()) setName(formatNameWithGotra(name.trim(), val, language));
+                  if (name.trim()) setName(stripGotraFromName(name.trim(), [val]));
                 },
               },
               {

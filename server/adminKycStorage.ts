@@ -1,6 +1,6 @@
 // [GSA-ADM-B-STORAGE: Admin Member Management, KYC & Peer Vouch Storage]
 import { memberProfiles, kycVerifications, users, verificationVouches, announcements, memberBusinesses } from '../shared/schema';
-import { isSameMemberIdentity, isSameFatherSkeleton, toBilingualConsonantSkeleton } from '../shared/types';
+import { isSameMemberIdentity, isSameFatherSkeleton, toBilingualConsonantSkeleton, stripGotraFromName } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, desc } from 'drizzle-orm';
 
@@ -212,7 +212,7 @@ export class AdminKycStorage {
       }
 
       const updateData: any = {};
-      if (data.name) updateData.fullName = data.name;
+      if (data.name) updateData.fullName = stripGotraFromName(data.name, [data.gotra]);
       if (data.gender) updateData.gender = data.gender;
       if (data.dob !== undefined) updateData.dob = data.dob || null;
       if (data.age !== undefined) {
@@ -220,7 +220,7 @@ export class AdminKycStorage {
         updateData.age = !Number.isNaN(parsedAge) && parsedAge > 0 ? parsedAge : null;
       }
       if (data.bloodGroup !== undefined) updateData.bloodGroup = data.bloodGroup || null;
-      if (data.guardianName !== undefined) updateData.fatherName = stripGuardianPrefix(data.guardianName);
+      if (data.guardianName !== undefined) updateData.fatherName = stripGotraFromName(stripGuardianPrefix(data.guardianName), [data.gotra]);
       if (data.gotra) updateData.paternalGotra = data.gotra;
       if (data.motherGotra !== undefined) updateData.nanihalGotra = data.motherGotra;
       if (data.village !== undefined) updateData.nativeVillage = data.village;
@@ -335,13 +335,14 @@ export class AdminKycStorage {
       }
 
       const parsedBulkAge = data.age !== undefined ? parseInt(String(data.age), 10) : NaN;
+      const cleanMemberName = stripGotraFromName(data.name, [data.gotra]);
       const profileFields: any = {
-        fullName: data.name,
+        fullName: cleanMemberName,
         gender: data.gender || (data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M'),
         dob: data.dob || null,
         ...(!Number.isNaN(parsedBulkAge) && parsedBulkAge > 0 ? { age: parsedBulkAge } : {}),
         bloodGroup: data.bloodGroup || null,
-        fatherName: stripGuardianPrefix(data.guardianName),
+        fatherName: stripGotraFromName(stripGuardianPrefix(data.guardianName), [data.gotra]),
         ...(isUuid(data.parentId) ? { parentId: data.parentId } : {}),
         paternalGotra: data.gotra || 'Borana',
         nanihalGotra: data.motherGotra || '',

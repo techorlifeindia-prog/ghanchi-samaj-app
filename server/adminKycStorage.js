@@ -212,7 +212,7 @@ class AdminKycStorage {
             }
             const updateData = {};
             if (data.name)
-                updateData.fullName = data.name;
+                updateData.fullName = (0, types_1.stripGotraFromName)(data.name, [data.gotra]);
             if (data.gender)
                 updateData.gender = data.gender;
             if (data.dob !== undefined)
@@ -224,7 +224,7 @@ class AdminKycStorage {
             if (data.bloodGroup !== undefined)
                 updateData.bloodGroup = data.bloodGroup || null;
             if (data.guardianName !== undefined)
-                updateData.fatherName = stripGuardianPrefix(data.guardianName);
+                updateData.fatherName = (0, types_1.stripGotraFromName)(stripGuardianPrefix(data.guardianName), [data.gotra]);
             if (data.gotra)
                 updateData.paternalGotra = data.gotra;
             if (data.motherGotra !== undefined)
@@ -349,13 +349,14 @@ class AdminKycStorage {
                 userRecord = newUser;
             }
             const parsedBulkAge = data.age !== undefined ? parseInt(String(data.age), 10) : NaN;
+            const cleanMemberName = (0, types_1.stripGotraFromName)(data.name, [data.gotra]);
             const profileFields = {
-                fullName: data.name,
+                fullName: cleanMemberName,
                 gender: data.gender || (data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M'),
                 dob: data.dob || null,
                 ...(!Number.isNaN(parsedBulkAge) && parsedBulkAge > 0 ? { age: parsedBulkAge } : {}),
                 bloodGroup: data.bloodGroup || null,
-                fatherName: stripGuardianPrefix(data.guardianName),
+                fatherName: (0, types_1.stripGotraFromName)(stripGuardianPrefix(data.guardianName), [data.gotra]),
                 ...((0, exports.isUuid)(data.parentId) ? { parentId: data.parentId } : {}),
                 paternalGotra: data.gotra || 'Borana',
                 nanihalGotra: data.motherGotra || '',
