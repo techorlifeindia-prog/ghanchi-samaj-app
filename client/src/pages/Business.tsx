@@ -1,7 +1,7 @@
 // [GSA-BIZ-F-PG: Community Business Directory Page Connected to Live Member DB]
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, ChevronDown, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Users, Edit3, Trash2 } from 'lucide-react';
+import { Briefcase, ChevronDown, MapPin, Phone, Plus, Store, X, CheckCircle2, Search, ShieldCheck, MessageCircle, User, Users, Edit3, Trash2, Share2, Navigation } from 'lucide-react';
 import { prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
@@ -313,6 +313,24 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
     }
   };
 
+  const shareBusiness = (b: BusinessItem, ownerSummary: string) => {
+    const text = `🏪 *${b.title}*\n👤 ${ownerSummary}${b.placeLabel ? `\n📍 ${b.placeLabel}` : ''}${b.phone ? `\n📞 ${b.phone}` : ''}\n— ${isHi ? 'श्री क्षत्रिय घाँची समाज निर्देशिका' : 'Kshatriya Ghanchi Samaj'}`;
+    if (navigator.share) return navigator.share({ title: b.title, text }).catch(() => {});
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
+  };
+
+  const renderCallWa = (phoneNum: string, mapQuery?: string) => (
+    <div className="flex items-center gap-1.5 shrink-0">
+      {mapQuery && (
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`} target="_blank" rel="noreferrer" title={isHi ? 'मैप देखें' : 'Open Map'} className="p-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 transition-colors">
+          <Navigation className="w-3 h-3" />
+        </a>
+      )}
+      <a href={`tel:${phoneNum}`} className="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-extrabold flex items-center gap-1 transition-colors"><Phone className="w-3 h-3" /><span>{isHi ? 'कॉल' : 'Call'}</span></a>
+      <a href={`https://wa.me/91${phoneNum}`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-extrabold flex items-center gap-1 transition-colors"><MessageCircle className="w-3 h-3" /><span>WhatsApp</span></a>
+    </div>
+  );
+
   const inputCls = 'w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500';
   const fields: Array<{ key: keyof typeof form; hi: string; en: string; phHi: string; phEn: string; type?: string; req?: boolean }> = [
     { key: 'title', hi: 'व्यवसाय / फ़र्म का नाम *', en: 'Business / Firm Name *', phHi: 'उदा: बालाजी इंटरप्राइजेज', phEn: 'Ex: Balaji Enterprises', req: true },
@@ -384,107 +402,92 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
                 : b.owner;
 
               return (
-            <div key={b.id} className="ios-glass-card p-4 space-y-2.5 hover:border-emerald-400 transition-all">
+            <div key={b.id} className="bg-white/90 backdrop-blur-xl rounded-[22px] border border-slate-200/80 shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] p-3.5 space-y-2.5 hover:border-emerald-400 transition-all">
+              {/* Header: Apple Squircle Monogram + Title + Share/Menu */}
               <div className="flex items-start justify-between gap-2">
-                <h3 className="font-black text-sm sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
-                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                  {b.jointType === 'family' && (
-                    <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-300 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                      {b.verified && <ShieldCheck className="w-3 h-3 text-emerald-600" />}
-                      <Users className="w-3 h-3 text-amber-700" />
-                      {isHi ? 'संयुक्त परिवार उद्यम' : 'Family Enterprise'}
-                    </span>
-                  )}
-                  {b.jointType === 'partnership' && (
-                    <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                      {b.verified && <ShieldCheck className="w-3 h-3 text-emerald-600" />}
-                      🤝 {isHi ? `संयुक्त साझेदारी (${b.owners.length} साझेदार)` : `Joint Partnership (${b.owners.length})`}
-                    </span>
-                  )}
-                  {b.branchCount > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery(b.rawOwner)}
-                      title={isHi ? 'इस मालिक के सभी व्यवसाय देखें' : 'Show all businesses of this owner'}
-                      className="inline-flex items-center gap-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full transition-colors"
-                    >
-                      🏪 {b.branchCount} {isHi ? 'व्यवसाय' : 'Firms'}
-                    </button>
-                  )}
-                  {!b.jointType && (
-                    <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
-                      {b.verified && <ShieldCheck className="w-3 h-3 text-emerald-600" />}{b.category}
-                    </span>
-                  )}
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-slate-900 via-slate-800 to-slate-700 text-amber-300 font-black text-sm flex items-center justify-center shadow-xs shrink-0 select-none">
+                    <span>{b.title.trim().charAt(0) || '🏪'}</span>
+                    {b.verified && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 fill-white absolute -bottom-1 -right-1 rounded-full" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug">{b.title}</h3>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                      {b.jointType === 'family' && (
+                        <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
+                          <Users className="w-2.5 h-2.5 text-amber-700" />{isHi ? 'संयुक्त परिवार उद्यम' : 'Family Enterprise'}
+                        </span>
+                      )}
+                      {b.jointType === 'partnership' && (
+                        <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
+                          🤝 {isHi ? `संयुक्त साझेदारी (${b.owners.length} साझेदार)` : `Joint Partnership (${b.owners.length})`}
+                        </span>
+                      )}
+                      {!b.jointType && (
+                        <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
+                          {b.verified && <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />}{b.category}
+                        </span>
+                      )}
+                      {b.branchCount > 1 && (
+                        <button type="button" onClick={() => setSearchQuery(b.rawOwner)} title={isHi ? 'इस मालिक के सभी व्यवसाय देखें' : 'Show all businesses of this owner'} className="inline-flex items-center gap-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full transition-colors">
+                          🏪 {b.branchCount} {isHi ? 'व्यवसाय' : 'Firms'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button type="button" onClick={() => shareBusiness(b, ownerSummary)} title={isHi ? 'विज़िटिंग कार्ड शेयर करें' : 'Share Business Card'} className="p-1.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/80 text-slate-600 transition-colors">
+                    <Share2 className="w-3.5 h-3.5" />
+                  </button>
                   {canEdit && (
                     <ActionMenu
                       size="sm"
                       title={isHi ? 'अन्य विकल्प' : 'More actions'}
                       items={[
-                        {
-                          label: isHi ? 'व्यवसाय संपादित करें' : 'Edit Business',
-                          icon: <Edit3 className="w-3.5 h-3.5 text-amber-700" />,
-                          onClick: () => openModal(b),
-                        },
-                        ...(b.isExtraShop
-                          ? [{
-                              label: isHi ? 'व्यवसाय हटाएं' : 'Remove Business',
-                              icon: <Trash2 className="w-3.5 h-3.5" />,
-                              onClick: () => handleDeleteShop(b),
-                              variant: 'danger' as const,
-                            }]
-                          : []),
+                        { label: isHi ? 'व्यवसाय संपादित करें' : 'Edit Business', icon: <Edit3 className="w-3.5 h-3.5 text-amber-700" />, onClick: () => openModal(b) },
+                        ...(b.isExtraShop ? [{ label: isHi ? 'व्यवसाय हटाएं' : 'Remove Business', icon: <Trash2 className="w-3.5 h-3.5" />, onClick: () => handleDeleteShop(b), variant: 'danger' as const }] : []),
                       ]}
                     />
                   )}
                 </div>
               </div>
 
-              <div className="space-y-1 text-xs font-semibold text-slate-700">
+              {/* Frosted Details Strip: Clickable Maps + Owner */}
+              <div className="bg-slate-50/85 border border-slate-100 rounded-2xl px-3 py-2 space-y-1 text-xs font-semibold text-slate-700">
                 {b.placeLabel && (
-                  <p className="flex items-start gap-1.5 text-emerald-800 font-bold">
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.title} ${b.placeLabel}`)}`} target="_blank" rel="noreferrer" className="flex items-start gap-1.5 text-emerald-800 hover:underline font-bold">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>{isHi ? `व्यापार स्थान: ${b.placeLabel}` : `Business Place: ${b.placeLabel}`}</span>
-                  </p>
+                    <span>{b.placeLabel}</span>
+                  </a>
                 )}
-                <p className="flex items-start gap-1.5 text-slate-600 leading-normal">
+                <p className="flex items-start gap-1.5 text-slate-600 leading-snug">
                   <User className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    {b.owners.length > 1 ? (isHi ? 'साझेदार:' : 'Partners:') : (isHi ? 'मालिक:' : 'Owner:')}{' '}
                     <strong className="text-slate-900">{ownerSummary}</strong>
-                    {(b.owners.length === 1 ? b.fatherName : sharedFather) && (
-                      <span className="text-slate-700"> ({isHi ? 'सुपुत्र:' : 'S/o'} {b.owners.length === 1 ? b.fatherName : sharedFather})</span>
-                    )}
+                    {(b.owners.length === 1 ? b.fatherName : sharedFather) && <span className="text-slate-700"> ({isHi ? 'सुपुत्र:' : 'S/o'} {b.owners.length === 1 ? b.fatherName : sharedFather})</span>}
                     {allVillagesSame && b.nativeLabel ? <span className="text-slate-500"> • {b.nativeLabel}</span> : ''}
                   </span>
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+              {/* iPhone Tinted Action Dock */}
+              <div className="space-y-1.5 pt-0.5">
                 {distinctPhones.length > 1 ? (
                   distinctPhones.map((o) => (
                     <div key={o.memberId} className="flex items-center justify-between gap-2 text-xs">
-                      <a href={`tel:${o.phone}`} className="font-mono font-extrabold text-blue-700 hover:underline truncate">
-                        <span className="font-sans text-slate-700 font-bold mr-1">{o.shortName}:</span>
-                        {o.phone.slice(0, 5)}-{o.phone.slice(5)}
+                      <a href={`tel:${o.phone}`} className="font-mono font-extrabold text-slate-800 hover:text-blue-700 truncate">
+                        <span className="font-sans text-slate-600 font-bold mr-1">{o.shortName}:</span>{o.phone.slice(0, 5)}-{o.phone.slice(5)}
                       </a>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <a href={`tel:${o.phone}`} className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold flex items-center gap-1 shadow-2xs">
-                          <Phone className="w-3 h-3" /><span>{isHi ? 'कॉल' : 'Call'}</span>
-                        </a>
-                        <a href={`https://wa.me/91${o.phone}`} target="_blank" rel="noreferrer" className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold flex items-center gap-1 shadow-2xs">
-                          <MessageCircle className="w-3 h-3" /><span>WhatsApp</span>
-                        </a>
-                      </div>
+                      {renderCallWa(o.phone)}
                     </div>
                   ))
                 ) : b.phone ? (
                   <div className="flex items-center justify-between gap-2">
-                    <a href={`tel:${b.phone}`} className="text-xs font-mono font-extrabold text-blue-700 hover:underline flex items-center gap-1">📞 {b.phone.slice(0, 5)}-{b.phone.slice(5)}</a>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <a href={`tel:${b.phone}`} className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"><Phone className="w-3 h-3" /><span>{isHi ? 'कॉल' : 'Call'}</span></a>
-                      <a href={`https://wa.me/91${b.phone}`} target="_blank" rel="noreferrer" className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"><MessageCircle className="w-3 h-3" /><span>WhatsApp</span></a>
-                    </div>
+                    <a href={`tel:${b.phone}`} className="text-xs font-mono font-extrabold text-slate-800 hover:text-blue-700 bg-slate-100/80 px-2.5 py-1 rounded-xl border border-slate-200/70">
+                      {b.phone.slice(0, 5)}-{b.phone.slice(5)}
+                    </a>
+                    {renderCallWa(b.phone, b.placeLabel ? `${b.title} ${b.placeLabel}` : undefined)}
                   </div>
                 ) : <p className="text-[11px] text-slate-400 font-semibold w-full text-center">{isHi ? 'संपर्क नंबर उपलब्ध नहीं' : 'Contact unavailable'}</p>}
               </div>
