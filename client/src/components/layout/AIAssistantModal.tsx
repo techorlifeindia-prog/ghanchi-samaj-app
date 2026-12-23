@@ -172,9 +172,10 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   };
 
   const chips = [
+    ...(role !== 'guest' ? [{ label: isHi ? '👤 मेरी पूरी जानकारी' : '👤 My Profile', cmd: isHi ? 'मेरी पूरी जानकारी बताओ' : 'Show my full profile' }] : []),
     { label: isHi ? '📊 कुल सदस्य कितने हैं?' : '📊 Total Members', cmd: isHi ? 'अभी कितने सदस्य हैं?' : 'How many members?' },
-    { label: isHi ? '💍 उपलब्ध रिश्ते' : '💍 Available Matches', cmd: isHi ? 'कितने रिश्ते उपलब्ध हैं?' : 'Available matrimony profiles?' },
     { label: isHi ? '📢 ताज़ा सूचनाएँ' : '📢 Notices', cmd: isHi ? 'ताज़ा सूचनाएँ बताओ' : 'Latest notices' },
+    { label: isHi ? '💍 उपलब्ध रिश्ते' : '💍 Available Matches', cmd: isHi ? 'कितने रिश्ते उपलब्ध हैं?' : 'Available matrimony profiles?' },
     ...(isAdmin
       ? [{ label: isHi ? '➕ सदस्य जोड़ें' : '➕ Add Member', cmd: isHi ? 'नया सदस्य जोड़ो' : 'Add member' }]
       : role !== 'guest'
@@ -212,14 +213,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
               <X className="w-4.5 h-4.5" />
             </button>
           </div>
-        </div>
-
-        <div className="px-2.5 py-1.5 bg-white/45 border-b border-slate-200/60 flex items-center gap-1.5 overflow-x-auto text-[11px]">
-          {chips.map((c) => (
-            <button key={c.label} onClick={() => handleSend(c.cmd)} className="bg-white hover:bg-slate-50 text-slate-800 px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border border-slate-200 shadow-2xs shrink-0">
-              {c.label}
-            </button>
-          ))}
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
@@ -339,6 +332,16 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
               </div>
             );
           })}
+
+          {messages.length <= 1 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {chips.map((c) => (
+                <button key={c.label} onClick={() => handleSend(c.cmd)} className="bg-white hover:bg-slate-50 text-slate-800 px-3 py-1.5 rounded-full text-[11.5px] font-bold border border-slate-200/90 shadow-2xs transition-colors">
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {isSending && (
             <div className="flex items-center gap-2 text-xs text-slate-500 font-bold px-2">
