@@ -41,7 +41,7 @@ const ScrollableGenGroup: React.FC<{
   const showScrollHint = count >= 3;
   const scrollRow = (dir: -1 | 1) => rowRef.current?.scrollBy({ left: dir * 200, behavior: 'smooth' });
 
-  useEffect(() => { if (showSiblings) siblingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [showSiblings]);
+  useEffect(() => { if (showSiblings) siblingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [showSiblings]);
 
   return (
     <div className="flex flex-col items-center w-full">
@@ -103,9 +103,9 @@ const ScrollableGenGroup: React.FC<{
               ? `पीढ़ी ${gen} • भाई-बहन (${siblings.length})${siblings.length >= 3 ? ' • दाएँ स्वाइप →' : ''}`
               : `Gen ${gen} • Siblings (${siblings.length})${siblings.length >= 3 ? ' • Swipe →' : ''}`}
           </span>
-          <div className={`w-full overflow-x-auto scroll-smooth snap-x snap-mandatory py-1 ${HIDE_SCROLLBAR}`}>
-            <div className="w-max mx-auto flex flex-nowrap items-stretch gap-3 p-2.5 bg-slate-50/90 rounded-2xl border border-dashed border-slate-300 shadow-2xs">
-              {siblingCards}
+          <div className="max-w-full bg-slate-50/90 rounded-2xl border border-dashed border-slate-300 shadow-2xs overflow-hidden">
+            <div className={`overflow-x-auto scroll-smooth snap-x snap-mandatory p-2.5 ${HIDE_SCROLLBAR}`}>
+              <div className="w-max mx-auto flex flex-nowrap items-stretch gap-3">{siblingCards}</div>
             </div>
           </div>
         </div>
