@@ -41,13 +41,7 @@ const ScrollableGenGroup: React.FC<{
   const showScrollHint = count >= 3;
   const scrollRow = (dir: -1 | 1) => rowRef.current?.scrollBy({ left: dir * 200, behavior: 'smooth' });
 
-  useEffect(() => {
-    if (!showSiblings) return;
-    const timer = setTimeout(() => {
-      siblingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [showSiblings]);
+  useEffect(() => { if (showSiblings) siblingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [showSiblings]);
 
   return (
     <div className="flex flex-col items-center w-full">
@@ -153,9 +147,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
     resetToSelf,
   } = useFamilyTree(user, targetMember?.id);
 
-  useEffect(() => {
-    setShowSiblings(false);
-  }, [focusId]);
+  useEffect(() => { setShowSiblings(false); }, [focusId]);
 
   if (isLoading) {
     return (
@@ -203,38 +195,14 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
   };
 
   const isTreeEmpty = !viewData || members.length === 0;
+  const parentCouple = [viewData?.parentNode, viewData?.parentSpouse];
+  const parentFather = parentCouple.find((n) => n?.gender === 'M');
   const genBands = viewData
     ? [
-        {
-          key: 'grandparents',
-          gen: viewData.grandparentNode ? genStats.levels[viewData.grandparentNode.id] || 1 : 1,
-          hi: 'दादा-दादी',
-          en: 'Grandparents',
-          nodes: [viewData.grandparentNode, viewData.grandparentSpouse].filter(Boolean) as FamilyMember[],
-        },
-        {
-          key: 'parents',
-          gen: viewData.parentNode ? genStats.levels[viewData.parentNode.id] || 1 : 1,
-          hi: 'माता-पिता',
-          en: 'Parents',
-          nodes: [viewData.parentNode, viewData.parentSpouse].filter(Boolean) as FamilyMember[],
-        },
-        {
-          key: 'focus',
-          gen: genStats.levels[viewData.focusNode.id] || 1,
-          hi: 'वर्तमान केंद्र',
-          en: 'Current Focus',
-          isFocus: true,
-          nodes: [viewData.focusNode, viewData.focusSpouse].filter(Boolean) as FamilyMember[],
-          siblings: viewData.siblings || [],
-        },
-        {
-          key: 'children',
-          gen: (genStats.levels[viewData.focusNode.id] || 1) + 1,
-          hi: 'संतान',
-          en: 'Children',
-          nodes: viewData.children,
-        },
+        { key: 'grandparents', gen: viewData.grandparentNode ? genStats.levels[viewData.grandparentNode.id] || 1 : 1, hi: 'दादा-दादी', en: 'Grandparents', nodes: [viewData.grandparentNode, viewData.grandparentSpouse].filter(Boolean) as FamilyMember[] },
+        { key: 'parents', gen: viewData.parentNode ? genStats.levels[viewData.parentNode.id] || 1 : 1, hi: 'माता-पिता', en: 'Parents', nodes: parentCouple.filter(Boolean) as FamilyMember[] },
+        { key: 'focus', gen: genStats.levels[viewData.focusNode.id] || 1, hi: 'वर्तमान केंद्र', en: 'Current Focus', isFocus: true, nodes: [viewData.focusNode, viewData.focusSpouse].filter(Boolean) as FamilyMember[], siblings: viewData.siblings || [] },
+        { key: 'children', gen: (genStats.levels[viewData.focusNode.id] || 1) + 1, hi: 'संतान', en: 'Children', nodes: viewData.children },
       ].filter((band) => band.nodes.length > 0 && !(showSiblings && (viewData.siblings?.length ?? 0) > 0 && band.key === 'children'))
     : [];
 
@@ -374,24 +342,13 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
         onClose={() => setIsAddModalOpen(false)}
         focusContext={{
           focusName: (viewData?.focusNode.nameHi || viewData?.focusNode.nameEn || targetMember?.name || '').trim(),
-          focusFatherName:
-            [viewData?.parentNode, viewData?.parentSpouse].find((n) => n?.gender === 'M')?.nameHi ||
-            viewData?.parentNode?.nameHi ||
-            viewData?.focusNode.fatherName ||
-            '',
-          focusFatherGotra:
-            [viewData?.parentNode, viewData?.parentSpouse].find((n) => n?.gender === 'M')?.gotra ||
-            viewData?.parentNode?.gotra ||
-            '',
-          focusFatherVillage:
-            [viewData?.parentNode, viewData?.parentSpouse].find((n) => n?.gender === 'M')?.village ||
-            viewData?.parentNode?.village ||
-            '',
+          focusFatherName: parentFather?.nameHi || viewData?.parentNode?.nameHi || viewData?.focusNode.fatherName || '',
+          focusFatherGotra: parentFather?.gotra || viewData?.parentNode?.gotra || '',
+          focusFatherVillage: parentFather?.village || viewData?.parentNode?.village || '',
           hasParentNode: Boolean(viewData?.parentNode),
-          hasFatherNode: Boolean([viewData?.parentNode, viewData?.parentSpouse].some((n) => n?.gender === 'M')),
-          hasMotherNode: Boolean([viewData?.parentNode, viewData?.parentSpouse].some((n) => n?.gender === 'F')),
-          focusMaleName:
-            [viewData?.focusNode, viewData?.focusSpouse].find((n) => n?.gender === 'M')?.nameHi || '',
+          hasFatherNode: Boolean(parentFather),
+          hasMotherNode: Boolean(parentCouple.some((n) => n?.gender === 'F')),
+          focusMaleName: [viewData?.focusNode, viewData?.focusSpouse].find((n) => n?.gender === 'M')?.nameHi || '',
           focusGender: viewData?.focusNode.gender,
           focusGotra: viewData?.focusNode.gotra,
           focusSpouseGotra: viewData?.focusSpouse?.gotra,
