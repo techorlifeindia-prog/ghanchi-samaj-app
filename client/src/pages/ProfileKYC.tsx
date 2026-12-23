@@ -450,9 +450,16 @@ export const ProfileKYC: React.FC = () => {
                 {t('guarantorLabel')}: {auditInfo.guarantorName} ({auditInfo.guarantorPhone})
               </span>
             </div>
-            <span className="text-[10px] text-emerald-700 font-semibold shrink-0">
-              {auditInfo.verifiedAt ? new Date(auditInfo.verifiedAt).toLocaleDateString() : 'सत्यापित'}
-            </span>
+            <div className="text-right shrink-0 leading-tight">
+              <div className="text-[10px] text-emerald-800 font-bold">
+                {auditInfo.verifiedAt ? new Date(auditInfo.verifiedAt).toLocaleDateString('en-IN') : (language === 'hi' ? 'सत्यापित' : 'Verified')}
+              </div>
+              {auditInfo.verifiedAt && (
+                <div className="text-[9px] text-emerald-600 font-semibold">
+                  {new Date(auditInfo.verifiedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
