@@ -52,6 +52,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   const [inputQuery, setInputQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [micDeniedHint, setMicDeniedHint] = useState(false);
   const [completedCards, setCompletedCards] = useState<Record<string, boolean>>({});
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardDrafts, setCardDrafts] = useState<Record<string, any>>({});
@@ -124,8 +125,30 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     }
   };
 
-  // [GSA-BOT-F-CM-03: Real Web Speech Recognition Voice Input]
+  // [GSA-BOT-F-CM-03: Native Android Speech Bridge + Web Speech API Fallback]
   const toggleMic = () => {
+    const androidSpeech = (window as any).AndroidSpeech;
+    if (androidSpeech?.startListening) {
+      const cbId = `sp_${Date.now()}`;
+      setIsListening(true);
+      setMicDeniedHint(false);
+      (window as any).__gsaResolveSpeech = (id: string, res: { status?: string; text?: string }) => {
+        if (id !== cbId) return;
+        delete (window as any).__gsaResolveSpeech;
+        setIsListening(false);
+        if (res?.status === 'ok' && res.text?.trim()) {
+          handleSend(res.text.trim());
+        } else if (res?.status === 'denied' || res?.status === 'denied_permanent') {
+          setMicDeniedHint(true);
+          showToast(isHi ? 'माइक की अनुमति आवश्यक है — नीचे से अनुमति दें।' : 'Microphone permission required.', 'error');
+        } else if (res?.status === 'unavailable') {
+          showToast(isHi ? 'इस फ़ोन में वॉइस सेवा उपलब्ध नहीं है — कृपया टाइप करें।' : 'Voice input unavailable on this device.', 'info');
+        }
+      };
+      androidSpeech.startListening(cbId, isHi ? 'hi-IN' : 'en-IN');
+      return;
+    }
+
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
       showToast(isHi ? 'इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है — कृपया टाइप करें।' : 'Voice input is unavailable in this browser.', 'info');
@@ -134,9 +157,17 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     const rec = new SpeechRec();
     rec.lang = isHi ? 'hi-IN' : 'en-IN';
     rec.interimResults = false;
-    rec.onstart = () => setIsListening(true);
+    rec.onstart = () => { setIsListening(true); setMicDeniedHint(false); };
     rec.onend = () => setIsListening(false);
-    rec.onerror = () => { setIsListening(false); showToast(isHi ? 'माइक की अनुमति नहीं मिली।' : 'Mic permission denied.', 'error'); };
+    rec.onerror = (ev: any) => {
+      setIsListening(false);
+      if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+        setMicDeniedHint(true);
+        showToast(isHi ? 'कृपया ब्राउज़र सेटिंग्स से माइक की अनुमति दें।' : 'Please allow microphone access in browser settings.', 'error');
+      } else if (ev?.error !== 'no-speech' && ev?.error !== 'aborted') {
+        showToast(isHi ? 'आवाज़ साफ़ नहीं सुनाई दी — पुनः प्रयास करें।' : 'Could not hear clearly — try again.', 'info');
+      }
+    };
     rec.onresult = (e: any) => {
       const spoken = e.results?.[0]?.[0]?.transcript?.trim();
       if (spoken) handleSend(spoken);
@@ -390,6 +421,19 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
           {isSending && (
             <div className="flex items-center gap-2 text-xs text-slate-500 font-bold px-2">
               <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> {isHi ? 'लाइव डेटा जाँच रहा है...' : 'Checking live data...'}
+            </div>
+          )}
+          {micDeniedHint && (
+            <div className="flex items-center justify-between gap-2 text-xs text-rose-900 bg-rose-50 px-3 py-2 rounded-2xl border border-rose-200 font-semibold">
+              <span>{isHi ? '🎙️ माइक अनुमति बंद है — बोलकर पूछने के लिए अनुमति दें।' : '🎙️ Microphone permission is off.'}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(window as any).AndroidSpeech?.openAppSettings && (
+                  <button type="button" onClick={() => (window as any).AndroidSpeech.openAppSettings()} className="bg-rose-600 text-white px-2.5 py-1 rounded-xl text-[11px] font-bold">
+                    {isHi ? '⚙️ अनुमति दें' : 'Settings'}
+                  </button>
+                )}
+                <button type="button" onClick={() => setMicDeniedHint(false)} className="text-rose-500 px-1 font-bold">✕</button>
+              </div>
             </div>
           )}
           {isListening && (
