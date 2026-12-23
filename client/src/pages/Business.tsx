@@ -405,22 +405,23 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
             <div key={b.id} className="bg-white/90 backdrop-blur-xl rounded-[20px] border border-slate-200/80 shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] p-3 space-y-2 hover:border-emerald-400 transition-all">
               {/* Compact 1-Row Header: Firm Title + Inline Badge + Share/Menu */}
               <div className="flex items-start justify-between gap-2">
-                <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug min-w-0 flex-1">{b.title}</h3>
+                <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
+                  <span>{b.title}</span>
+                  {b.verified && <CheckCircle2 className="w-4 h-4 text-emerald-500 fill-emerald-100 shrink-0" aria-label={isHi ? 'सत्यापित व्यापार' : 'Verified Business'} />}
+                </h3>
                 <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                   {b.jointType === 'family' && (
                     <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                      {b.verified && <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />}<Users className="w-2.5 h-2.5 text-amber-700" />{isHi ? 'संयुक्त परिवार उद्यम' : 'Family Enterprise'}
+                      <Users className="w-2.5 h-2.5 text-amber-700" />{isHi ? 'संयुक्त परिवार उद्यम' : 'Family Enterprise'}
                     </span>
                   )}
                   {b.jointType === 'partnership' && (
                     <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                      {b.verified && <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />}🤝 {isHi ? `संयुक्त साझेदारी (${b.owners.length} साझेदार)` : `Joint Partnership (${b.owners.length})`}
+                      🤝 {isHi ? `संयुक्त साझेदारी (${b.owners.length} साझेदार)` : `Joint Partnership (${b.owners.length})`}
                     </span>
                   )}
-                  {!b.jointType && (
-                    <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">
-                      {b.verified && <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />}{b.category}
-                    </span>
+                  {!b.jointType && !/सत्यापित व्यापार|samaj enterprise/i.test(b.category) && (
+                    <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full">{b.category}</span>
                   )}
                   {b.branchCount > 1 && (
                     <button type="button" onClick={() => setSearchQuery(b.rawOwner)} title={isHi ? 'इस मालिक के सभी व्यवसाय देखें' : 'Show all businesses of this owner'} className="inline-flex items-center gap-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full transition-colors">
