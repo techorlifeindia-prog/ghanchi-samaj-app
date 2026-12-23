@@ -1,7 +1,4 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.computeOwnFamilyScope = computeOwnFamilyScope;
 exports.resolveActorFamilyScope = resolveActorFamilyScope;
@@ -9,7 +6,6 @@ exports.assertCanMutateFamilyTargets = assertCanMutateFamilyTargets;
 exports.processAiChat = processAiChat;
 exports.executeAiAction = executeAiAction;
 // [GSA-BOT-B-SVC: Groq LLM + Live PostgreSQL Hybrid AI Intent Engine]
-const node_https_1 = __importDefault(require("node:https"));
 const drizzle_orm_1 = require("drizzle-orm");
 const db_1 = require("./db");
 const schema_1 = require("../shared/schema");
@@ -82,28 +78,14 @@ function assertCanMutateFamilyTargets(scope, targetIds, allowSelfCreation = fals
     }
 }
 const toSkeleton = (s) => s.toLowerCase().replace(/[aeiou\s\-_.]/g, '');
-function postJsonIPv4(urlStr, headers, bodyObj, timeoutMs = 15000) {
-    return new Promise((resolve, reject) => {
-        const u = new URL(urlStr);
-        const body = JSON.stringify(bodyObj);
-        const req = node_https_1.default.request({
-            hostname: u.hostname,
-            port: u.port || 443,
-            path: u.pathname + u.search,
-            method: 'POST',
-            family: 4,
-            headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
-            timeout: timeoutMs,
-        }, (res) => {
-            const chunks = [];
-            res.on('data', (c) => chunks.push(Buffer.from(c)));
-            res.on('end', () => resolve({ status: res.statusCode || 0, text: Buffer.concat(chunks).toString('utf8') }));
-        });
-        req.on('timeout', () => req.destroy(new Error(`HTTPS timeout (${timeoutMs}ms)`)));
-        req.on('error', reject);
-        req.write(body);
-        req.end();
+async function postJsonIPv4(urlStr, headers, bodyObj, timeoutMs = 7000) {
+    const res = await fetch(urlStr, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyObj),
+        signal: AbortSignal.timeout(timeoutMs),
     });
+    return { status: res.status, text: await res.text() };
 }
 const ADMIN_ROLES = ['admin', 'super_admin'];
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -263,14 +245,14 @@ Rules:
         role: h.sender === 'user' ? 'user' : 'assistant',
         content: h.text.trim(),
     }));
-    const groqFallbacks = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b'].filter((m) => m !== GROQ_MODEL);
+    const groqFallbacks = ['openai/gpt-oss-120b'].filter((m) => m !== GROQ_MODEL);
     const targets = apiKey
         ? [
-            { url: GROQ_URL, auth: apiKey, model: GROQ_MODEL },
-            ...groqFallbacks.map((m) => ({ url: GROQ_URL, auth: apiKey, model: m })),
-            ...(ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL }] : []),
+            { url: GROQ_URL, auth: apiKey, model: GROQ_MODEL, timeoutMs: 7000 },
+            ...groqFallbacks.map((m) => ({ url: GROQ_URL, auth: apiKey, model: m, timeoutMs: 7000 })),
+            ...(ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL, timeoutMs: 5000 }] : []),
         ]
-        : ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL }] : [];
+        : ORLIFE_AI_HUB_URL ? [{ url: ORLIFE_AI_HUB_URL, auth: '', model: GROQ_MODEL, timeoutMs: 5000 }] : [];
     let lastErr;
     for (const t of targets) {
         const reqHeaders = { 'Content-Type': 'application/json' };
@@ -283,7 +265,7 @@ Rules:
                 messages: [{ role: 'system', content: systemPrompt }, ...priorTurns, { role: 'user', content: userMsg }],
                 temperature: 0.2,
                 max_tokens: 2400,
-            }, 15000);
+            }, t.timeoutMs);
             if (res.status < 200 || res.status >= 300)
                 throw new Error(`HTTP ${res.status}: ${res.text.slice(0, 120)}`);
             const data = JSON.parse(res.text);
@@ -375,9 +357,9 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
     const wordCount = msg.trim().split(/\s+/).filter(Boolean).length;
     const isShortFollowUp = wordCount <= 6 && /(?:^(?:or|aur|और|ab|अब)\b|samaj|समाज|naam|नाम|list|dikhao|बताओ|batao|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|baki|puri|unke|unki|unka|inke|inki|vyapar|vayapar|व्यापार|व्यवसाय|dukan|dukane|दुकान|दुकानें|bandu|bandhu|बंधु|sadasya|सदस्य|\bke\b|\bka\b|\bki\b)/i.test(msg.trim());
     const combined = isShortFollowUp && prevUserMsgs.length ? `${prevUserMsgs.join(' ')} ${msg}` : msg;
-    // A. Named Family Member Grandparent / Parent Query (e.g. "madhav ki dadi ka name")
-    const relMatch = msg.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(dadi|दादी|dada|दादा|mata|माता|माँ|maa|pita|पिता|bhai|भाई|bahan|बहन)/i);
-    if (relMatch && !/^(mer[aei]|apn[aei]|samaj|hamar)/i.test(relMatch[1])) {
+    // A. Named Family Member Grandparent / Parent / Spouse Query (e.g. "madhav ki dadi", "motaramji ki patni")
+    const relMatch = msg.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(dadi|दादी|dada|दादा|mata|माता|माँ|maa|pita|पिता|bhai|भाई|bahan|बहन|patni|पत्नी|wife)/i);
+    if (relMatch && !/^(mer[aei]|apn[aei]|samaj|hamar|kaka|काका|chacha|चाचा)/i.test(relMatch[1])) {
         const qName = relMatch[1].toLowerCase();
         const qSkel = (0, types_1.toBilingualConsonantSkeleton)(qName);
         const pool = scope.isAdmin ? activeMembers : activeMembers.filter((m) => scope.familyIds.has(m.id));
@@ -413,8 +395,13 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
                 if (sibs.length)
                     return { text: isHi ? `**${tName}** के ${wantF ? 'बहनें' : 'भाई'}: **${sibs.map((s) => toTitle(s.fullName)).join(', ')}**` : `${tName}'s ${wantF ? 'sisters' : 'brothers'}: **${sibs.map((s) => toTitle(s.fullName)).join(', ')}**` };
             }
-            if (tSpouse && /patni|पति|पत्नी/.test(relWord)) {
-                return { text: `**${tName}** → **${toTitle(tSpouse.fullName)}**` };
+            if (/patni|पत्नी|wife|पति/.test(relWord)) {
+                const spName = tSpouse ? toTitle(tSpouse.fullName) : (String(target.spouseName || '').trim() ? toTitle(target.spouseName) : '');
+                return {
+                    text: spName
+                        ? `**${tName}** की पत्नी का नाम **${spName}** है।`
+                        : `**${tName}** की पत्नी अभी वंशावली में लिंक नहीं हैं।`,
+                };
             }
         }
     }
@@ -616,11 +603,12 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
 // [GSA-BOT-B-SVC-03: Deterministic Self/Family Resolver & Rule Fallback Engine]
 function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi) {
     const self = scope?.selfMember;
-    if (!self || /(\d{10}|जोड़|add|update|status|सगाई|शादी|sagai|shadi|married|engaged|बदलो|नया सदस्य)/i.test(msg))
+    const hasThirdPartyRel = /([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:patni|पत्नी|wife|mata|माता|pita|पिता|bhai|भाई|bahan|बहन|dada|दादा|dadi|दादी)/i.test(msg);
+    if (!self || hasThirdPartyRel || /(\d{10}|जोड़|add|update|status|सगाई|शादी|sagai|shadi|married|engaged|बदलो|नया सदस्य)/i.test(msg))
         return null;
     const hasSelfPronoun = /(^|\s)(mer[aei]|my|apn[aei])\b/i.test(msg);
-    const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|patni|पत्नी|pati|पति|wife|spouse|dada|दादा|dadi|दादी|nana|नाना|nani|नानी|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|bua|बुआ|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending|id|आईडी)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी|code|कोड))?\s*\??$/i.test(msg.trim());
-    const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|patni|पत्नी|pati|पति|wife|spouse|जीवनसाथी|dada|दादा|dadi|दादी|grandfather|grandmother|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|bua|बुआ|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम|\bid\b|आईडी|member\s*code)/i.test(msg);
+    const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|patni|पत्नी|pati|पति|wife|spouse|dada|दादा|dadi|दादी|nana|नाना|nani|नानी|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|kaki|काकी|chachi|चाची|tai|ताई|aunt|bua|बुआ|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending|id|आईडी)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी|code|कोड))?\s*\??$/i.test(msg.trim());
+    const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|patni|पत्नी|pati|पति|wife|spouse|जीवनसाथी|dada|दादा|dadi|दादी|grandfather|grandmother|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|kaki|काकी|chachi|चाची|tai|ताई|aunt|bua|बुआ|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम|\bid\b|आईडी|member\s*code)/i.test(msg);
     if ((!hasSelfPronoun && !isShortSelfShortcut) || !asksTopic)
         return null;
     const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
@@ -658,6 +646,23 @@ function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scop
     const asksPending = /(pending|अधूर|बकाया|खाली|missing)/i.test(msg);
     const asksAll = /(puri|पूरी|sab|सब|jankari|जानकारी|detail|profile|प्रोफ़ाइल)/i.test(msg) || asksPending;
     if (!asksAll) {
+        if (/(kaki|काकी|chachi|चाची|tai|ताई|aunt)/i.test(msg)) {
+            const gp1 = fatherRec?.parentId ? byId.get(fatherRec.parentId) : null;
+            const gp2 = gp1 ? (gp1.spouseId ? byId.get(gp1.spouseId) : activeMembers.find((x) => x.spouseId === gp1.id)) || null : null;
+            const gpIds = new Set([gp1?.id, gp2?.id].filter(Boolean));
+            const uncles = fatherRec && gpIds.size > 0
+                ? activeMembers.filter((m) => m.id !== fatherRec.id && m.parentId && gpIds.has(m.parentId) && (m.gender || 'M') !== 'F')
+                : [];
+            const kakiNames = uncles.map((u) => {
+                const sp = u.spouseId ? byId.get(u.spouseId) : activeMembers.find((x) => x.spouseId === u.id);
+                return sp ? toTitle(sp.fullName) : (String(u.spouseName || '').trim() ? toTitle(u.spouseName) : '');
+            }).filter(Boolean);
+            return {
+                text: kakiNames.length
+                    ? `${isHi ? 'आपकी काकी / चाची:' : 'Your aunt(s):'} **${kakiNames.join(', ')}**`
+                    : (isHi ? 'वंशावली में आपकी काकी/चाची अभी लिंक नहीं हैं।' : 'Aunt (Kaki) not linked yet.'),
+            };
+        }
         if (/(kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|bua|बुआ)/i.test(msg)) {
             const gp1 = fatherRec?.parentId ? byId.get(fatherRec.parentId) : null;
             const gp2 = gp1 ? (gp1.spouseId ? byId.get(gp1.spouseId) : activeMembers.find((x) => x.spouseId === gp1.id)) || null : null;
@@ -733,7 +738,81 @@ function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scop
     ].filter(Boolean);
     return { text: lines.join('\n') };
 }
-function runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi) {
+function tryBuildAddMemberCard(msg, history, activeMembers, userById, locData, scope, isHi) {
+    if (!/(?:\badd\b|jodo|जोड़)/i.test(msg))
+        return null;
+    const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    const prevUserMsgs = history.filter((h) => h.sender === 'user').slice(-3).map((h) => h.text || '');
+    const recentCtx = `${prevUserMsgs.join(' ')} ${msg}`;
+    const phone = (0, adminKycStorage_1.cleanPhoneNum)((msg.match(/\b\d{10}\b/) || [])[0] || '');
+    const ageMatch = msg.match(/(?:age|umr[a]?|umar|उम्र)[^0-9]{0,12}(\d{1,3})|\b(\d{1,3})\s*(?:saal|साल|वर्ष)\b/i);
+    const age = ageMatch ? parseInt(ageMatch[1] || ageMatch[2], 10) : undefined;
+    const words = msg.replace(/[,\-?!.|"']/g, ' ').split(/\s+/).filter(Boolean);
+    const matchedGotra = locData.gotras.find((g) => words.some((w) => [g.nameEn.toLowerCase(), g.nameHi.toLowerCase()].includes(w.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(g.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w)));
+    const matchedVillage = locData.villages.find((v) => words.some((w) => [v.nameEn.toLowerCase(), v.nameHi.toLowerCase()].includes(w.toLowerCase()) || (w.length >= 4 && (0, types_1.toBilingualConsonantSkeleton)(v.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w))));
+    // Find spouse or parent context from current message or immediately prior question (e.g. "motaramji ki patni" -> "add karo shanti devi rathore santhu")
+    const spouseCtx = recentCtx.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:patni|पत्नी|wife)/i);
+    const childCtx = recentCtx.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:putr[a]?|पुत्र|bet[aei]|बेटा|बेटी|son|daughter)/i);
+    const pool = scope.isAdmin ? activeMembers : activeMembers.filter((m) => scope.familyIds.has(m.id));
+    const findMember = (q) => q ? pool.find((m) => (m.fullName || '').toLowerCase().includes(q.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(m.fullName).includes((0, types_1.toBilingualConsonantSkeleton)(q))) : undefined;
+    const spouseTarget = spouseCtx && !/^(mer[aei]|apn[aei])$/i.test(spouseCtx[1]) ? findMember(spouseCtx[1]) : undefined;
+    const fatherTarget = childCtx && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1]) ? findMember(childCtx[1]) : undefined;
+    let cleanName = msg
+        .replace(/\b\d{10}\b/g, ' ')
+        .replace(/(?:age|umr[a]?|umar|उम्र)[^0-9]{0,12}\d{1,3}|\b\d{1,3}\s*(?:saal|साल|वर्ष)\b/gi, ' ')
+        .replace(/\b(add|karo|kr|do|jodo|new|member|नया|सदस्य|जोड़ो|जोड़|करो|की|के|का|को|patni|पत्नी|wife|putr|पुत्र|beta|बेटा|beti|बेटी|naam|name)\b/gi, ' ');
+    if (spouseTarget)
+        cleanName = cleanName.replace(new RegExp(spouseCtx[1], 'gi'), ' ');
+    if (fatherTarget)
+        cleanName = cleanName.replace(new RegExp(childCtx[1], 'gi'), ' ');
+    if (matchedGotra)
+        cleanName = cleanName.replace(new RegExp(`(?:${matchedGotra.nameEn}|${matchedGotra.nameHi})`, 'gi'), ' ');
+    if (matchedVillage)
+        cleanName = cleanName.replace(new RegExp(`(?:${matchedVillage.nameEn}|${matchedVillage.nameHi})`, 'gi'), ' ');
+    const finalName = toTitle(cleanName.replace(/\s+/g, ' ').trim());
+    if (finalName.length < 3)
+        return null;
+    const isFemale = Boolean(spouseTarget) || /(devi|देवी|ben|बेन|kumari|कुमारी|bai|बाई|beti|बेटी|patni|पत्नी)/i.test(msg);
+    const resolvedGotra = matchedGotra?.nameEn || fatherTarget?.paternalGotra || '';
+    const resolvedVillage = matchedVillage?.nameEn || fatherTarget?.nativeVillage || '';
+    const resolvedGuardian = fatherTarget ? toTitle(fatherTarget.fullName) : '';
+    const dupMatch = activeMembers.find((m) => (0, adminKycStorage_1.isSameMemberIdentity)({ ...m, phone: m.userId ? (0, adminKycStorage_1.cleanPhoneNum)(userById.get(m.userId)?.phoneNumber) : '' }, { name: finalName, fatherName: resolvedGuardian || (spouseTarget ? toTitle(spouseTarget.fullName) : ''), village: resolvedVillage, gotra: resolvedGotra, phone }));
+    return {
+        text: dupMatch
+            ? (isHi ? `⚠️ "${dupMatch.fullName}" पहले से दर्ज हैं — आप नीचे से इन्हें एडिट कर सकते हैं।` : `⚠️ "${dupMatch.fullName}" already exists.`)
+            : (isHi ? `नया सदस्य विवरण तैयार है — कृपया पुष्टि करें:` : `Confirm new member details:`),
+        actionCard: {
+            type: 'ADD_MEMBER_CONFIRMATION',
+            memberName: finalName,
+            payload: {
+                name: finalName,
+                guardianName: resolvedGuardian,
+                ...(fatherTarget ? { parentId: fatherTarget.id } : {}),
+                ...(spouseTarget ? { spouseId: spouseTarget.id, spouseName: toTitle(spouseTarget.fullName) } : {}),
+                gotra: resolvedGotra,
+                village: resolvedVillage,
+                district: fatherTarget?.nativeDistrict || '',
+                city: fatherTarget?.currentCity || spouseTarget?.currentCity || '',
+                phone,
+                gender: isFemale ? 'F' : 'M',
+                ...(age && age > 0 ? { age } : {}),
+                ...(dupMatch ? {
+                    duplicateOf: {
+                        id: dupMatch.id,
+                        name: dupMatch.fullName,
+                        guardianName: dupMatch.fatherName || '',
+                        gotra: dupMatch.paternalGotra || '',
+                        village: dupMatch.nativeVillage || '',
+                    },
+                } : {}),
+            },
+        },
+    };
+}
+function runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi, history = []) {
+    const addCard = tryBuildAddMemberCard(msg, history, activeMembers, userById, locData, scope, isHi);
+    if (addCard)
+        return addCard;
     const selfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
     if (selfReply)
         return selfReply;
@@ -798,6 +877,12 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const directSelfReply = tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi);
     if (directSelfReply)
         return directSelfReply;
+    if (!/(?:ननिहाल|nanihal|naniyal)/i.test(msg)) {
+        const fastAdd = tryBuildAddMemberCard(msg, history, activeMembers, userById, locData, scope, isHi);
+        const p = fastAdd?.actionCard?.payload;
+        if (fastAdd && (scope.isAdmin || p?.parentId || p?.spouseId))
+            return fastAdd;
+    }
     const contextText = buildLiveContext(combinedSearchText, activeMembers, userById, allBusinesses, directoryBusinesses, locData, matList, allNotices, scope);
     try {
         const ai = await queryGroqAI(msg, contextText, isAdmin, language, history);
@@ -938,15 +1023,18 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     catch (err) {
         console.warn('[AI Chat] Groq fallback:', err?.message);
     }
-    return runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi);
+    return runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi, history);
 }
 async function executeAiAction(action, payload, actorRole, actorUserId, actorPhone) {
     const scope = await resolveActorFamilyScope(actorRole, actorUserId, actorPhone);
     if (action === 'ADD_MEMBER') {
         if (!payload?.name?.trim())
             throw new Error('सदस्य का नाम आवश्यक है।');
-        assertCanMutateFamilyTargets(scope, [payload?.parentId]);
+        assertCanMutateFamilyTargets(scope, [payload?.parentId, payload?.spouseId]);
         const created = await storage_1.storage.createAdminMember({ ...payload, actorRole });
+        if ((0, adminKycStorage_1.isUuid)(payload?.spouseId) && created?.id) {
+            await storage_1.storage.linkFamilySpouse(created.id, payload.spouseId, 'Married').catch(() => { });
+        }
         return { message: `✅ "${created.name}" सफलतापूर्वक डेटाबेस में जोड़ दिए गए हैं!`, data: created };
     }
     if (action === 'UPDATE_PROFILE') {

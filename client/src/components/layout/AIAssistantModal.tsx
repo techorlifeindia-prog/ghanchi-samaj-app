@@ -323,6 +323,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                         <div className="text-xs text-slate-700 space-y-0.5 font-semibold">
                           <div><b>{isHi ? 'नाम:' : 'Name:'}</b> {draft.name}{draft.age ? ` (${draft.age} ${isHi ? 'वर्ष' : 'yrs'})` : ''} • {draft.gender === 'F' ? (isHi ? 'महिला' : 'Female') : (isHi ? 'पुरुष' : 'Male')}</div>
                           {draft.guardianName && <div><b>{isHi ? 'पिता:' : 'Father:'}</b> {draft.guardianName}</div>}
+                          {draft.spouseName && <div><b>{isHi ? 'जीवनसाथी:' : 'Spouse:'}</b> {draft.spouseName}</div>}
                           <div><b>{isHi ? 'गोत्र:' : 'Gotra:'}</b> {draft.gotra || '—'}{draft.village ? ` • ${draft.village}` : ''}{draft.district ? `, ${draft.district}` : ''}</div>
                           {(draft.city || draft.phone) && <div>{draft.city && <><b>{isHi ? 'शहर:' : 'City:'}</b> {draft.city} </>}{draft.phone && <><b>{isHi ? 'मोबाइल:' : 'Phone:'}</b> {draft.phone}</>}</div>}
                           {(draft.motherGotra || draft.nanihalPlace) && <div><b>{isHi ? 'ननिहाल:' : 'Nanihal:'}</b> {draft.motherGotra || ''}{draft.nanihalPlace ? ` (${draft.nanihalPlace})` : ''}</div>}
