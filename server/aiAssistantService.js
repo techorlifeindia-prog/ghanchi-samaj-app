@@ -744,14 +744,25 @@ function tryBuildAddMemberCard(msg, history, activeMembers, userById, locData, s
     if (!/(?:\badd\b|jodo|जोड़)/i.test(msg))
         return null;
     const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
-    const prevUserMsgs = history.filter((h) => h.sender === 'user').slice(-3).map((h) => h.text || '');
+    const escapeRe = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Only inherit context from non-add turns since the previous add attempt so stale "meri beti"/"add karo" history never leaks into a new command
+    const allUserHistory = history.filter((h) => h.sender === 'user').map((h) => h.text || '');
+    const prevUserMsgs = [];
+    for (let i = allUserHistory.length - 1; i >= 0 && prevUserMsgs.length < 2; i--) {
+        if (/(?:\badd\b|jodo|जोड़)/i.test(allUserHistory[i]))
+            break;
+        prevUserMsgs.unshift(allUserHistory[i]);
+    }
     const recentCtx = `${prevUserMsgs.join(' ')} ${msg}`;
     const phone = (0, adminKycStorage_1.cleanPhoneNum)((msg.match(/\b\d{10}\b/) || [])[0] || '');
     const ageMatch = msg.match(/(?:age|umr[a]?|umar|उम्र)[^0-9]{0,12}(\d{1,3})|\b(\d{1,3})\s*(?:saal|साल|वर्ष)\b/i);
     const age = ageMatch ? parseInt(ageMatch[1] || ageMatch[2], 10) : undefined;
     const words = msg.replace(/[,\-?!.|"']/g, ' ').split(/\s+/).filter(Boolean);
-    const matchedGotra = locData.gotras.find((g) => words.some((w) => [g.nameEn.toLowerCase(), g.nameHi.toLowerCase()].includes(w.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(g.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w)));
-    const matchedVillage = locData.villages.find((v) => words.some((w) => [v.nameEn.toLowerCase(), v.nameHi.toLowerCase()].includes(w.toLowerCase()) || (/[\u0900-\u097F]/.test(w) && (0, types_1.toBilingualConsonantSkeleton)(v.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w))));
+    const isGotraMatch = (g, w) => [g.nameEn.toLowerCase(), g.nameHi.toLowerCase()].includes(w.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(g.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w);
+    const isVillageMatch = (v, w) => [v.nameEn.toLowerCase(), v.nameHi.toLowerCase()].includes(w.toLowerCase()) || (/[\u0900-\u097F]/.test(w) && (0, types_1.toBilingualConsonantSkeleton)(v.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w));
+    const matchedGotra = locData.gotras.find((g) => words.some((w) => isGotraMatch(g, w)));
+    const matchedVillage = locData.villages.find((v) => words.some((w) => isVillageMatch(v, w)));
+    const matchedLocTokens = words.filter((w) => (matchedGotra && isGotraMatch(matchedGotra, w)) || (matchedVillage && isVillageMatch(matchedVillage, w)));
     // Find spouse or parent context from current message or immediately prior question (e.g. "motaramji ki patni" -> "add karo shanti devi rathore santhu", "meri beti" -> selfMember)
     const spouseCtx = recentCtx.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:patni|पत्नी|wife)/i);
     const childCtx = recentCtx.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:putr[a]?|पुत्र|bet[aei]|बेटा|बेटी|son|daughter)/i);
@@ -759,23 +770,24 @@ function tryBuildAddMemberCard(msg, history, activeMembers, userById, locData, s
     const findMember = (q) => q ? pool.find((m) => (m.fullName || '').toLowerCase().includes(q.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(m.fullName).includes((0, types_1.toBilingualConsonantSkeleton)(q))) : undefined;
     const spouseTarget = spouseCtx && !/^(mer[aei]|apn[aei])$/i.test(spouseCtx[1]) ? findMember(spouseCtx[1]) : undefined;
     const isSelfChild = /(?:mer[aei]|apn[aei]|my)\s+(?:bet[aei]|बेटा|बेटी|putr[ai]?|पुत्र|पुत्री|son|daughter|bacch[aei]?)/i.test(recentCtx);
-    const fatherTarget = childCtx && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1])
-        ? findMember(childCtx[1])
-        : (isSelfChild ? scope.selfMember || undefined : undefined);
+    const explicitFather = childCtx && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1]) ? findMember(childCtx[1]) : undefined;
+    const fatherTarget = explicitFather || (!spouseTarget && isSelfChild ? scope.selfMember || undefined : undefined);
     const extractName = (src) => {
         let s = src
             .replace(/\b\d{10}\b/g, ' ')
             .replace(/(?:age|umr[a]?|umar|उम्र)[^0-9]{0,12}\d{1,3}|\b\d{1,3}\s*(?:saal|साल|वर्ष)\b/gi, ' ')
-            .replace(/\b(add|karo|karna|karne|karni|kr|kar|do|hai|he|hu|hoon|meri|mera|mere|apni|apna|apne|my|kaka|chacha|kaki|chachi|tau|mama|bua|dada|dadi|jodo|new|nayi|naya|member|sadasya|patni|wife|putr|putri|beta|beti|son|daughter|naam|name|hai|ko|ki|ka|ke|se|plz|please)\b/gi, ' ')
+            .replace(/\b(add|karo|karp|krdo|kardo|kro|karna|karne|karni|karva|karwa|kr|kar|do|hai|he|hu|hoon|meri|mera|mere|apni|apna|apne|my|kaka|chacha|kaki|chachi|tau|mama|bua|dada|dadi|jodo|jod|jodna|dalo|daalo|likho|banao|new|nayi|naya|member|sadasya|patni|wife|putr|putri|beta|beti|son|daughter|naam|name|ko|ki|ka|ke|se|plz|pls|please)\b/gi, ' ')
             .replace(/(?:नया|नई|सदस्य|जोड़ो|जोड़ना|जोड़|करो|करना|मेरी|मेरा|मेरे|अपनी|काका|चाचा|काकी|चाची|पत्नी|पुत्र|पुत्री|बेटा|बेटी|नाम|की|के|का|को|है|हैं)/g, ' ');
         if (spouseTarget && spouseCtx?.[1])
-            s = s.replace(new RegExp(spouseCtx[1], 'gi'), ' ');
+            s = s.replace(new RegExp(escapeRe(spouseCtx[1]), 'gi'), ' ');
         if (childCtx?.[1] && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1]))
-            s = s.replace(new RegExp(childCtx[1], 'gi'), ' ');
+            s = s.replace(new RegExp(escapeRe(childCtx[1]), 'gi'), ' ');
+        for (const tok of matchedLocTokens)
+            s = s.replace(new RegExp(`(?:^|\\s)${escapeRe(tok)}(?=\\s|$)`, 'gi'), ' ');
         if (matchedGotra)
-            s = s.replace(new RegExp(`(?:${matchedGotra.nameEn}|${matchedGotra.nameHi})`, 'gi'), ' ');
+            s = s.replace(new RegExp(`(?:${escapeRe(matchedGotra.nameEn)}|${escapeRe(matchedGotra.nameHi)})`, 'gi'), ' ');
         if (matchedVillage)
-            s = s.replace(new RegExp(`(?:${matchedVillage.nameEn}|${matchedVillage.nameHi})`, 'gi'), ' ');
+            s = s.replace(new RegExp(`(?:${escapeRe(matchedVillage.nameEn)}|${escapeRe(matchedVillage.nameHi)})`, 'gi'), ' ');
         return toTitle(s.replace(/[,\-?!.|"']/g, ' ').replace(/\s+/g, ' ').trim());
     };
     let finalName = extractName(msg);
