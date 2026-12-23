@@ -352,6 +352,8 @@ function tryBuildSelfUpdateCard(msg, history, activeMembers, scope, isHi) {
     };
 }
 function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses, directoryBusinesses, locData, scope, isHi) {
+    if (/(?:\badd\b|jodo|जोड़|karna\s+h[aei]|करना\s+है)/i.test(msg))
+        return null;
     const toTitle = (s) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
     const prevUserMsgs = history.filter((h) => h.sender === 'user').slice(-6).map((h) => h.text || '');
     const wordCount = msg.trim().split(/\s+/).filter(Boolean).length;
@@ -749,32 +751,51 @@ function tryBuildAddMemberCard(msg, history, activeMembers, userById, locData, s
     const age = ageMatch ? parseInt(ageMatch[1] || ageMatch[2], 10) : undefined;
     const words = msg.replace(/[,\-?!.|"']/g, ' ').split(/\s+/).filter(Boolean);
     const matchedGotra = locData.gotras.find((g) => words.some((w) => [g.nameEn.toLowerCase(), g.nameHi.toLowerCase()].includes(w.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(g.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w)));
-    const matchedVillage = locData.villages.find((v) => words.some((w) => [v.nameEn.toLowerCase(), v.nameHi.toLowerCase()].includes(w.toLowerCase()) || (w.length >= 4 && (0, types_1.toBilingualConsonantSkeleton)(v.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w))));
-    // Find spouse or parent context from current message or immediately prior question (e.g. "motaramji ki patni" -> "add karo shanti devi rathore santhu")
+    const matchedVillage = locData.villages.find((v) => words.some((w) => [v.nameEn.toLowerCase(), v.nameHi.toLowerCase()].includes(w.toLowerCase()) || (/[\u0900-\u097F]/.test(w) && (0, types_1.toBilingualConsonantSkeleton)(v.nameEn) === (0, types_1.toBilingualConsonantSkeleton)(w))));
+    // Find spouse or parent context from current message or immediately prior question (e.g. "motaramji ki patni" -> "add karo shanti devi rathore santhu", "meri beti" -> selfMember)
     const spouseCtx = recentCtx.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:patni|पत्नी|wife)/i);
     const childCtx = recentCtx.match(/([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:putr[a]?|पुत्र|bet[aei]|बेटा|बेटी|son|daughter)/i);
     const pool = scope.isAdmin ? activeMembers : activeMembers.filter((m) => scope.familyIds.has(m.id));
     const findMember = (q) => q ? pool.find((m) => (m.fullName || '').toLowerCase().includes(q.toLowerCase()) || (0, types_1.toBilingualConsonantSkeleton)(m.fullName).includes((0, types_1.toBilingualConsonantSkeleton)(q))) : undefined;
     const spouseTarget = spouseCtx && !/^(mer[aei]|apn[aei])$/i.test(spouseCtx[1]) ? findMember(spouseCtx[1]) : undefined;
-    const fatherTarget = childCtx && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1]) ? findMember(childCtx[1]) : undefined;
-    let cleanName = msg
-        .replace(/\b\d{10}\b/g, ' ')
-        .replace(/(?:age|umr[a]?|umar|उम्र)[^0-9]{0,12}\d{1,3}|\b\d{1,3}\s*(?:saal|साल|वर्ष)\b/gi, ' ')
-        .replace(/\b(add|karo|kr|do|jodo|new|member|नया|सदस्य|जोड़ो|जोड़|करो|की|के|का|को|patni|पत्नी|wife|putr|पुत्र|beta|बेटा|beti|बेटी|naam|name)\b/gi, ' ');
-    if (spouseTarget)
-        cleanName = cleanName.replace(new RegExp(spouseCtx[1], 'gi'), ' ');
-    if (fatherTarget)
-        cleanName = cleanName.replace(new RegExp(childCtx[1], 'gi'), ' ');
-    if (matchedGotra)
-        cleanName = cleanName.replace(new RegExp(`(?:${matchedGotra.nameEn}|${matchedGotra.nameHi})`, 'gi'), ' ');
-    if (matchedVillage)
-        cleanName = cleanName.replace(new RegExp(`(?:${matchedVillage.nameEn}|${matchedVillage.nameHi})`, 'gi'), ' ');
-    const finalName = toTitle(cleanName.replace(/\s+/g, ' ').trim());
-    if (finalName.length < 3)
+    const isSelfChild = /(?:mer[aei]|apn[aei]|my)\s+(?:bet[aei]|बेटा|बेटी|putr[ai]?|पुत्र|पुत्री|son|daughter|bacch[aei]?)/i.test(recentCtx);
+    const fatherTarget = childCtx && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1])
+        ? findMember(childCtx[1])
+        : (isSelfChild ? scope.selfMember || undefined : undefined);
+    const extractName = (src) => {
+        let s = src
+            .replace(/\b\d{10}\b/g, ' ')
+            .replace(/(?:age|umr[a]?|umar|उम्र)[^0-9]{0,12}\d{1,3}|\b\d{1,3}\s*(?:saal|साल|वर्ष)\b/gi, ' ')
+            .replace(/\b(add|karo|karna|karne|karni|kr|kar|do|hai|he|hu|hoon|meri|mera|mere|apni|apna|apne|my|kaka|chacha|kaki|chachi|tau|mama|bua|dada|dadi|jodo|new|nayi|naya|member|sadasya|patni|wife|putr|putri|beta|beti|son|daughter|naam|name|hai|ko|ki|ka|ke|se|plz|please)\b/gi, ' ')
+            .replace(/(?:नया|नई|सदस्य|जोड़ो|जोड़ना|जोड़|करो|करना|मेरी|मेरा|मेरे|अपनी|काका|चाचा|काकी|चाची|पत्नी|पुत्र|पुत्री|बेटा|बेटी|नाम|की|के|का|को|है|हैं)/g, ' ');
+        if (spouseTarget && spouseCtx?.[1])
+            s = s.replace(new RegExp(spouseCtx[1], 'gi'), ' ');
+        if (childCtx?.[1] && !/^(mer[aei]|apn[aei])$/i.test(childCtx[1]))
+            s = s.replace(new RegExp(childCtx[1], 'gi'), ' ');
+        if (matchedGotra)
+            s = s.replace(new RegExp(`(?:${matchedGotra.nameEn}|${matchedGotra.nameHi})`, 'gi'), ' ');
+        if (matchedVillage)
+            s = s.replace(new RegExp(`(?:${matchedVillage.nameEn}|${matchedVillage.nameHi})`, 'gi'), ' ');
+        return toTitle(s.replace(/[,\-?!.|"']/g, ' ').replace(/\s+/g, ' ').trim());
+    };
+    let finalName = extractName(msg);
+    if (finalName.length < 2 && prevUserMsgs.length > 0) {
+        for (let i = prevUserMsgs.length - 1; i >= 0; i--) {
+            const prev = prevUserMsgs[i];
+            if (!/(?:\badd\b|jodo|जोड़|\bpatni\b|\bkaki\b)/i.test(prev) && /(?:name|naam|नाम|\bhe\b|\bhai\b|^[A-Za-z\u0900-\u097F\s]{2,25}$)/i.test(prev)) {
+                const cand = extractName(prev);
+                if (cand.length >= 2) {
+                    finalName = cand;
+                    break;
+                }
+            }
+        }
+    }
+    if (finalName.length < 2)
         return null;
-    const isFemale = Boolean(spouseTarget) || /(devi|देवी|ben|बेन|kumari|कुमारी|bai|बाई|beti|बेटी|patni|पत्नी)/i.test(msg);
-    const resolvedGotra = matchedGotra?.nameEn || fatherTarget?.paternalGotra || '';
-    const resolvedVillage = matchedVillage?.nameEn || fatherTarget?.nativeVillage || '';
+    const isFemale = Boolean(spouseTarget) || /(devi|देवी|ben|बेन|kumari|कुमारी|bai|बाई|beti|बेटी|putri|पुत्री|daughter|patni|पत्नी|wife)/i.test(recentCtx);
+    const resolvedGotra = matchedGotra?.nameEn || fatherTarget?.paternalGotra || spouseTarget?.paternalGotra || '';
+    const resolvedVillage = matchedVillage?.nameEn || fatherTarget?.nativeVillage || spouseTarget?.nativeVillage || '';
     const resolvedGuardian = fatherTarget ? toTitle(fatherTarget.fullName) : '';
     const dupMatch = activeMembers.find((m) => (0, adminKycStorage_1.isSameMemberIdentity)({ ...m, phone: m.userId ? (0, adminKycStorage_1.cleanPhoneNum)(userById.get(m.userId)?.phoneNumber) : '' }, { name: finalName, fatherName: resolvedGuardian || (spouseTarget ? toTitle(spouseTarget.fullName) : ''), village: resolvedVillage, gotra: resolvedGotra, phone }));
     return {
