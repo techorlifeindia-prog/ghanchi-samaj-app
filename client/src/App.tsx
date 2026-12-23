@@ -101,7 +101,13 @@ export function MainAppContent() {
     if (isLoggedIn) setActiveTabState(getInitialTab());
   }, [isLoggedIn]);
 
-  const [isAIOpen, setIsAIOpen] = useState(false);
+  const [isAIOpen, setIsAIOpenState] = useState<boolean>(() => {
+    try { return sessionStorage.getItem('gsa_ai_open') === '1'; } catch { return false; }
+  });
+  const setIsAIOpen = (open: boolean) => {
+    setIsAIOpenState(open);
+    try { sessionStorage.setItem('gsa_ai_open', open ? '1' : '0'); } catch {}
+  };
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginDefaultTab, setLoginDefaultTab] = useState<'email' | 'whatsapp' | 'admin'>('email');
   const [scannedPassMid, setScannedPassMid] = useState<string | null>(() => {

@@ -209,9 +209,14 @@ function buildLiveContext(
     const rel = includeRelation ? relationOf(m) : '';
     const spouseTxt = m.id === self?.id && selfSpouse ? toTitle(selfSpouse.fullName) : '';
     const fPar = m.id === self?.id && selfFather?.parentId ? memberById.get(selfFather.parentId) : null;
+    const fPar2 = fPar ? (fPar.spouseId ? memberById.get(fPar.spouseId) : activeMembers.find((x) => x.spouseId === fPar.id)) || null : null;
+    const fGpIds = new Set([fPar?.id, fPar2?.id].filter(Boolean));
+    const kakaTxt = m.id === self?.id && selfFather
+      ? activeMembers.filter((x) => x.id !== selfFather.id && x.parentId && fGpIds.has(x.parentId) && (x.gender || 'M') !== 'F').map((x) => toTitle(x.fullName)).join(', ')
+      : '';
     const dadaTxt = m.id === self?.id ? toTitle(fPar?.gender !== 'F' ? (fPar?.fullName || selfFather?.fatherName || '') : '') : '';
     const motherTxt = m.id === self?.id && selfMother ? toTitle(selfMother.fullName) : '';
-    return `{id:"${m.id}",memberCode:"${toMemberCode(m, u)}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}"${motherTxt ? `,mother:"${motherTxt}"` : ''}${spouseTxt ? `,spouse:"${spouseTxt}"` : ''}${dadaTxt ? `,dada:"${dadaTxt}"` : ''},gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
+    return `{id:"${m.id}",memberCode:"${toMemberCode(m, u)}"${rel ? `,relation:"${rel}"` : ''},name:"${toTitle(m.fullName)}",father:"${toTitle(m.fatherName || '')}"${motherTxt ? `,mother:"${motherTxt}"` : ''}${spouseTxt ? `,spouse:"${spouseTxt}"` : ''}${dadaTxt ? `,dada:"${dadaTxt}"` : ''}${kakaTxt ? `,kaka:"${kakaTxt}"` : ''},gotra:"${toTitle(m.paternalGotra || '')}",village:"${toTitle(m.nativeVillage || '')}",city:"${city}",business:"${biz}"${m.age ? `,age:${m.age}` : ''},phone:"${phone}",gender:"${m.gender || 'M'}"}`;
   };
   const memberLines = matchingMembers.map((m) => formatMemberSummary(m)).join('\n');
 
@@ -660,8 +665,8 @@ function tryAnswerSelfOrFamily(msg: string, activeMembers: any[], userById: Map<
   const self = scope?.selfMember;
   if (!self || /(\d{10}|जोड़|add|update|status|सगाई|शादी|sagai|shadi|married|engaged|बदलो|नया सदस्य)/i.test(msg)) return null;
   const hasSelfPronoun = /(^|\s)(mer[aei]|my|apn[aei])\b/i.test(msg);
-  const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|patni|पत्नी|pati|पति|wife|spouse|dada|दादा|dadi|दादी|nana|नाना|nani|नानी|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending|id|आईडी)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी|code|कोड))?\s*\??$/i.test(msg.trim());
-  const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|patni|पत्नी|pati|पति|wife|spouse|जीवनसाथी|dada|दादा|dadi|दादी|grandfather|grandmother|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम|\bid\b|आईडी|member\s*code)/i.test(msg);
+  const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|patni|पत्नी|pati|पति|wife|spouse|dada|दादा|dadi|दादी|nana|नाना|nani|नानी|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|bua|बुआ|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending|id|आईडी)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी|code|कोड))?\s*\??$/i.test(msg.trim());
+  const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|patni|पत्नी|pati|पति|wife|spouse|जीवनसाथी|dada|दादा|dadi|दादी|grandfather|grandmother|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|bua|बुआ|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम|\bid\b|आईडी|member\s*code)/i.test(msg);
   if ((!hasSelfPronoun && !isShortSelfShortcut) || !asksTopic) return null;
 
   const toTitle = (s: string) => String(s || '').trim().toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
@@ -696,6 +701,20 @@ function tryAnswerSelfOrFamily(msg: string, activeMembers: any[], userById: Map<
   const asksAll = /(puri|पूरी|sab|सब|jankari|जानकारी|detail|profile|प्रोफ़ाइल)/i.test(msg) || asksPending;
 
   if (!asksAll) {
+    if (/(kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|bua|बुआ)/i.test(msg)) {
+      const gp1 = fatherRec?.parentId ? byId.get(fatherRec.parentId) : null;
+      const gp2 = gp1 ? (gp1.spouseId ? byId.get(gp1.spouseId) : activeMembers.find((x) => x.spouseId === gp1.id)) || null : null;
+      const gpIds = new Set([gp1?.id, gp2?.id].filter(Boolean));
+      const wantBua = /(bua|बुआ)/i.test(msg);
+      const list = fatherRec && gpIds.size > 0
+        ? activeMembers.filter((m) => m.id !== fatherRec.id && m.parentId && gpIds.has(m.parentId) && (wantBua ? m.gender === 'F' : (m.gender || 'M') !== 'F'))
+        : [];
+      return {
+        text: list.length
+          ? `${wantBua ? (isHi ? 'आपकी बुआ:' : 'Your aunt(s):') : (isHi ? 'आपके काका / चाचा:' : 'Your uncle(s):')} **${list.map((u) => toTitle(u.fullName)).join(', ')}**`
+          : (isHi ? `वंशावली में आपके ${wantBua ? 'बुआ' : 'काका/चाचा'} अभी लिंक नहीं हैं।` : `No ${wantBua ? 'aunt' : 'uncle'} linked yet.`),
+      };
+    }
     if (/(dada|दादा|dadi|दादी|grandfather|grandmother)/i.test(msg)) {
       const wantDadi = /(dadi|दादी|grandmother)/i.test(msg);
       const gp1 = fatherRec?.parentId ? byId.get(fatherRec.parentId) : (motherRec?.parentId ? byId.get(motherRec.parentId) : null);

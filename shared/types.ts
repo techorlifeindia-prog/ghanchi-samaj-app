@@ -74,6 +74,7 @@ export interface AIAssistantMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  cardStatus?: 'confirmed' | 'cancelled' | 'opened_edit';
   actionCard?: {
     type: 'UPDATE_STATUS_CONFIRMATION' | 'ADD_MEMBER_CONFIRMATION' | 'UPDATE_PROFILE_CONFIRMATION' | 'DIRECTORY_SEARCH_RESULTS';
     memberId?: string;

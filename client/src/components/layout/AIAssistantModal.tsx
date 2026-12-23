@@ -21,6 +21,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   const isHi = language === 'hi';
   const isAdmin = isAdminRole(role);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const chatStorageKey = `gsa_ai_chat_v1_${user?.id || user?.mobile || 'guest'}`;
   const CHAT_TTL_MS = 48 * 60 * 60 * 1000;
@@ -68,11 +69,18 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   const handleClearChat = () => {
     try { localStorage.removeItem(chatStorageKey); } catch {}
     setMessages([defaultGreeting()]);
+    setTimeout(() => inputRef.current?.focus(), 60);
   };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const tId = setTimeout(() => inputRef.current?.focus(), 80);
+    return () => clearTimeout(tId);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -112,6 +120,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
       ]);
     } finally {
       setIsSending(false);
+      setTimeout(() => inputRef.current?.focus(), 40);
     }
   };
 
@@ -135,9 +144,14 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     rec.start();
   };
 
+  const setCardStatus = (msgId: string, cardStatus?: AIAssistantMessage['cardStatus']) => {
+    setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, cardStatus } : m)));
+  };
+
   // [GSA-BOT-F-CM-04: Confirmed Add / Update Action Executor]
   const handleConfirmCard = async (msgId: string, card: NonNullable<AIAssistantMessage['actionCard']>) => {
     setCompletedCards((prev) => ({ ...prev, [msgId]: true }));
+    setCardStatus(msgId, 'confirmed');
     setEditingCardId(null);
     const action = card.type === 'ADD_MEMBER_CONFIRMATION'
       ? 'ADD_MEMBER'
@@ -167,6 +181,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
       setMessages((prev) => [...prev, { id: String(Date.now()), sender: 'assistant', text: data.message, timestamp: nowTime() }]);
     } catch (err: any) {
       setCompletedCards((prev) => ({ ...prev, [msgId]: false }));
+      setCardStatus(msgId, undefined);
       setMessages((prev) => [...prev, { id: String(Date.now()), sender: 'assistant', text: `❌ ${err?.message || 'Action failed'}`, timestamp: nowTime() }]);
     }
   };
@@ -218,7 +233,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {messages.map((msg) => {
             const card = msg.actionCard;
-            const isDone = Boolean(completedCards[msg.id]);
+            const isDone = Boolean(completedCards[msg.id] || msg.cardStatus);
             return (
               <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-2xs text-[13px] ${msg.sender === 'user' ? 'ios-btn-primary rounded-br-sm' : 'bg-white/95 text-slate-900 border border-slate-200/80 rounded-bl-sm'}`}>
@@ -250,7 +265,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                           {card.type === 'ADD_MEMBER_CONFIRMATION' ? <UserPlus className="w-4 h-4 text-blue-600" /> : <AlertCircle className="w-4 h-4 text-amber-600" />}
                           {isHi ? 'पुष्टि आवश्यक है' : 'Confirmation Required'}
                         </span>
-                        {card.type === 'ADD_MEMBER_CONFIRMATION' && !isDone && (
+                        {card.type === 'ADD_MEMBER_CONFIRMATION' && !isDone && !draft.duplicateOf && (
                           <button type="button" onClick={() => setEditingCardId(isEditing ? null : msg.id)} className="text-[11px] bg-white border border-amber-300 px-2 py-0.5 rounded-lg flex items-center gap-1 text-amber-900 hover:bg-amber-100">
                             <Pencil className="w-3 h-3" /> {isEditing ? (isHi ? 'हो गया' : 'Done') : (isHi ? 'बदलें' : 'Edit')}
                           </button>
@@ -304,7 +319,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                           <strong>{card.memberName}</strong> → <strong>{card.targetStatus}</strong>
                         </p>
                       )}
-                      {!isDone && (
+                      {!isDone ? (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {!draft.duplicateOf && (
                             <button onClick={() => handleConfirmCard(msg.id, card)} className="ios-btn-gold text-slate-950 text-xs font-extrabold px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 shadow-xs">
@@ -314,15 +329,44 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
                           {isAdmin && card.type === 'ADD_MEMBER_CONFIRMATION' && (
                             <button
                               type="button"
-                              onClick={() => { window.dispatchEvent(new CustomEvent('gsa:open-admin-member-form', { detail: draft })); onClose(); }}
+                              onClick={() => {
+                                setEditingCardId(null);
+                                setCompletedCards((p) => ({ ...p, [msg.id]: true }));
+                                setCardStatus(msg.id, 'opened_edit');
+                                window.dispatchEvent(new CustomEvent('gsa:open-admin-member-form', { detail: draft }));
+                                onClose();
+                              }}
                               className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-xs"
                             >
                               <FileText className="w-3.5 h-3.5" /> {draft.duplicateOf ? (isHi ? 'मौजूदा एडिट करें' : 'Edit Existing') : (isHi ? 'पूरा फॉर्म खोलें' : 'Open Full Form')}
                             </button>
                           )}
-                          <button onClick={() => { setEditingCardId(null); setCompletedCards((p) => ({ ...p, [msg.id]: true })); }} className="bg-white border border-slate-200 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-xl">
+                          <button
+                            onClick={() => {
+                              setEditingCardId(null);
+                              setCompletedCards((p) => ({ ...p, [msg.id]: true }));
+                              setCardStatus(msg.id, 'cancelled');
+                            }}
+                            className="bg-white border border-slate-200 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-xl"
+                          >
                             {isHi ? 'रद्द' : 'Cancel'}
                           </button>
+                        </div>
+                      ) : (
+                        <div className="pt-1 text-[11px] font-bold">
+                          {msg.cardStatus === 'cancelled' ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-slate-200/80 text-slate-600">
+                              ✕ {isHi ? 'रद्द किया गया' : 'Cancelled'}
+                            </span>
+                          ) : msg.cardStatus === 'opened_edit' ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800">
+                              📝 {isHi ? 'एडिट फॉर्म खोला गया' : 'Opened in Editor'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800">
+                              ✓ {isHi ? 'पूर्ण किया गया' : 'Completed'}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -361,6 +405,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
             <Mic className="w-5 h-5" />
           </button>
           <input
+            ref={inputRef}
+            autoFocus
             type="text"
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
