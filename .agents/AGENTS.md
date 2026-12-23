@@ -8,6 +8,7 @@
 - **Compact-First & Zero-Duplication KISS Rule**: Never make a file long through copy-pasted JSX, repeated fetch/toast wrappers, or over-wrapped formatting.
   - Whenever **2+ inputs, cards, tabs, stats items, or API actions** share the same pattern, write **one local helper or config array + `.map()`** inside the same file.
   - Write concise **1–3 line JSX** for simple elements (`<button>`, `<input>`, badges) instead of stretching single props across 6–10 lines.
+  - **Minimum-Diff Hook & Handler Rule**: Never stretch simple effects, refs, handlers, or scroll/focus logic across 8–12 lines — keep simple `useEffect`/event logic to **1–3 compact lines**, avoid speculative wrapper timers unless strictly required, and aim for minimal line additions (`+1` to `+4` lines for small UI fixes).
   - **Reuse Before Adding**: Check existing shared components/helpers first instead of duplicating forms or logic across pages (e.g., Auth forms, `VillageInput`, `locationGotraData`).
 - **Clear Section Navigation**: Larger single-domain files (400–700 lines) MUST organize blocks cleanly with `[GSA-...-01]`, `-02`, `-03` section headers for instant navigation.
 - **Single Source of Truth**: State management for global features (like Language Translation & Navigation) must use React Context (`LanguageContext`).
