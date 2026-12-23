@@ -166,9 +166,12 @@ function buildLiveContext(
   const words = msg.toLowerCase().replace(STOP_WORDS, ' ').split(/\s+/).filter((w) => w.length >= 2);
   const matchingMembers = words.length
     ? activeMembers.filter((m) => {
-        const hay = `${m.fullName} ${m.paternalGotra} ${m.nativeVillage} ${m.fatherName}`.toLowerCase();
-        const haySkel = toSkeleton(hay);
-        return words.some((w) => hay.includes(w) || (w.length >= 4 && haySkel.includes(toSkeleton(w))));
+        const hay = `${m.fullName} ${m.paternalGotra} ${m.nativeVillage} ${m.currentCity || ''} ${m.fatherName}`.toLowerCase();
+        const haySkel = toBilingualConsonantSkeleton(hay);
+        return words.some((w) => {
+          const wSk = toBilingualConsonantSkeleton(w);
+          return hay.includes(w) || (wSk.length >= 3 && haySkel.includes(wSk));
+        });
       }).slice(0, 15)
     : activeMembers.slice(0, 12);
 
@@ -449,14 +452,14 @@ function tryAnswerBusinessOrTreeQuery(
 
   // B. Cross-Filter: Village (e.g. Bakra / Bagra) x City (e.g. Hyderabad) -> Bandhu Count & Samaj Businesses (930+)
   const isSelfAsk = /(^|\s)(mer[aei]|apn[aei]|my)\b/i.test(msg);
-  const asksDirectory = /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|bandu|bandhu|बंधु|nivasi|निवासी|kitne|kitni)/i.test(combined);
+  const asksDirectory = /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|bandu|bandhu|बंधु|nivasi|निवासी|kitne|kitni|sadasya|सदस्य|rahte|rahete|रहते|gav|gaon|गाँव)/i.test(combined);
   if (asksDirectory && !isSelfAsk && !/(gotra|गोत्र|risht|रिश्त|shadi|शादी|notice|सूचना|bacch|बच्च|dadi|dada|mata|pita|bhai|bahan)/i.test(combined)) {
     const canon = (s: string) => String(s || '').toLowerCase().replace(/(.)\1+/g, '$1');
     const tokens = combined
       .toLowerCase()
       .replace(STOP_WORDS, ' ')
-      .split(/[\s,?!]+/)
-      .filter((w) => w.length >= 3 && !/^(dukan|dukane|दुकान|दुकानें|samaj|समाज|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|kitni|kitne|naam|list|batao|dikhao|unke|unka|unki|inke|inki|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|puri|baki|kya|hai|hain|bandu|bandhu|बंधु|nivasi|निवासी|log|लोग|member|sadasya)$/.test(w));
+      .split(/[\s,?!.।]+/)
+      .filter((w) => w.length >= 3 && !/^(dukan|dukane|दुकान|दुकानें|samaj|समाज|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|kitni|kitne|कितने|कितनी|naam|नाम|list|लिस्ट|batao|बताओ|बताइए|dikhao|दिखाओ|unke|unka|unki|inke|inki|phone|mobile|number|फ़ोन|फोन|मोबाइल|नंबर|sabhi|सभी|puri|पूरी|baki|बाकी|kya|क्या|hai|hain|हैं|bandu|bandhu|बंधु|nivasi|निवासी|log|लोग|member|sadasya|सदस्य|gav|gaon|गाँव|वर्तमान|vartaman|रहते|rahte|rahete|जहाँ|कहाँ|कौन|kaun|shahar|शहर|wale|वाले)$/.test(w));
 
     const matchedVillage = locData.villages.find((v) =>
       tokens.some((t) => {
