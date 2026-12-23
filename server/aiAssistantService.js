@@ -407,11 +407,11 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
             }
         }
     }
-    // B. Cross-Filter: Village (e.g. Bagra/Bakra) x City (e.g. Hyderabad) -> Bandhu Count & Samaj Businesses (930+)
+    // B. Cross-Filter: Village (e.g. Bakra / Bagra) x City (e.g. Hyderabad) -> Bandhu Count & Samaj Businesses (930+)
     const isSelfAsk = /(^|\s)(mer[aei]|apn[aei]|my)\b/i.test(msg);
     const asksDirectory = /(dukan|dukane|दुकान|दुकानें|vyapar|vayapar|व्यापार|व्यवसाय|business|shop|bandu|bandhu|बंधु|nivasi|निवासी|kitne|kitni)/i.test(combined);
     if (asksDirectory && !isSelfAsk && !/(gotra|गोत्र|risht|रिश्त|shadi|शादी|notice|सूचना|bacch|बच्च|dadi|dada|mata|pita|bhai|bahan)/i.test(combined)) {
-        const canon = (s) => String(s || '').toLowerCase().replace(/bakra/g, 'bagra').replace(/बाकरा/g, 'बागरा').replace(/(.)\1+/g, '$1');
+        const canon = (s) => String(s || '').toLowerCase().replace(/(.)\1+/g, '$1');
         const tokens = combined
             .toLowerCase()
             .replace(STOP_WORDS, ' ')
