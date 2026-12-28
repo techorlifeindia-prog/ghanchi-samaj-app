@@ -29,6 +29,14 @@ interface BusinessItem {
   owners: BusinessOwner[]; partnerMemberIds: string[]; explicitPartnerIds: string[]; jointType: 'family' | 'partnership' | null;
 }
 
+const CARD_ACCENTS = [
+  'border-l-amber-500 hover:border-amber-400',
+  'border-l-blue-600 hover:border-blue-400',
+  'border-l-indigo-600 hover:border-indigo-400',
+  'border-l-rose-500 hover:border-rose-400',
+  'border-l-slate-800 hover:border-slate-500',
+] as const;
+
 const formatOwnerEntry = (o: any, language: 'hi' | 'en'): BusinessOwner => {
   const isHi = language === 'hi';
   const rawName = capitalizeWords((o.ownerName || '').trim());
@@ -392,7 +400,7 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {visibleBusinesses.map((b) => {
+            {visibleBusinesses.map((b, idx) => {
               const myPhone = cleanDigits(user?.mobile);
               const canEdit = isAdminRole(user?.role) || b.partnerMemberIds.includes(user?.id || '') || (Boolean(myPhone) && b.owners.some((o) => o.phone === myPhone));
               const distinctPhones = b.owners.filter((o, idx, arr) => o.phone && arr.findIndex((x) => x.phone === o.phone) === idx);
@@ -403,7 +411,7 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
                 : b.owner;
 
               return (
-            <div key={b.id} className="bg-white/90 backdrop-blur-xl rounded-[20px] border border-slate-200/80 shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] p-3 space-y-2 hover:border-emerald-400 transition-all">
+            <div key={b.id} className={`bg-white/95 backdrop-blur-xl rounded-[20px] border border-slate-200/80 border-l-4 shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] p-3 space-y-2 transition-all ${CARD_ACCENTS[idx % CARD_ACCENTS.length]}`}>
               {/* Compact 1-Row Header: Firm Title + Inline Badge + Share/Menu */}
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
@@ -448,8 +456,8 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
               {/* Frosted Details Strip: Clickable Maps + Owner */}
               <div className="bg-slate-50/85 border border-slate-100 rounded-2xl px-3 py-2 space-y-1 text-xs font-semibold text-slate-700">
                 {b.placeLabel && (
-                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.title} ${b.placeLabel}`)}`} target="_blank" rel="noreferrer" className="flex items-start gap-1.5 text-emerald-800 hover:underline font-bold">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.title} ${b.placeLabel}`)}`} target="_blank" rel="noreferrer" className="flex items-start gap-1.5 text-slate-600 hover:text-blue-700 hover:underline font-normal">
+                    <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
                     <span>{b.placeLabel}</span>
                   </a>
                 )}
