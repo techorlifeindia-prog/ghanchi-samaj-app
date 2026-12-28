@@ -50,6 +50,7 @@ export const memberProfiles = pgTable('member_profiles', {
   verificationMethod: varchar('verification_method', { length: 50 }).default('peer_vouch'),
   guarantorPhone: varchar('guarantor_phone', { length: 20 }),
   guarantorName: varchar('guarantor_name', { length: 100 }),
+  addedBy: varchar('added_by', { length: 120 }),
   createdAt: timestamp('created_at').defaultNow().notNull()
 });
 

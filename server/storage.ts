@@ -3,7 +3,7 @@ import { memberProfiles, matrimonialProfiles, users, verificationVouches, member
 import { MaritalStatus, stripGotraFromName } from '../shared/types';
 import { db } from './db';
 import { eq, ilike, and, or, inArray } from 'drizzle-orm';
-import { AdminKycStorage, isUuid, cleanPhoneNum, isSameMemberIdentity } from './adminKycStorage';
+import { AdminKycStorage, isUuid, cleanPhoneNum, isSameMemberIdentity, formatAddedByLabel } from './adminKycStorage';
 
 export interface IStorage {
   getMemberProfiles(query?: string, gotra?: string): Promise<any[]>;
@@ -302,6 +302,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
               paternalGotra: gotra,
               nativeVillage: village,
               nativeDistrict: district,
+              addedBy: formatAddedByLabel(memberData.actorRole, memberData.actorName, memberData.addedBy),
             })
             .returning({ id: memberProfiles.id });
           targetParentId = createdFather.id;
@@ -356,6 +357,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           fatherName: memberData.fatherName ? stripGotraFromName(memberData.fatherName, [gotra]) : null,
           parentId: targetParentId,
           spouseId: memberData.spouseId || null,
+          addedBy: formatAddedByLabel(memberData.actorRole, memberData.actorName, memberData.addedBy),
           ...(isActorAdmin ? { verifiedAt: new Date(), verificationMethod: 'admin_entry' } : {}),
         })
         .returning();
@@ -818,6 +820,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             professionType: data.profession || '',
             companyName: data.company || '',
             photoUrl: data.photo || defaultAvatar,
+            addedBy: formatAddedByLabel(data.actorRole, data.actorName, data.addedBy || 'Matrimony'),
           })
           .returning({ id: memberProfiles.id });
         memberId = newMember.id;

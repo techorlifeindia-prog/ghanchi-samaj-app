@@ -1,8 +1,9 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, PauseCircle, PlayCircle } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, PauseCircle, PlayCircle, Copy } from 'lucide-react';
 import { toBilingualConsonantSkeleton, isSameFatherSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
+import { useToast } from '../../context/ToastContext';
 import { formatGotra, formatVillage, formatDistrict, formatCity } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 import { AdminMember } from '../../pages/AdminDashboard';
@@ -48,6 +49,7 @@ const displayNameWithoutGotra = (name: string, gotra?: string) => {
 
 export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, isLoading, isSuperAdmin = false, onEdit, onManageFamily, onDelete, onToggleAdminRole, onToggleActive, onAddNew, onOpenBulkSheet, onAutoMergeDuplicates }) => {
   const { language } = useLanguage();
+  const { showToast } = useToast();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedVillage, setSelectedVillage] = useState(() => { try { return localStorage.getItem('gsa_adm_village') || ''; } catch { return ''; } });
@@ -218,15 +220,17 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           : vFiltered;
     const pq = prepareBilingualQuery(searchTerm);
     if (!pq) return base;
+    const rawQ = searchTerm.trim().toLowerCase();
     return base
-      .map((m) => ({
-        m,
-        score: scoreBilingualFields(pq, {
+      .map((m) => {
+        const codeMatch = rawQ.length >= 4 && ((m.memberCode || '').toLowerCase().includes(rawQ) || m.id.toLowerCase().includes(rawQ)) ? 100 : 0;
+        const score = codeMatch || scoreBilingualFields(pq, {
           primary: [m.name],
           secondary: [m.guardianName, m.village, formatVillage(m.village, 'hi')],
-          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.city, m.occupation, m.role, m.phone, m.email],
-        }),
-      }))
+          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.city, m.occupation, m.role, m.phone, m.email, m.addedBy, m.memberCode, m.id],
+        });
+        return { m, score };
+      })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => x.m);
@@ -235,18 +239,51 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const visibleMembers = useMemo(() => filteredMembers.slice(0, visibleLimit), [filteredMembers, visibleLimit]);
   const hasMoreMembers = visibleLimit < filteredMembers.length;
 
-  const statusBadge = (status: string) =>
+  const statusBadge = (status: string, iconOnly = false) =>
     status === 'verified' ? (
-      <span className="ios-badge-verified px-1.5 py-0.5 rounded-md text-[9.5px] font-bold inline-flex items-center gap-0.5">
-        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
-        {isHi ? 'सत्यापित' : 'Verified'}
-      </span>
+      iconOnly ? (
+        <span title={isHi ? 'सत्यापित' : 'Verified'} className="inline-flex items-center shrink-0"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /></span>
+      ) : (
+        <span className="ios-badge-verified px-1.5 py-0.5 rounded-md text-[9.5px] font-bold inline-flex items-center gap-0.5">
+          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+          {isHi ? 'सत्यापित' : 'Verified'}
+        </span>
+      )
+    ) : iconOnly ? (
+      <span title={isHi ? 'लंबित' : 'Pending'} className="inline-flex items-center shrink-0"><AlertCircle className="w-3.5 h-3.5 text-amber-500" /></span>
     ) : (
       <span className="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold inline-flex items-center gap-0.5">
         <AlertCircle className="w-2.5 h-2.5 text-amber-600" />
         {isHi ? 'लंबित' : 'Pending'}
       </span>
     );
+
+  const getMemberCode = (m: AdminMember) => m.memberCode || `GHS-${m.id.slice(0, 4).toUpperCase()}`;
+  const formatAuditTime = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
+  };
+  const renderAuditTag = (m: AdminMember) => {
+    const text = [formatAuditTime(m.createdAt), m.addedBy && `${isHi ? 'द्वारा' : 'By'}: ${m.addedBy}`].filter(Boolean).join(' • ');
+    return text ? <span className="text-[9.5px] text-slate-400 font-medium inline-flex items-center shrink-0">🕒 {text}</span> : null;
+  };
+  const copyMemberId = (m: AdminMember) => {
+    const code = getMemberCode(m);
+    navigator.clipboard?.writeText(code).catch(() => {});
+    showToast(isHi ? `📋 ID कॉपी हुई: ${code}` : `📋 Copied ID: ${code}`, 'info');
+  };
+  const renderIdChip = (m: AdminMember) => (
+    <button
+      type="button"
+      onClick={() => copyMemberId(m)}
+      title={`${m.id} (${isHi ? 'कॉपी करने के लिए दबाएँ' : 'Tap to copy ID'})`}
+      className="bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 px-1.5 py-0.2 rounded-md text-[9px] font-mono font-bold inline-flex items-center gap-0.5 shrink-0 active:scale-95 transition-colors"
+    >
+      <span>{getMemberCode(m)}</span>
+      <Copy className="w-2.5 h-2.5 opacity-70" />
+    </button>
+  );
 
   const toolbarMenuItems = [
     isSuperAdmin && onOpenBulkSheet && { label: isHi ? 'Bulk Excel शीट' : 'Bulk Excel Sheet', icon: <Grid3X3 className="w-3.5 h-3.5 text-emerald-600" />, onClick: onOpenBulkSheet },
@@ -332,7 +369,9 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                                 {formatGotra(m.gotra, language)}
                               </span>
                             )}
-                            {statusBadge(m.status)}
+                            {statusBadge(m.status, true)}
+                            {renderIdChip(m)}
+                            {renderAuditTag(m)}
                             {m.isActive === false && (
                               <span className="bg-slate-200 text-slate-800 border border-slate-300 px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0">
                                 ⏸️ {isHi ? 'निष्क्रिय' : 'Inactive'}
@@ -384,11 +423,17 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
                   {visibleMembers.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/50">
                       <td className="p-3">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                           <span>{displayNameWithoutGotra(m.name, m.gotra)}</span>
+                          {renderIdChip(m)}
                           {m.appRole === 'admin' && <span className="bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded text-[9.5px] font-black">🛡️ Admin</span>}
                         </div>
-                        {cleanVal(m.guardianName) && <div className="text-[10px] text-slate-500 mt-0.5">{formatGuardian(m.guardianName || '', language)}</div>}
+                        {(cleanVal(m.guardianName) || m.createdAt || m.addedBy) && (
+                          <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+                            {cleanVal(m.guardianName) && <span>{formatGuardian(m.guardianName || '', language)}</span>}
+                            {renderAuditTag(m)}
+                          </div>
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="ios-badge-gotra text-[11px] font-extrabold px-2 py-0.5 rounded-full">

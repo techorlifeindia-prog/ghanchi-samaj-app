@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Home, User } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, getActorHeaders } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
@@ -22,6 +22,7 @@ import {
 
 export interface AdminMember {
   id: string;
+  memberCode?: string;
   name: string;
   guardianName?: string;
   gotra: string;
@@ -42,6 +43,9 @@ export interface AdminMember {
   photoUrl?: string;
   gender?: 'M' | 'F';
   status: 'verified' | 'pending';
+  addedBy?: string;
+  createdAt?: string;
+  verifiedAt?: string;
   isActive?: boolean;
   appRole?: 'admin' | 'member';
   role: string;
@@ -55,7 +59,7 @@ export const AdminDashboard: React.FC<{
 }> = ({ onNavigate, onManageFamily, aiMemberDraft, onClearAiDraft }) => {
   // [GSA-ADM-F-PG-01.A: Portal State & Datasets]
   const { language } = useLanguage();
-  const { role } = useAuth();
+  const { user, role } = useAuth();
   const { confirmAction } = useConfirm();
   const { showToast } = useToast();
   const isSuperAdmin = role === 'super_admin';
@@ -185,8 +189,8 @@ export const AdminDashboard: React.FC<{
       
       const response = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...editingMember, actorRole: role })
+        headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, role) },
+        body: JSON.stringify({ ...editingMember, actorRole: role, actorName: user?.name || (isSuperAdmin ? 'Super Admin' : 'Admin') })
       });
       const data = await response.json();
       

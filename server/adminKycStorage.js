@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminKycStorage = exports.isSameMemberIdentity = exports.cleanPhoneNum = exports.isUuid = void 0;
+exports.formatAddedByLabel = formatAddedByLabel;
 // [GSA-ADM-B-STORAGE: Admin Member Management, KYC & Peer Vouch Storage]
 const schema_1 = require("../shared/schema");
 const types_1 = require("../shared/types");
@@ -19,10 +20,22 @@ const cleanPhoneNum = (phone) => {
 };
 exports.cleanPhoneNum = cleanPhoneNum;
 const stripGuardianPrefix = (text) => (text || '').replace(/^(s\/o|d\/o|w\/o|c\/o)\s*/i, '').trim();
+function formatAddedByLabel(actorRole, actorName, explicit) {
+    if (explicit?.trim())
+        return explicit.trim();
+    const cleanName = String(actorName || '').trim();
+    if (actorRole === 'super_admin')
+        return cleanName && !/^super\s*admin$/i.test(cleanName) ? `Super Admin (${cleanName})` : 'Super Admin';
+    if (actorRole === 'admin')
+        return cleanName ? `Admin: ${cleanName}` : 'Admin';
+    return cleanName || 'Self / Member';
+}
+const resolveAuditSource = (p) => p.addedBy || (p.verificationMethod === 'admin_entry' ? 'Admin' : p.verificationMethod === 'peer_vouch' ? 'Peer Vouch' : p.verificationMethod === 'bulk_excel' ? 'Bulk Excel' : '');
 function formatAdminMemberDto(profile, phone, status, guardianOverride, userRole, email) {
     const appRole = userRole === 'admin' ? 'admin' : 'member';
     return {
         id: profile.id,
+        memberCode: `GHS-${String(profile.userId || profile.id || '').slice(0, 4).toUpperCase()}`,
         name: profile.fullName,
         gender: profile.gender || 'M',
         dob: profile.dob || '',
@@ -47,6 +60,9 @@ function formatAdminMemberDto(profile, phone, status, guardianOverride, userRole
         status: status || (profile.verifiedAt ? 'verified' : 'pending'),
         guarantorName: profile.guarantorName,
         guarantorPhone: profile.guarantorPhone,
+        addedBy: resolveAuditSource(profile),
+        createdAt: profile.createdAt ? new Date(profile.createdAt).toISOString() : '',
+        verifiedAt: profile.verifiedAt ? new Date(profile.verifiedAt).toISOString() : '',
         appRole,
         role: appRole === 'admin' ? 'Admin' : 'Member',
     };
@@ -109,6 +125,7 @@ class AdminKycStorage {
                 db_1.db
                     .select({
                     id: schema_1.memberProfiles.id,
+                    userId: schema_1.memberProfiles.userId,
                     name: schema_1.memberProfiles.fullName,
                     gender: schema_1.memberProfiles.gender,
                     dob: schema_1.memberProfiles.dob,
@@ -135,6 +152,9 @@ class AdminKycStorage {
                     email: schema_1.users.email,
                     status: schema_1.users.kycStatus,
                     verifiedAt: schema_1.memberProfiles.verifiedAt,
+                    verificationMethod: schema_1.memberProfiles.verificationMethod,
+                    addedBy: schema_1.memberProfiles.addedBy,
+                    createdAt: schema_1.memberProfiles.createdAt,
                 })
                     .from(schema_1.memberProfiles)
                     .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id)),
@@ -164,6 +184,7 @@ class AdminKycStorage {
                 const linkedBiz = bizByMember.get(p.id);
                 return {
                     id: p.id,
+                    memberCode: `GHS-${String(p.userId || p.id || '').slice(0, 4).toUpperCase()}`,
                     name: p.name,
                     gender: p.gender || 'M',
                     dob: p.dob || '',
@@ -185,6 +206,9 @@ class AdminKycStorage {
                     phone: p.phone || '',
                     email: p.email || '',
                     status: p.status || (p.verifiedAt ? 'verified' : 'pending'),
+                    addedBy: resolveAuditSource(p),
+                    createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : '',
+                    verifiedAt: p.verifiedAt ? new Date(p.verifiedAt).toISOString() : '',
                     isActive: p.isActive !== false,
                     appRole,
                     role: appRole === 'admin' ? 'Admin' : 'Member',
@@ -392,6 +416,7 @@ class AdminKycStorage {
                 professionType: data.occupation || '',
                 professionDetails: data.occupation || '',
                 photoUrl: data.photoUrl || null,
+                addedBy: formatAddedByLabel(data.actorRole, data.actorName, data.addedBy),
             };
             if (approvedVouch) {
                 profileFields.verifiedByMemberId = approvedVouch.guarantorId;

@@ -49,6 +49,7 @@ exports.memberProfiles = (0, pg_core_1.pgTable)('member_profiles', {
     verificationMethod: (0, pg_core_1.varchar)('verification_method', { length: 50 }).default('peer_vouch'),
     guarantorPhone: (0, pg_core_1.varchar)('guarantor_phone', { length: 20 }),
     guarantorName: (0, pg_core_1.varchar)('guarantor_name', { length: 100 }),
+    addedBy: (0, pg_core_1.varchar)('added_by', { length: 120 }),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull()
 });
 exports.families = (0, pg_core_1.pgTable)('families', {

@@ -128,6 +128,7 @@ async function registerRoutes(app) {
         role: String(req.headers["x-actor-role"] || req.body?.actorRole || "member"),
         userId: req.headers["x-actor-id"] ? String(req.headers["x-actor-id"]) : req.body?.actorUserId ? String(req.body.actorUserId) : undefined,
         phone: req.headers["x-actor-phone"] ? String(req.headers["x-actor-phone"]) : req.body?.actorPhone ? String(req.body.actorPhone) : undefined,
+        name: req.headers["x-actor-name"] ? decodeURIComponent(String(req.headers["x-actor-name"])) : req.body?.actorName ? String(req.body.actorName) : undefined,
     });
     // API Matrimonial Profiles
     app.get("/api/matrimony", async (req, res) => {
@@ -186,7 +187,7 @@ async function registerRoutes(app) {
             const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
             const isSelfAdd = req.body?.relationType === "self";
             (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
-            const member = await storage_1.storage.addFamilyMember({ ...req.body, actorRole: actor.role, actorUserId: actor.userId, actorPhone: actor.phone });
+            const member = await storage_1.storage.addFamilyMember({ ...req.body, actorRole: actor.role, actorUserId: actor.userId, actorPhone: actor.phone, actorName: actor.name });
             res.json({ success: true, data: member });
         }
         catch (err) {
@@ -281,7 +282,7 @@ async function registerRoutes(app) {
         try {
             const actor = actorFromReq(req);
             const { action, payload } = req.body || {};
-            const result = await (0, aiAssistantService_1.executeAiAction)(action, payload, actor.role, actor.userId, actor.phone);
+            const result = await (0, aiAssistantService_1.executeAiAction)(action, payload, actor.role, actor.userId, actor.phone, actor.name);
             res.json({ success: true, ...result });
         }
         catch (err) {
@@ -423,7 +424,8 @@ async function registerRoutes(app) {
     });
     app.post("/api/admin/members", async (req, res) => {
         try {
-            const newMember = await storage_1.storage.createAdminMember(req.body);
+            const actor = actorFromReq(req);
+            const newMember = await storage_1.storage.createAdminMember({ ...req.body, actorRole: req.body?.actorRole || actor.role, actorName: req.body?.actorName || actor.name });
             res.json({ success: true, data: newMember });
         }
         catch (err) {
@@ -436,7 +438,11 @@ async function registerRoutes(app) {
             if (req.headers["x-actor-role"] !== "super_admin") {
                 return res.status(403).json({ success: false, error: "केवल Super Admin ही Bulk Excel अपलोड कर सकता है।" });
             }
-            const items = Array.isArray(req.body?.items) ? req.body.items : [];
+            const actor = actorFromReq(req);
+            const items = (Array.isArray(req.body?.items) ? req.body.items : []).map((x) => ({
+                ...x,
+                addedBy: x?.addedBy || (actor.name ? `Bulk Excel (${actor.name})` : 'Bulk Excel'),
+            }));
             const result = await storage_1.storage.bulkSyncAdminMembers(items);
             res.json({ success: true, ...result });
         }

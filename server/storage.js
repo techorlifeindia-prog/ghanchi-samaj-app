@@ -263,6 +263,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                         paternalGotra: gotra,
                         nativeVillage: village,
                         nativeDistrict: district,
+                        addedBy: (0, adminKycStorage_1.formatAddedByLabel)(memberData.actorRole, memberData.actorName, memberData.addedBy),
                     })
                         .returning({ id: schema_1.memberProfiles.id });
                     targetParentId = createdFather.id;
@@ -315,6 +316,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 fatherName: memberData.fatherName ? (0, types_1.stripGotraFromName)(memberData.fatherName, [gotra]) : null,
                 parentId: targetParentId,
                 spouseId: memberData.spouseId || null,
+                addedBy: (0, adminKycStorage_1.formatAddedByLabel)(memberData.actorRole, memberData.actorName, memberData.addedBy),
                 ...(isActorAdmin ? { verifiedAt: new Date(), verificationMethod: 'admin_entry' } : {}),
             })
                 .returning();
@@ -789,6 +791,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     professionType: data.profession || '',
                     companyName: data.company || '',
                     photoUrl: data.photo || defaultAvatar,
+                    addedBy: (0, adminKycStorage_1.formatAddedByLabel)(data.actorRole, data.actorName, data.addedBy || 'Matrimony'),
                 })
                     .returning({ id: schema_1.memberProfiles.id });
                 memberId = newMember.id;

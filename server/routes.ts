@@ -129,6 +129,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     role: String(req.headers["x-actor-role"] || req.body?.actorRole || "member"),
     userId: req.headers["x-actor-id"] ? String(req.headers["x-actor-id"]) : req.body?.actorUserId ? String(req.body.actorUserId) : undefined,
     phone: req.headers["x-actor-phone"] ? String(req.headers["x-actor-phone"]) : req.body?.actorPhone ? String(req.body.actorPhone) : undefined,
+    name: req.headers["x-actor-name"] ? decodeURIComponent(String(req.headers["x-actor-name"])) : req.body?.actorName ? String(req.body.actorName) : undefined,
   });
 
   // API Matrimonial Profiles
@@ -193,7 +194,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const scope = await resolveActorFamilyScope(actor.role, actor.userId, actor.phone);
       const isSelfAdd = req.body?.relationType === "self";
       assertCanMutateFamilyTargets(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
-      const member = await storage.addFamilyMember({ ...req.body, actorRole: actor.role, actorUserId: actor.userId, actorPhone: actor.phone });
+      const member = await storage.addFamilyMember({ ...req.body, actorRole: actor.role, actorUserId: actor.userId, actorPhone: actor.phone, actorName: actor.name });
       res.json({ success: true, data: member });
     } catch (err: any) {
       const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;
@@ -295,7 +296,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const actor = actorFromReq(req);
       const { action, payload } = req.body || {};
-      const result = await executeAiAction(action, payload, actor.role, actor.userId, actor.phone);
+      const result = await executeAiAction(action, payload, actor.role, actor.userId, actor.phone, actor.name);
       res.json({ success: true, ...result });
     } catch (err: any) {
       const code = err.message?.includes("केवल") || err.message?.includes("Admin") ? 403 : 400;
@@ -437,7 +438,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/members", async (req, res) => {
     try {
-      const newMember = await storage.createAdminMember(req.body);
+      const actor = actorFromReq(req);
+      const newMember = await storage.createAdminMember({ ...req.body, actorRole: req.body?.actorRole || actor.role, actorName: req.body?.actorName || actor.name });
       res.json({ success: true, data: newMember });
     } catch (err: any) {
       const code = err.message?.includes("पहले से दर्ज") ? 409 : 500;
@@ -450,7 +452,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.headers["x-actor-role"] !== "super_admin") {
         return res.status(403).json({ success: false, error: "केवल Super Admin ही Bulk Excel अपलोड कर सकता है।" });
       }
-      const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      const actor = actorFromReq(req);
+      const items = (Array.isArray(req.body?.items) ? req.body.items : []).map((x: any) => ({
+        ...x,
+        addedBy: x?.addedBy || (actor.name ? `Bulk Excel (${actor.name})` : 'Bulk Excel'),
+      }));
       const result = await storage.bulkSyncAdminMembers(items);
       res.json({ success: true, ...result });
     } catch (err: any) {

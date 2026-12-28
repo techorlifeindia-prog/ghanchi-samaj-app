@@ -1076,13 +1076,18 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     }
     return runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi, history);
 }
-async function executeAiAction(action, payload, actorRole, actorUserId, actorPhone) {
+async function executeAiAction(action, payload, actorRole, actorUserId, actorPhone, actorName) {
     const scope = await resolveActorFamilyScope(actorRole, actorUserId, actorPhone);
     if (action === 'ADD_MEMBER') {
         if (!payload?.name?.trim())
             throw new Error('सदस्य का नाम आवश्यक है।');
         assertCanMutateFamilyTargets(scope, [payload?.parentId, payload?.spouseId]);
-        const created = await storage_1.storage.createAdminMember({ ...payload, actorRole });
+        const created = await storage_1.storage.createAdminMember({
+            ...payload,
+            actorRole,
+            actorName,
+            addedBy: actorName ? `AI सारथी (${actorName})` : 'AI सारथी',
+        });
         if ((0, adminKycStorage_1.isUuid)(payload?.spouseId) && created?.id) {
             await storage_1.storage.linkFamilySpouse(created.id, payload.spouseId, 'Married').catch(() => { });
         }

@@ -3,10 +3,11 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 export type AppRole = 'super_admin' | 'admin' | 'member';
 export const isAdminRole = (r?: string) => r === 'admin' || r === 'super_admin';
-export const getActorHeaders = (user?: { id?: string; mobile?: string; role?: string } | null, role?: string): Record<string, string> => ({
+export const getActorHeaders = (user?: { id?: string; name?: string; mobile?: string; role?: string } | null, role?: string): Record<string, string> => ({
   'x-actor-role': role || user?.role || 'guest',
   ...(user?.id ? { 'x-actor-id': user.id } : {}),
   ...(user?.mobile ? { 'x-actor-phone': user.mobile } : {}),
+  ...(user?.name || (role || user?.role) === 'super_admin' ? { 'x-actor-name': encodeURIComponent(user?.name || 'Super Admin') } : {}),
 });
 
 export interface UserSession {

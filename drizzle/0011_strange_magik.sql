@@ -1,0 +1,1 @@
+ALTER TABLE "member_profiles" ADD COLUMN "added_by" varchar(120);

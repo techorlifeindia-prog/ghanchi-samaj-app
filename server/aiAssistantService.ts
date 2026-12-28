@@ -1139,12 +1139,17 @@ export async function processAiChat(
   return runRuleFallback(msg, activeMembers, userById, allBusinesses, locData, matList, allNotices, scope, isAdmin, isHi, history);
 }
 
-export async function executeAiAction(action: string, payload: any, actorRole: string, actorUserId?: string, actorPhone?: string) {
+export async function executeAiAction(action: string, payload: any, actorRole: string, actorUserId?: string, actorPhone?: string, actorName?: string) {
   const scope = await resolveActorFamilyScope(actorRole, actorUserId, actorPhone);
   if (action === 'ADD_MEMBER') {
     if (!payload?.name?.trim()) throw new Error('सदस्य का नाम आवश्यक है।');
     assertCanMutateFamilyTargets(scope, [payload?.parentId, payload?.spouseId]);
-    const created = await storage.createAdminMember({ ...payload, actorRole });
+    const created = await storage.createAdminMember({
+      ...payload,
+      actorRole,
+      actorName,
+      addedBy: actorName ? `AI सारथी (${actorName})` : 'AI सारथी',
+    });
     if (isUuid(payload?.spouseId) && created?.id) {
       await storage.linkFamilySpouse(created.id, payload.spouseId, 'Married').catch(() => {});
     }
