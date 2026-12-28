@@ -27,6 +27,8 @@ function formatAdminMemberDto(profile, phone, status, guardianOverride, userRole
         gender: profile.gender || 'M',
         dob: profile.dob || '',
         age: profile.age ?? undefined,
+        isDeceased: Boolean(profile.isDeceased),
+        deathDate: profile.deathDate || '',
         bloodGroup: profile.bloodGroup || '',
         guardianName: guardianOverride || profile.fatherName || '',
         gotra: profile.paternalGotra,
@@ -110,6 +112,8 @@ class AdminKycStorage {
                     name: schema_1.memberProfiles.fullName,
                     gender: schema_1.memberProfiles.gender,
                     dob: schema_1.memberProfiles.dob,
+                    isDeceased: schema_1.memberProfiles.isDeceased,
+                    deathDate: schema_1.memberProfiles.deathDate,
                     bloodGroup: schema_1.memberProfiles.bloodGroup,
                     fatherName: schema_1.memberProfiles.fatherName,
                     spouseName: schema_1.memberProfiles.spouseName,
@@ -163,6 +167,8 @@ class AdminKycStorage {
                     name: p.name,
                     gender: p.gender || 'M',
                     dob: p.dob || '',
+                    isDeceased: Boolean(p.isDeceased),
+                    deathDate: p.deathDate || '',
                     bloodGroup: p.bloodGroup || '',
                     photoUrl: p.photoUrl || '',
                     guardianName,
@@ -218,6 +224,13 @@ class AdminKycStorage {
                 updateData.gender = data.gender;
             if (data.dob !== undefined)
                 updateData.dob = data.dob || null;
+            if (data.isDeceased !== undefined) {
+                updateData.isDeceased = Boolean(data.isDeceased);
+                if (!data.isDeceased)
+                    updateData.deathDate = null;
+            }
+            if (data.deathDate !== undefined)
+                updateData.deathDate = String(data.deathDate || '').trim() || null;
             if (data.age !== undefined) {
                 const parsedAge = parseInt(String(data.age), 10);
                 updateData.age = !Number.isNaN(parsedAge) && parsedAge > 0 ? parsedAge : null;
@@ -359,6 +372,8 @@ class AdminKycStorage {
                 fullName: cleanMemberName,
                 gender: data.gender || (data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M'),
                 dob: data.dob || null,
+                isDeceased: Boolean(data.isDeceased),
+                deathDate: data.isDeceased ? (String(data.deathDate || '').trim() || null) : null,
                 ...(!Number.isNaN(parsedBulkAge) && parsedBulkAge > 0 ? { age: parsedBulkAge } : {}),
                 bloodGroup: data.bloodGroup || null,
                 fatherName: (0, types_1.stripGotraFromName)(stripGuardianPrefix(data.guardianName), [data.gotra]),

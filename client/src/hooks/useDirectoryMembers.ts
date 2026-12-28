@@ -233,9 +233,17 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
   const [members, setMembers] = useState<any[]>(() => memberSwr.getSnapshot() || []);
   const [isLoading, setIsLoading] = useState(!memberSwr.getSnapshot());
   const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const [selectedGotra, setSelectedGotraState] = useState('');
-  const [selectedVillage, setSelectedVillageState] = useState('');
+  const readPref = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+  const [selectedGotra, setSelectedGotraState] = useState(() => readPref('gsa_dir_gotra'));
+  const [selectedVillage, setSelectedVillageState] = useState(() => { const v = readPref('gsa_dir_village'); return v ? utilFormatVillage(v, language) : ''; });
   const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH);
+
+  useEffect(() => {
+    try { localStorage.setItem('gsa_dir_gotra', selectedGotra); localStorage.setItem('gsa_dir_village', selectedVillage); } catch {}
+  }, [selectedGotra, selectedVillage]);
+  useEffect(() => {
+    if (selectedVillage) setSelectedVillageState((v) => v ? utilFormatVillage(v, language) : '');
+  }, [language]);
 
   useEffect(() => {
     if (initialSearch) setSearchTerm(initialSearch);

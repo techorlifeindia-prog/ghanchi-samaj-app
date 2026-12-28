@@ -20,6 +20,8 @@ exports.memberProfiles = (0, pg_core_1.pgTable)('member_profiles', {
     gender: (0, pg_core_1.varchar)('gender', { length: 10 }).notNull(),
     dob: (0, pg_core_1.date)('dob'),
     age: (0, pg_core_1.integer)('age'),
+    isDeceased: (0, pg_core_1.boolean)('is_deceased').default(false).notNull(),
+    deathDate: (0, pg_core_1.varchar)('death_date', { length: 20 }),
     bloodGroup: (0, pg_core_1.varchar)('blood_group', { length: 5 }),
     fatherName: (0, pg_core_1.varchar)('father_name', { length: 100 }),
     motherName: (0, pg_core_1.varchar)('mother_name', { length: 100 }),

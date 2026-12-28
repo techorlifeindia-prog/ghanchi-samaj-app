@@ -50,7 +50,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const { language } = useLanguage();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedVillage, setSelectedVillage] = useState('');
+  const [selectedVillage, setSelectedVillage] = useState(() => { try { return localStorage.getItem('gsa_adm_village') || ''; } catch { return ''; } });
   const [villageOpen, setVillageOpen] = useState(false);
   const [villageQuery, setVillageQuery] = useState('');
   const villageMenuRef = useRef<HTMLDivElement>(null);
@@ -59,6 +59,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
+  useEffect(() => { try { localStorage.setItem('gsa_adm_village', selectedVillage); } catch {} }, [selectedVillage]);
   useEffect(() => { setVisibleLimit(50); }, [searchTerm, selectedVillage, onlyDuplicates, onlyInactive]);
   useEffect(() => {
     if (!villageOpen) return;

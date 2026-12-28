@@ -1,11 +1,12 @@
 // [GSA-MAT-F-PG] - Matrimonial Bureau & Matchmaker Page Component
 import React, { useState, useEffect } from 'react';
-import { Heart, Search, Plus } from 'lucide-react';
+import { Heart, Search, Plus, EyeOff } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, isAdminRole, getActorHeaders } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { BiodataModal, MatrimonyProfileItem } from '../components/matrimony/BiodataModal';
-import { AddBiodataModal } from '../components/matrimony/AddBiodataModal';
+import { AddBiodataModal, BiodataPrefill } from '../components/matrimony/AddBiodataModal';
 import { GotraExclusionPanel } from '../components/matrimony/GotraExclusionPanel';
 import { MatrimonialProfileCard } from '../components/matrimony/MatrimonialProfileCard';
 import { getMemberAvatar } from '../utils/avatarHelper';
@@ -14,12 +15,15 @@ import { getCachedMatrimony, fetchMatrimony } from '../hooks/useDirectoryMembers
 export const Matrimony: React.FC = () => {
   // [GSA-MAT-F-PG-01: State Management & Auto-synced User Gotra]
   const { language, formatGotra } = useLanguage();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { showToast } = useToast();
+  const { confirmAction } = useConfirm();
   const [shortlisted, setShortlisted] = useState<Record<string, boolean>>({});
   const [interestSent, setInterestSent] = useState<Record<string, boolean>>({});
   const [selectedProfileForBiodata, setSelectedProfileForBiodata] = useState<MatrimonyProfileItem | null>(null);
   const [isAddBiodataModalOpen, setIsAddBiodataModalOpen] = useState(false);
+  const [editingBiodata, setEditingBiodata] = useState<BiodataPrefill | null>(null);
+  const [showHiddenOnly, setShowHiddenOnly] = useState(false);
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState('');
@@ -106,6 +110,9 @@ export const Matrimony: React.FC = () => {
   const formatProfiles = (list: any[]): MatrimonyProfileItem[] =>
     list.map((p: any) => ({
       id: p.id,
+      memberId: p.memberId,
+      userId: p.userId,
+      gender: p.gender,
       name: p.name || 'Unknown',
       age: p.age || 25,
       height: p.height || "5'5\"",
@@ -113,14 +120,72 @@ export const Matrimony: React.FC = () => {
       profession: p.profession || 'N/A',
       company: p.company || '',
       city: p.city || 'Unknown',
+      village: p.village || '',
+      phone: p.phone || '',
       gotra: p.gotra || '',
       nanihal: p.nanihal || '',
       photo: getMemberAvatar(p.photo, p.gender, p.name),
       status: p.status || 'Available',
+      availableForMarriage: p.availableForMarriage !== false,
+      horoscopeManglik: p.horoscopeManglik || 'no',
       verified: p.verified || false,
       fatherName: p.fatherName || '',
       motherName: p.motherName || '',
+      dob: p.dob || '',
     }));
+
+  const myPhone = (user?.mobile || '').replace(/\D/g, '').slice(-10);
+  const canManageProfile = (p: MatrimonyProfileItem) =>
+    isAdminRole(user?.role) || (Boolean(user?.id) && p.userId === user?.id) || (Boolean(myPhone) && (p.phone || '').replace(/\D/g, '').slice(-10) === myPhone);
+
+  const openEditBiodata = (p: MatrimonyProfileItem) => {
+    setEditingBiodata({
+      id: p.id, memberId: p.memberId, name: p.name, gender: p.gender === 'F' || p.gender === 'female' ? 'female' : 'male',
+      dob: p.dob, age: String(p.age || 25), height: p.height, gotra: p.gotra, nanihal: p.nanihal,
+      fatherName: p.fatherName, motherName: p.motherName, education: p.education, profession: p.profession,
+      company: p.company, city: p.city, village: p.village, phone: p.phone, horoscopeManglik: p.horoscopeManglik,
+      availableForMarriage: p.availableForMarriage !== false, status: p.status, photo: p.photo,
+    });
+    setIsAddBiodataModalOpen(true);
+  };
+
+  const handleToggleHide = async (p: MatrimonyProfileItem) => {
+    const nextVisible = p.availableForMarriage === false;
+    try {
+      const res = await fetch(`/api/matrimony/${p.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, role) },
+        body: JSON.stringify({ availableForMarriage: nextVisible }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Update failed');
+      setProfiles((prev) => prev.map((x) => (x.id === p.id ? { ...x, availableForMarriage: nextVisible } : x)));
+      window.dispatchEvent(new CustomEvent('gsa:members-updated'));
+      showToast(language === 'hi' ? (nextVisible ? '👁️ बायोडाटा फिर से वैवाहिक मंच पर लाइव है' : '🙈 बायोडाटा वैवाहिक मंच से छुपा दिया गया') : (nextVisible ? 'Biodata is now visible' : 'Biodata hidden'), 'success');
+    } catch (err: any) {
+      showToast(err.message || 'अपडेट नहीं हो सका', 'error');
+    }
+  };
+
+  const handleRemoveProfile = async (p: MatrimonyProfileItem) => {
+    const ok = await confirmAction({
+      variant: 'delete',
+      title: language === 'hi' ? 'बायोडाटा हटाएँ?' : 'Remove Biodata?',
+      message: language === 'hi' ? `क्या आप "${p.name}" का वैवाहिक बायोडाटा मंच से हटाना चाहते हैं? (समाज सदस्य रिकॉर्ड सुरक्षित रहेगा)` : `Remove "${p.name}" from Matrimony?`,
+      confirmText: language === 'hi' ? 'हाँ, हटाएँ' : 'Remove',
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/matrimony/${p.id}`, { method: 'DELETE', headers: getActorHeaders(user, role) });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Remove failed');
+      setProfiles((prev) => prev.filter((item) => item.id !== p.id));
+      window.dispatchEvent(new CustomEvent('gsa:members-updated'));
+      showToast(language === 'hi' ? 'बायोडाटा वैवाहिक मंच से हटा दिया गया' : 'Biodata removed', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'बायोडाटा हटाया नहीं जा सका', 'error');
+    }
+  };
 
   const [profiles, setProfiles] = useState<MatrimonyProfileItem[]>(() => {
     const snap = getCachedMatrimony();
@@ -131,7 +196,12 @@ export const Matrimony: React.FC = () => {
   useEffect(() => {
     let active = true;
     const load = (force = false) => {
-      fetchMatrimony(force)
+      const req = user
+        ? fetch('/api/matrimony?includeHidden=1', { headers: getActorHeaders(user, role) })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => j?.data || [])
+        : fetchMatrimony(force);
+      req
         .then((list) => { if (active && Array.isArray(list)) setProfiles(formatProfiles(list)); })
         .catch((err) => console.error('Failed to fetch matrimony profiles:', err))
         .finally(() => { if (active) setIsLoading(false); });
@@ -140,7 +210,7 @@ export const Matrimony: React.FC = () => {
     const onUpdated = () => load(true);
     window.addEventListener('gsa:members-updated', onUpdated);
     return () => { active = false; window.removeEventListener('gsa:members-updated', onUpdated); };
-  }, []);
+  }, [user?.id, role]);
 
   // [GSA-MAT-F-PG-02: Gotra Exclusion Filter Logic]
   const checkGotraExcluded = (p: MatrimonyProfileItem) => {
@@ -162,8 +232,12 @@ export const Matrimony: React.FC = () => {
     return isExcluded;
   };
 
+  const hiddenCount = profiles.filter((p) => p.availableForMarriage === false).length;
+  useEffect(() => { if (hiddenCount === 0 && showHiddenOnly) setShowHiddenOnly(false); }, [hiddenCount, showHiddenOnly]);
+
   const filteredProfiles = profiles.filter((p) => {
-    if (isGotraRuleActive && checkGotraExcluded(p)) return false;
+    if (showHiddenOnly ? p.availableForMarriage !== false : p.availableForMarriage === false) return false;
+    if (!showHiddenOnly && isGotraRuleActive && checkGotraExcluded(p)) return false;
 
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -207,15 +281,29 @@ export const Matrimony: React.FC = () => {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsAddBiodataModalOpen(true)}
-            className="sm:order-3 px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95 shrink-0"
-            title={language === 'hi' ? 'नया वैवाहिक बायोडाटा जोड़ें' : 'Add Matrimonial Biodata'}
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span className="whitespace-nowrap">{language === 'hi' ? 'बायोडाटा' : 'Add Biodata'}</span>
-          </button>
+          <div className="sm:order-3 flex items-center gap-1.5 shrink-0">
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHiddenOnly((v) => !v)}
+                className={`px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 active:scale-95 ${
+                  showHiddenOnly ? 'bg-amber-600 text-white border-amber-700' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>{language === 'hi' ? `छुपे (${hiddenCount})` : `Hidden (${hiddenCount})`}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsAddBiodataModalOpen(true)}
+              className="px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-black text-slate-950 bg-gradient-to-tr from-amber-400 via-amber-300 to-amber-200 hover:from-amber-500 hover:to-amber-400 border border-amber-300 shadow-xs flex items-center gap-1 active:scale-95 shrink-0"
+              title={language === 'hi' ? 'नया वैवाहिक बायोडाटा जोड़ें' : 'Add Matrimonial Biodata'}
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+              <span className="whitespace-nowrap">{language === 'hi' ? 'बायोडाटा' : 'Add Biodata'}</span>
+            </button>
+          </div>
 
           <div className="relative w-full sm:w-56 sm:order-2 sm:ml-auto">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
@@ -264,9 +352,13 @@ export const Matrimony: React.FC = () => {
               profile={p}
               isShortlisted={!!shortlisted[p.id]}
               isInterestSent={!!interestSent[p.id]}
+              canManage={canManageProfile(p)}
               onToggleShortlist={toggleShortlist}
               onSendInterest={handleSendInterest}
               onOpenBiodata={(profile) => setSelectedProfileForBiodata(profile)}
+              onEdit={openEditBiodata}
+              onToggleHide={handleToggleHide}
+              onRemove={handleRemoveProfile}
             />
           ))}
         </div>
@@ -280,11 +372,16 @@ export const Matrimony: React.FC = () => {
         />
       )}
 
-      {/* Add Biodata Modal */}
+      {/* Add / Edit Biodata Modal */}
       <AddBiodataModal
         isOpen={isAddBiodataModalOpen}
-        onClose={() => setIsAddBiodataModalOpen(false)}
-        onSuccess={(newProfile) => setProfiles((prev) => [newProfile, ...prev])}
+        onClose={() => { setIsAddBiodataModalOpen(false); setEditingBiodata(null); }}
+        initialPrefill={editingBiodata}
+        onSuccess={(saved) => {
+          const [formatted] = formatProfiles([saved]);
+          setProfiles((prev) => editingBiodata?.id ? prev.map((x) => (x.id === formatted.id ? formatted : x)) : [formatted, ...prev]);
+          window.dispatchEvent(new CustomEvent('gsa:members-updated'));
+        }}
         defaultGotra={userPaternalGotra}
       />
     </div>

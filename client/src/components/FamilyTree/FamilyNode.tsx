@@ -1,7 +1,7 @@
 // [GSA-FAM-F-CM-01: Family Node Component]
 import React from 'react';
 import { Edit3 } from 'lucide-react';
-import { FamilyMember, calculateAgeFromDob } from '../../types/family';
+import { FamilyMember, calculateAgeFromDob, formatLifeSpanLabel } from '../../types/family';
 import { useLanguage } from '../../context/LanguageContext';
 import { getMemberAvatar } from '../../utils/avatarHelper';
 
@@ -25,6 +25,8 @@ export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true
     borderColor = 'border-amber-400 ring-4 ring-amber-400/40 bg-gradient-to-br from-amber-500/15 via-amber-100/40 to-white';
     tagBg = 'ios-btn-gold text-slate-900 font-black shadow-sm';
     extraClasses = 'scale-105 z-10 shadow-xl';
+  } else if (node.isDeceased) {
+    borderColor = 'border-stone-300 bg-stone-50/90';
   } else if (isClickable) {
     borderColor = 'border-amber-200 border-dashed hover:border-amber-400 hover:shadow-md';
   } else {
@@ -32,7 +34,9 @@ export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true
   }
 
   const avatarSrc = getMemberAvatar(node.avatarUrl, node.gender, node.roleHi || node.roleEn);
-  const displayAge = calculateAgeFromDob(node.dob) ?? (node.age ? Number(node.age) : null);
+  const displayAge = node.isDeceased ? null : (calculateAgeFromDob(node.dob) ?? (node.age ? Number(node.age) : null));
+  const deceasedAge = node.isDeceased ? ((node.dob && node.deathDate ? calculateAgeFromDob(node.dob, node.deathDate) : null) ?? (node.age ? Number(node.age) : null)) : null;
+  const lifeLabel = node.isDeceased ? formatLifeSpanLabel(node.dob, node.deathDate) : '';
   const cleanDigits = (node.phone || '').replace(/[^0-9]/g, '').slice(-10);
   const formattedPhone =
     cleanDigits.length === 10
@@ -81,11 +85,16 @@ export const FamilyNode: React.FC<FamilyNodeProps> = ({ node, isClickable = true
               {displayAge} {language === 'hi' ? 'वर्ष' : 'Yr'}
             </span>
           )}
+          {node.isDeceased && (
+            <span className="text-[7.5px] sm:text-[8px] font-black px-1.5 py-0.5 rounded-full bg-stone-700 text-amber-200 border border-stone-500 shadow-sm leading-none">
+              🕯️ {lifeLabel || (language === 'hi' ? 'स्वर्गीय' : 'Late')}{deceasedAge && deceasedAge > 0 ? ` • ${deceasedAge} ${language === 'hi' ? 'वर्ष' : 'Yr'}` : ''}
+            </span>
+          )}
         </div>
       </div>
 
       <h4 className={`font-black ${isFocus ? 'text-xs sm:text-sm' : 'text-[11px] sm:text-xs'} text-slate-900 mt-1 leading-tight truncate w-full`}>
-        {language === 'hi' ? node.nameHi : node.nameEn}
+        {node.isDeceased && !/^(स्व\.|late\s)/i.test(node.nameHi || '') ? (language === 'hi' ? 'स्व. ' : 'Late ') : ''}{language === 'hi' ? node.nameHi : node.nameEn}
       </h4>
       {formattedPhone ? (
         <a

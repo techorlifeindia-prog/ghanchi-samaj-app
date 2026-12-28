@@ -125,10 +125,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  const actorFromReq = (req: any) => ({
+    role: String(req.headers["x-actor-role"] || req.body?.actorRole || "member"),
+    userId: req.headers["x-actor-id"] ? String(req.headers["x-actor-id"]) : req.body?.actorUserId ? String(req.body.actorUserId) : undefined,
+    phone: req.headers["x-actor-phone"] ? String(req.headers["x-actor-phone"]) : req.body?.actorPhone ? String(req.body.actorPhone) : undefined,
+  });
+
   // API Matrimonial Profiles
   app.get("/api/matrimony", async (req, res) => {
     try {
-      const profiles = await storage.getMatrimonialProfiles();
+      const includeHidden = req.query.includeHidden === "1";
+      let profiles = await storage.getMatrimonialProfiles(includeHidden);
+      if (includeHidden) {
+        const actor = actorFromReq(req);
+        const scope = await resolveActorFamilyScope(actor.role, actor.userId, actor.phone);
+        profiles = profiles.filter((p) => p.availableForMarriage !== false || scope.isAdmin || scope.familyIds.has(p.memberId));
+      }
       res.json({ success: true, count: profiles.length, data: profiles });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -144,6 +156,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  const withMatrimonyAuth = async (req: any, res: any, fn: (actor: ReturnType<typeof actorFromReq>) => Promise<Record<string, any>>) => {
+    try {
+      const actor = actorFromReq(req);
+      const existing = await storage.getMatrimonialProfileById(req.params.id);
+      if (!existing) return res.status(404).json({ success: false, error: "वैवाहिक प्रोफ़ाइल नहीं मिली।" });
+      assertCanMutateFamilyTargets(await resolveActorFamilyScope(actor.role, actor.userId, actor.phone), [existing.memberId]);
+      res.json({ success: true, ...(await fn(actor)) });
+    } catch (err: any) {
+      res.status(err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500).json({ success: false, error: err.message });
+    }
+  };
+
+  app.put("/api/matrimony/:id", (req, res) =>
+    withMatrimonyAuth(req, res, async (actor) => ({ data: await storage.updateMatrimonialProfile(req.params.id, { ...req.body, actorRole: actor.role }) }))
+  );
+
+  app.delete("/api/matrimony/:id", (req, res) =>
+    withMatrimonyAuth(req, res, async () => { await storage.deleteMatrimonialProfile(req.params.id); return {}; })
+  );
+
   // API Family Tree
   app.get("/api/family-tree/:familyId", async (req, res) => {
     try {
@@ -153,12 +185,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
-  });
-
-  const actorFromReq = (req: any) => ({
-    role: String(req.headers["x-actor-role"] || req.body?.actorRole || "member"),
-    userId: req.headers["x-actor-id"] ? String(req.headers["x-actor-id"]) : req.body?.actorUserId ? String(req.body.actorUserId) : undefined,
-    phone: req.headers["x-actor-phone"] ? String(req.headers["x-actor-phone"]) : req.body?.actorPhone ? String(req.body.actorPhone) : undefined,
   });
 
   app.post("/api/family-tree", async (req, res) => {

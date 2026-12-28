@@ -73,8 +73,8 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id));
             const allRows = results.map((r) => r.profile);
             const lineageIdx = buildLineageIndex(allRows);
-            const matRows = await db_1.db.select({ memberId: schema_1.matrimonialProfiles.memberId, status: schema_1.matrimonialProfiles.maritalStatus }).from(schema_1.matrimonialProfiles);
-            const matByMember = new Map(matRows.map((r) => [r.memberId, r.status]));
+            const matRows = await db_1.db.select({ memberId: schema_1.matrimonialProfiles.memberId, status: schema_1.matrimonialProfiles.maritalStatus, available: schema_1.matrimonialProfiles.availableForMarriage }).from(schema_1.matrimonialProfiles);
+            const matByMember = new Map(matRows.map((r) => [r.memberId, r]));
             return results
                 .filter((r) => {
                 const name = (r.profile.fullName || '').toLowerCase();
@@ -83,7 +83,8 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .map((r) => {
                 const m = r.profile;
                 const lin = resolveMemberLineage(m, lineageIdx);
-                const matStatus = matByMember.get(m.id);
+                const matEntry = matByMember.get(m.id);
+                const matStatus = matEntry?.status;
                 const isUnmarried = matStatus === 'Never Married';
                 const isEngaged = matStatus === 'Engaged';
                 const isDivorced = matStatus === 'Divorced';
@@ -133,12 +134,16 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     phone: r.userPhone || '',
                     dob: m.dob || '',
                     age: m.age || null,
+                    isDeceased: Boolean(m.isDeceased),
+                    deathDate: m.deathDate || '',
                     village: m.nativeVillage || '',
                     district: m.nativeDistrict || '',
                     gotra: m.paternalGotra || '',
                     parentId: m.parentId || null,
                     spouseId: lin.spouseId,
                     avatarUrl: m.photoUrl || null,
+                    hasBiodata: Boolean(matEntry),
+                    inMatrimony: matEntry ? Boolean(matEntry.available) : undefined,
                     statusHi,
                     statusEn,
                     statusColor,
@@ -302,6 +307,8 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 gender: memberData.gender || 'M',
                 dob: memberData.dob || null,
                 age: parsedAge && !Number.isNaN(parsedAge) ? parsedAge : null,
+                isDeceased: Boolean(memberData.isDeceased),
+                deathDate: memberData.isDeceased ? (String(memberData.deathDate || '').trim() || null) : null,
                 paternalGotra: gotra,
                 nativeVillage: village,
                 nativeDistrict: district,
@@ -350,6 +357,8 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 gender: out.gender,
                 dob: out.dob || '',
                 age: out.age || null,
+                isDeceased: Boolean(out.isDeceased),
+                deathDate: out.deathDate || '',
                 gotra: out.paternalGotra || '',
                 nanihalGotra: out.nanihalGotra || '',
                 fatherName: out.fatherName || '',
@@ -391,6 +400,13 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 const parsedAge = parseInt(data.age, 10);
                 updateData.age = !Number.isNaN(parsedAge) ? parsedAge : null;
             }
+            if (data.isDeceased !== undefined) {
+                updateData.isDeceased = Boolean(data.isDeceased);
+                if (!data.isDeceased)
+                    updateData.deathDate = null;
+            }
+            if (data.deathDate !== undefined)
+                updateData.deathDate = String(data.deathDate || '').trim() || null;
             if (data.avatarUrl !== undefined)
                 updateData.photoUrl = data.avatarUrl;
             if (data.photoUrl !== undefined)
@@ -413,8 +429,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     }
                 }
                 await this.syncMemberPhone(id, data.phone, ['admin', 'super_admin'].includes(data.actorRole));
-                if (data.maritalStatus || data.statusEn) {
-                    await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn);
+                const explicitShow = typeof data.showInMatrimony === 'boolean' ? data.showInMatrimony : undefined;
+                if (data.maritalStatus || data.statusEn || explicitShow !== undefined) {
+                    await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn || 'Never Married', explicitShow);
                 }
                 await this.syncLinkedLineage([id]).catch(() => { });
             }
@@ -425,19 +442,19 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             return { id, ...data };
         }
     }
-    async upsertMatrimonialStatus(memberId, dbStatus, preserveAvailability = true) {
+    async upsertMatrimonialStatus(memberId, dbStatus, preserveAvailability = true, explicitShow) {
         if (!(0, adminKycStorage_1.isUuid)(memberId))
             return;
         const [existing] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, memberId));
         if (existing) {
-            const available = dbStatus === 'Never Married'
-                ? true
-                : ['Engaged', 'Married'].includes(dbStatus)
-                    ? false
-                    : preserveAvailability ? existing.availableForMarriage : false;
+            const available = ['Engaged', 'Married'].includes(dbStatus)
+                ? false
+                : explicitShow !== undefined
+                    ? explicitShow
+                    : preserveAvailability ? existing.availableForMarriage : dbStatus === 'Never Married';
             await db_1.db.update(schema_1.matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, existing.id));
         }
-        else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
+        else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus) && explicitShow !== false) {
             await db_1.db.insert(schema_1.matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => { });
         }
     }
@@ -458,7 +475,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
         }
         return partnerIds;
     }
-    async syncMemberMaritalStatus(memberId, rawStatus) {
+    async syncMemberMaritalStatus(memberId, rawStatus, explicitShow) {
         if (!(0, adminKycStorage_1.isUuid)(memberId) || !rawStatus)
             return;
         const norm = rawStatus.toLowerCase();
@@ -467,7 +484,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 : norm.includes('widow') ? 'Widowed'
                     : (norm.includes('unmarried') || norm.includes('never')) ? 'Never Married'
                         : 'Married';
-        await this.upsertMatrimonialStatus(memberId, dbStatus);
+        await this.upsertMatrimonialStatus(memberId, dbStatus, true, explicitShow);
         if (dbStatus === 'Divorced' || dbStatus === 'Never Married') {
             await this.unlinkFamilySpouse(memberId, dbStatus);
         }
@@ -641,26 +658,33 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             return [];
         }
     }
-    async getMatrimonialProfiles() {
+    async getMatrimonialProfiles(includeHidden = false) {
         try {
             const rawResults = await db_1.db
                 .select({
                 id: schema_1.matrimonialProfiles.id,
                 memberId: schema_1.matrimonialProfiles.memberId,
+                userId: schema_1.memberProfiles.userId,
                 parentId: schema_1.memberProfiles.parentId,
                 spouseId: schema_1.memberProfiles.spouseId,
                 name: schema_1.memberProfiles.fullName,
+                gender: schema_1.memberProfiles.gender,
                 dob: schema_1.memberProfiles.dob,
                 age: schema_1.memberProfiles.age,
                 height: schema_1.matrimonialProfiles.heightFeet,
                 education: schema_1.matrimonialProfiles.prefEducation,
+                memberEducation: schema_1.memberProfiles.educationQualification,
                 profession: schema_1.memberProfiles.professionType,
                 company: schema_1.memberProfiles.companyName,
                 city: schema_1.memberProfiles.currentCity,
+                village: schema_1.memberProfiles.nativeVillage,
+                phone: schema_1.users.phoneNumber,
                 gotra: schema_1.memberProfiles.paternalGotra,
                 nanihal: schema_1.memberProfiles.nanihalGotra,
                 photo: schema_1.memberProfiles.photoUrl,
                 status: schema_1.matrimonialProfiles.maritalStatus,
+                availableForMarriage: schema_1.matrimonialProfiles.availableForMarriage,
+                horoscopeManglik: schema_1.matrimonialProfiles.horoscopeManglik,
                 verified: schema_1.matrimonialProfiles.isApprovedByAdmin,
                 fatherName: schema_1.memberProfiles.fatherName,
                 motherName: schema_1.memberProfiles.motherName,
@@ -669,7 +693,9 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 .from(schema_1.matrimonialProfiles)
                 .innerJoin(schema_1.memberProfiles, (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.memberId, schema_1.memberProfiles.id))
                 .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id))
-                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true), (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.availableForMarriage, true)));
+                .where(includeHidden
+                ? (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true)
+                : (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.isApprovedByAdmin, true), (0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.availableForMarriage, true)));
             const results = (rawResults || []).filter((r) => r.userIsActive !== false && !r.spouseId && !['Engaged', 'Married'].includes(r.status));
             if (results.length === 0)
                 return [];
@@ -700,6 +726,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     : null;
                 return {
                     ...r,
+                    education: r.education || r.memberEducation || '',
                     age: computedAge || 25,
                     fatherName: lin?.fatherName || r.fatherName || null,
                     motherName: lin?.motherName || r.motherName || null,
@@ -810,6 +837,68 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
             console.error('DB Error in createMatrimonialProfile:', err);
             throw new Error('बायोडाटा डेटाबेस में सेव नहीं हो सका।');
         }
+    }
+    async getMatrimonialProfileById(id) {
+        if (!(0, adminKycStorage_1.isUuid)(id))
+            return null;
+        const [row] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, id));
+        return row || null;
+    }
+    async updateMatrimonialProfile(id, data) {
+        if (!(0, adminKycStorage_1.isUuid)(id))
+            throw new Error('अमान्य वैवाहिक प्रोफ़ाइल ID।');
+        const [existing] = await db_1.db.select().from(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, id));
+        if (!existing)
+            throw new Error('वैवाहिक प्रोफ़ाइल नहीं मिली।');
+        const [member] = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, existing.memberId));
+        const nextStatus = data.status ?? existing.maritalStatus;
+        const nextGotra = data.gotra || member?.paternalGotra || 'भाटी';
+        const nextNanihal = data.nanihal ?? member?.nanihalGotra ?? '';
+        const nextAvailable = !['Engaged', 'Married'].includes(nextStatus)
+            && (typeof data.availableForMarriage === 'boolean' ? data.availableForMarriage : existing.availableForMarriage);
+        await db_1.db
+            .update(schema_1.matrimonialProfiles)
+            .set({
+            heightFeet: data.height ?? existing.heightFeet,
+            prefEducation: data.education ?? existing.prefEducation,
+            maritalStatus: nextStatus,
+            horoscopeManglik: data.horoscopeManglik ?? existing.horoscopeManglik,
+            availableForMarriage: nextAvailable,
+        })
+            .where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, id));
+        if (member) {
+            await db_1.db
+                .update(schema_1.memberProfiles)
+                .set({
+                fullName: data.name ? (0, types_1.stripGotraFromName)(data.name, [nextGotra]) : member.fullName,
+                gender: data.gender ? (data.gender === 'female' || data.gender === 'F' ? 'F' : 'M') : member.gender,
+                dob: data.dob !== undefined ? (data.dob || null) : member.dob,
+                age: data.age ? (parseInt(data.age) || member.age) : member.age,
+                paternalGotra: nextGotra,
+                nanihalGotra: nextNanihal || null,
+                fatherName: data.fatherName !== undefined ? ((0, types_1.stripGotraFromName)(data.fatherName, [nextGotra]) || null) : member.fatherName,
+                motherName: data.motherName !== undefined ? ((0, types_1.stripGotraFromName)(data.motherName, [nextGotra, nextNanihal]) || null) : member.motherName,
+                currentCity: data.city !== undefined ? (data.city || null) : member.currentCity,
+                nativeVillage: data.village !== undefined ? (data.village || null) : member.nativeVillage,
+                educationQualification: data.education !== undefined ? (data.education || null) : member.educationQualification,
+                professionType: data.profession !== undefined ? (data.profession || null) : member.professionType,
+                professionDetails: data.profession !== undefined ? (data.profession || null) : member.professionDetails,
+                companyName: data.company !== undefined ? (data.company || null) : member.companyName,
+                photoUrl: data.photo || member.photoUrl,
+            })
+                .where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, member.id));
+            if (data.phone !== undefined) {
+                await this.syncMemberPhone(member.id, data.phone, ['admin', 'super_admin'].includes(data.actorRole));
+            }
+        }
+        const updatedList = await this.getMatrimonialProfiles(true);
+        return updatedList.find((x) => x.id === id) || { id, memberId: existing.memberId, ...data };
+    }
+    async deleteMatrimonialProfile(id) {
+        if (!(0, adminKycStorage_1.isUuid)(id))
+            throw new Error('अमान्य वैवाहिक प्रोफ़ाइल ID।');
+        await db_1.db.delete(schema_1.matrimonialProfiles).where((0, drizzle_orm_1.eq)(schema_1.matrimonialProfiles.id, id));
+        return true;
     }
     async pickPrimaryProfile(userId) {
         const rows = await db_1.db.select().from(schema_1.memberProfiles).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, userId));

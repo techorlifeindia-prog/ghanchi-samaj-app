@@ -1,7 +1,7 @@
 // [GSA-FAM-F-CM-02: Add Member Modal Component]
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, X, CheckCircle2, Heart } from 'lucide-react';
+import { Users, X, CheckCircle2, Heart, Calendar } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import {
@@ -101,6 +101,8 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
   const [mobile, setMobile] = useState('');
   const [dob, setDob] = useState('');
   const [age, setAge] = useState('');
+  const [isDeceased, setIsDeceased] = useState(false);
+  const [deathDate, setDeathDate] = useState('');
   const [addToMatrimony, setAddToMatrimony] = useState(true);
   const [linkMode, setLinkMode] = useState<'pick' | 'manual'>('pick');
   const [selectedPartner, setSelectedPartner] = useState<FamilyMember | null>(null);
@@ -117,6 +119,8 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
     }
     const smartRel = getSmartDefaultRelation(focusContext);
     setRelation(smartRel);
+    setIsDeceased(false);
+    setDeathDate('');
     setStatus(
       ENGAGED_RELATIONS.includes(smartRel)
         ? 'engaged'
@@ -207,7 +211,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
 
     const meta = getStatusMeta(status);
     const gender: 'M' | 'F' = isFirstMember ? selfGender : selectedRelMeta?.gender || 'M';
-    const effectiveAge = calculateAgeFromDob(dob) ?? (age ? parseInt(age, 10) : undefined);
+    const effectiveAge = calculateAgeFromDob(dob, isDeceased ? deathDate : undefined) ?? (age ? parseInt(age, 10) : undefined);
 
     const cleanName = stripGotraFromName(name, [gotra]);
     const cleanFather = stripGotraFromName(fatherName, [gotra]);
@@ -228,14 +232,16 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
       phone: mobile,
       dob: dob || undefined,
       age: effectiveAge,
+      isDeceased,
+      deathDate: isDeceased ? (deathDate.trim() || undefined) : undefined,
       avatarUrl: getMemberAvatar(null, gender, relation),
       statusHi: meta.hi,
       statusEn: meta.en,
       statusColor: meta.color,
     };
 
-    onAdd(newMember, isFirstMember ? 'self' : relation, isEligibleStatus && isAdult && addToMatrimony);
-    setName(''); setFatherName(''); setMobile(''); setDob(''); setAge('');
+    onAdd(newMember, isFirstMember ? 'self' : relation, !isDeceased && isEligibleStatus && isAdult && addToMatrimony);
+    setName(''); setFatherName(''); setMobile(''); setDob(''); setAge(''); setIsDeceased(false); setDeathDate('');
     setRelation(getSmartDefaultRelation(focusContext));
     setStatus('married');
     onClose();
@@ -334,7 +340,8 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
                 allMembers={allMembers}
                 excludeMemberId={focusId}
                 targetGender={relGender}
-                ownGotra={focusContext?.focusGotra}
+                ownGotra={['father', 'grandfather', 'brother', 'sister', 'son', 'daughter'].includes(relation) ? getDefaultGotra(relation, focusContext) : focusContext?.focusGotra}
+                lockSameGotra={['father', 'grandfather', 'brother', 'sister', 'son', 'daughter'].includes(relation)}
                 mode={isSpouseSelect ? 'spouse' : 'relative'}
                 relationLabel={isHi ? selectedRelMeta?.roleHi : selectedRelMeta?.roleEn}
                 selectedPartner={selectedPartner}
@@ -366,6 +373,26 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
                 <label className="block font-bold text-slate-900 mb-1">{isFirstMember ? (isHi ? 'आपका पूरा नाम (स्वयं)*' : 'Your Full Name*') : (isHi ? 'सदस्य का नाम' : 'Full Name')}</label>
                 <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? 'उदा: विक्रम घाँची...' : 'e.g. Vikram Ghanchi...'} className={inputCls} required />
               </div>
+              {!isFirstMember && (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    {[{ v: false, hi: '🌿 जीवित', en: '🌿 Living' }, { v: true, hi: '🕯️ स्वर्गीय (Late)', en: '🕯️ Late' }].map((o) => (
+                      <button key={String(o.v)} type="button" onClick={() => setIsDeceased(o.v)} className={`py-1 px-2 rounded-lg text-[11px] font-extrabold transition-all ${isDeceased === o.v ? (o.v ? 'bg-stone-800 text-amber-200 shadow-xs' : 'bg-emerald-600 text-white shadow-xs') : 'text-slate-600'}`}>
+                        {isHi ? o.hi : o.en}
+                      </button>
+                    ))}
+                  </div>
+                  {isDeceased && (
+                    <div className="relative flex items-center">
+                      <input type="text" value={deathDate} onChange={(e) => { setDeathDate(e.target.value); const c = calculateAgeFromDob(dob, e.target.value); if (c !== null) setAge(String(c)); }} placeholder={isHi ? '🕯️ निधन वर्ष/तिथि (उदा: 2018 या सुदी 2)' : '🕯️ Death date/year/tithi (e.g. 2018)'} className={`${inputCls} pr-9 bg-stone-50 border-stone-300`} />
+                      <div className="relative w-7 h-7 right-8 shrink-0 flex items-center justify-center rounded-lg text-stone-600">
+                        <Calendar className="w-4 h-4 pointer-events-none" />
+                        <input type="date" max={new Date().toISOString().split('T')[0]} value={/^\d{4}-\d{2}-\d{2}$/.test(deathDate) ? deathDate : ''} onChange={(e) => { if (e.target.value) { setDeathDate(e.target.value); const c = calculateAgeFromDob(dob, e.target.value); if (c !== null) setAge(String(c)); } }} className="absolute inset-0 opacity-0 cursor-pointer" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {isFirstMember && (
                 <div>
                   <label className="block font-bold text-slate-900 mb-1">{isHi ? 'लिंग (Gender)' : 'Gender'}</label>
@@ -392,17 +419,17 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
                 type="date"
                 value={dob}
                 max={new Date().toISOString().split('T')[0]}
-                onChange={(e) => { setDob(e.target.value); const c = calculateAgeFromDob(e.target.value); if (c !== null) setAge(String(c)); }}
+                onChange={(e) => { setDob(e.target.value); const c = calculateAgeFromDob(e.target.value, isDeceased ? deathDate : undefined); if (c !== null) setAge(String(c)); }}
                 className={inputCls}
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-900 mb-1">{isHi ? '🎂 आयु (वर्ष)' : '🎂 Age (Years)'}</label>
-              <input type="number" value={age} onChange={(e) => setAge(e.target.value)} min="0" max="110" placeholder={isHi ? 'उदा. 24' : 'e.g. 24'} className={inputCls} />
+              <label className="block font-bold text-slate-900 mb-1">{isDeceased ? (isHi ? '🕯️ निधन आयु (वर्ष)' : '🕯️ Age at Passing') : (isHi ? '🎂 आयु (वर्ष)' : '🎂 Age (Years)')}</label>
+              <input type="number" value={age} onChange={(e) => setAge(e.target.value)} min="0" max="125" placeholder={isDeceased ? (isHi ? 'उदा. 78' : 'e.g. 78') : (isHi ? 'उदा. 24' : 'e.g. 24')} className={inputCls} />
             </div>
           </div>
 
-          {isEligibleStatus && (!isAdult ? (
+          {!isDeceased && isEligibleStatus && (!isAdult ? (
             <div className="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl text-[11px] font-bold text-amber-900 flex items-center gap-2">
               <span>🔒</span>
               <span>{isHi ? 'आयु 18 वर्ष से कम है — बाल विवाह रोकथाम हेतु वैवाहिक मंच 18+ उम्र पर खुलेगा।' : 'Age under 18 — Matrimony listing unlocks automatically at 18+.'}</span>

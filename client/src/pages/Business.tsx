@@ -121,8 +121,9 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
   useEffect(() => {
     if (initialSearch) setSearchQuery(initialSearch);
   }, [initialSearch]);
-  const [selectedCity, setSelectedCityState] = useState('');
-  const [selectedVillage, setSelectedVillageState] = useState('');
+  const [selectedCity, setSelectedCityState] = useState(() => { try { return localStorage.getItem('gsa_biz_city') || ''; } catch { return ''; } });
+  const [selectedVillage, setSelectedVillageState] = useState(() => { try { return localStorage.getItem('gsa_biz_village') || ''; } catch { return ''; } });
+  useEffect(() => { try { localStorage.setItem('gsa_biz_city', selectedCity); localStorage.setItem('gsa_biz_village', selectedVillage); } catch {} }, [selectedCity, selectedVillage]);
   const [visibleLimit, setVisibleLimit] = useState(40);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);

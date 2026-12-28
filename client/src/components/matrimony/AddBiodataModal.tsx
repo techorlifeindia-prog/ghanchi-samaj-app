@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Heart, Camera, ShieldCheck, User } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth, getActorHeaders } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { compressImageFile } from '../../utils/imageCompressor';
@@ -11,18 +12,25 @@ import { GOTRA_OPTIONS, formatGotra } from '../../data/locationGotraData';
 import { MatrimonyProfileItem } from './BiodataModal';
 
 export interface BiodataPrefill {
+  id?: string;
   memberId?: string;
   name?: string;
   gender?: 'male' | 'female';
   dob?: string;
   age?: string;
+  height?: string;
   gotra?: string;
   nanihal?: string;
   fatherName?: string;
   motherName?: string;
+  education?: string;
+  profession?: string;
+  company?: string;
   city?: string;
   village?: string;
   phone?: string;
+  horoscopeManglik?: string;
+  availableForMarriage?: boolean;
   status?: string;
   photo?: string;
 }
@@ -43,21 +51,22 @@ const resolveGotraHi = (val: string | undefined, fallback: string): string => {
 const buildFormState = (defaultGotra: string, p?: BiodataPrefill | null) => ({
   memberId: p?.memberId || '',
   name: p?.name || '',
-  gender: (p?.gender || 'male') as 'male' | 'female',
+  gender: (p?.gender === 'female' ? 'female' : 'male') as 'male' | 'female',
   dob: p?.dob || '',
   age: p?.age || '25',
-  height: "5'6\"",
+  height: p?.height || "5'6\"",
   gotra: resolveGotraHi(p?.gotra, defaultGotra),
   nanihal: p?.nanihal ? resolveGotraHi(p.nanihal, 'सोलंकी') : 'सोलंकी',
   fatherName: p?.fatherName || '',
   motherName: p?.motherName || '',
-  education: '',
-  profession: '',
-  company: '',
+  education: p?.education && p.education !== 'N/A' ? p.education : '',
+  profession: p?.profession && p.profession !== 'N/A' ? p.profession : '',
+  company: p?.company || '',
   city: p?.city || 'जोधपुर (Jodhpur)',
   village: p?.village || '',
   phone: p?.phone || '',
-  horoscopeManglik: 'no',
+  horoscopeManglik: p?.horoscopeManglik || 'no',
+  availableForMarriage: p?.availableForMarriage !== false,
   status: p?.status || 'Never Married',
 });
 
@@ -70,9 +79,11 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
 }) => {
   // [GSA-MAT-F-CM-03.A: Form State & Prefill Sync]
   const { language } = useLanguage();
+  const { user, role } = useAuth();
   const { showToast } = useToast();
   const { confirmAction } = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isEdit = Boolean(initialPrefill?.id);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string>(initialPrefill?.photo || '');
@@ -130,12 +141,12 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
 
     const confirmed = await confirmAction({
       variant: 'save',
-      title: language === 'hi' ? 'बायोडाटा सुरक्षित करें?' : 'Save Biodata Profile?',
+      title: language === 'hi' ? (isEdit ? 'बायोडाटा अपडेट करें?' : 'बायोडाटा सुरक्षित करें?') : (isEdit ? 'Update Biodata Profile?' : 'Save Biodata Profile?'),
       message:
         language === 'hi'
-          ? `क्या आप "${formData.name.trim()}" का वैवाहिक बायोडाटा समाज पोर्टल पर सुरक्षित और लाइव करना चाहते हैं?`
-          : `Save and publish matrimonial biodata for "${formData.name.trim()}"?`,
-      confirmText: language === 'hi' ? 'हाँ, सुरक्षित करें' : 'Yes, Save',
+          ? `क्या आप "${formData.name.trim()}" का वैवाहिक बायोडाटा ${isEdit ? 'अपडेट' : 'समाज पोर्टल पर सुरक्षित और लाइव'} करना चाहते हैं?`
+          : `${isEdit ? 'Update' : 'Save and publish'} matrimonial biodata for "${formData.name.trim()}"?`,
+      confirmText: language === 'hi' ? (isEdit ? 'हाँ, अपडेट करें' : 'हाँ, सुरक्षित करें') : (isEdit ? 'Yes, Update' : 'Yes, Save'),
     });
     if (!confirmed) return;
 
@@ -146,18 +157,18 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
         photo: getMemberAvatar(photoPreview, formData.gender, formData.name),
       };
 
-      const res = await fetch('/api/matrimony', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch(isEdit ? `/api/matrimony/${initialPrefill!.id}` : '/api/matrimony', {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', ...getActorHeaders(user, role) },
         body: JSON.stringify(payload),
       });
 
       const result = await res.json();
       if (result.success && result.data) {
         showToast(
-          language === 'hi' 
-            ? '✨ बायोडाटा सफलतापूर्वक जुड़ गया और लाइव हो गया!' 
-            : '✨ Biodata added successfully and is now live!', 
+          language === 'hi'
+            ? (isEdit ? '✨ बायोडाटा सफलतापूर्वक अपडेट हो गया!' : '✨ बायोडाटा सफलतापूर्वक जुड़ गया और लाइव हो गया!')
+            : (isEdit ? '✨ Biodata updated successfully!' : '✨ Biodata added successfully and is now live!'),
           'success'
         );
         onSuccess(result.data);
@@ -186,7 +197,7 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight">
-                {language === 'hi' ? 'वैवाहिक बायोडाटा जोड़ें' : 'Add Matrimonial Biodata'}
+                {language === 'hi' ? (isEdit ? 'वैवाहिक बायोडाटा संपादित करें' : 'वैवाहिक बायोडाटा जोड़ें') : (isEdit ? 'Edit Matrimonial Biodata' : 'Add Matrimonial Biodata')}
               </h2>
               <p className="text-[10px] text-slate-500 font-semibold">
                 {language === 'hi' ? 'श्री घाँची समाज • 2-गोत्र परिहार आधारित' : 'Shree Ghanchi Samaj • Verified Matrimony'}
@@ -204,7 +215,7 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
 
         {/* Modal Form Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
-          {initialPrefill && (
+          {initialPrefill && !isEdit && (
             <div className="px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold">
               {language === 'hi'
                 ? '✨ वंशावली से नाम, आयु व परिवार अपने-आप भर दिए गए हैं — अब फ़ोटो, पढ़ाई व ऊंचाई जोड़ें।'
@@ -371,6 +382,22 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
             ))}
           </div>
 
+          {/* Visibility Toggle in Edit Mode */}
+          {isEdit && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-amber-50/80 border border-amber-200">
+              <span className="text-[11px] font-bold text-slate-800">
+                {language === 'hi' ? 'वैवाहिक मंच पर दृश्यता' : 'Matrimony Visibility'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, availableForMarriage: !formData.availableForMarriage })}
+                className={`text-[11px] font-black px-2.5 py-1 rounded-xl border transition-colors ${formData.availableForMarriage ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-200 text-slate-800 border-slate-300'}`}
+              >
+                {formData.availableForMarriage ? (language === 'hi' ? '👁️ मंच पर दिख रहा है' : '👁️ Visible') : (language === 'hi' ? '🙈 मंच से छुपा है' : '🙈 Hidden')}
+              </button>
+            </div>
+          )}
+
           {/* Submit Actions */}
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
             <button
@@ -378,7 +405,7 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all active:scale-95"
             >
-              {language === 'hi' ? (initialPrefill ? 'बाद में भरें' : 'रद्द करें') : (initialPrefill ? 'Skip for Now' : 'Cancel')}
+              {language === 'hi' ? (initialPrefill && !isEdit ? 'बाद में भरें' : 'रद्द करें') : (initialPrefill && !isEdit ? 'Skip for Now' : 'Cancel')}
             </button>
 
             <button
@@ -391,7 +418,7 @@ export const AddBiodataModal: React.FC<AddBiodataModalProps> = ({
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4 text-emerald-800" />
-                  <span>{language === 'hi' ? 'बायोडाटा सबमिट करें' : 'Submit Biodata'}</span>
+                  <span>{language === 'hi' ? (isEdit ? 'बदलाव सुरक्षित करें' : 'बायोडाटा सबमिट करें') : (isEdit ? 'Save Changes' : 'Submit Biodata')}</span>
                 </>
               )}
             </button>

@@ -134,7 +134,7 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
             {formattedMembers.map((member) => (
               <DirectoryMemberCard key={member.id} member={member} language={language} canViewContacts={canViewContacts} />
             ))}

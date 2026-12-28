@@ -1,7 +1,7 @@
 // [GSA-FAM-F-CM-03: Edit Member Modal Component]
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Edit3, X, CheckCircle2, Trash2, Camera, Heart, Lock } from 'lucide-react';
+import { Edit3, X, CheckCircle2, Trash2, Camera, Heart, Lock, Calendar } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { getActorHeaders, useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -59,19 +59,21 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
   const [mobile, setMobile] = useState(member?.phone || '');
   const [dob, setDob] = useState(member?.dob || '');
   const [age, setAge] = useState(() => {
-    const calc = calculateAgeFromDob(member?.dob);
+    const calc = calculateAgeFromDob(member?.dob, member?.isDeceased ? member?.deathDate : undefined);
     return calc !== null ? String(calc) : (member?.age ? String(member.age) : '');
   });
+  const [isDeceased, setIsDeceased] = useState(Boolean(member?.isDeceased));
+  const [deathDate, setDeathDate] = useState(member?.deathDate || '');
   const [roleHi, setRoleHi] = useState(member?.roleHi || 'सदस्य');
   const [roleEn, setRoleEn] = useState(member?.roleEn || 'Member');
   const [status, setStatus] = useState<MemberMaritalStatus>(() => parseStatusFromMember(member));
   const [photoUrl, setPhotoUrl] = useState(member?.avatarUrl || '');
-  const [addToMatrimony, setAddToMatrimony] = useState(() => parseStatusFromMember(member) === 'unmarried');
+  const [addToMatrimony, setAddToMatrimony] = useState(() => member?.inMatrimony !== undefined ? Boolean(member.inMatrimony) : parseStatusFromMember(member) === 'unmarried');
   const [selectedPartner, setSelectedPartner] = useState<FamilyMember | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [initSnap, setInitSnap] = useState('');
 
-  const curSnap = JSON.stringify([name.trim(), fatherName.trim(), gotra, village.trim(), mobile.trim(), dob, age, roleHi, status, photoUrl]);
+  const curSnap = JSON.stringify([name.trim(), fatherName.trim(), gotra, village.trim(), mobile.trim(), dob, age, isDeceased, deathDate.trim(), roleHi, status, photoUrl, addToMatrimony]);
   const hasChanges = Boolean(initSnap && (curSnap !== initSnap || selectedPartner));
 
   React.useEffect(() => {
@@ -82,9 +84,13 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     const savedV = (member.village || '').trim();
     const initName = stripGotraFromName(member.nameHi || member.nameEn || '', [member.gotra]);
     const initFather = stripGotraFromName(member.fatherName || '', [member.gotra]);
-    const initAge = calcAge !== null ? String(calcAge) : (member.age ? String(member.age) : '');
+    const initAge = (() => {
+      const calc = calculateAgeFromDob(member.dob, member.isDeceased ? member.deathDate : undefined);
+      return calc !== null ? String(calc) : (member.age ? String(member.age) : '');
+    })();
     const initRole = member.roleHi || 'सदस्य';
     const initPhoto = member.avatarUrl || '';
+    const initMatrimony = member.inMatrimony !== undefined ? Boolean(member.inMatrimony) : parsedStatus === 'unmarried';
     setName(initName);
     setFatherName(initFather);
     setGotra(canonical); setIsGotraUnlocked(!canonical);
@@ -92,11 +98,13 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     setMobile(member.phone || '');
     setDob(member.dob || '');
     setAge(initAge);
+    setIsDeceased(Boolean(member.isDeceased));
+    setDeathDate(member.deathDate || '');
     setRoleHi(initRole); setRoleEn(member.roleEn || 'Member');
     setPhotoUrl(initPhoto);
-    setStatus(parsedStatus); setAddToMatrimony(parsedStatus === 'unmarried');
+    setStatus(parsedStatus); setAddToMatrimony(initMatrimony);
     setSelectedPartner(null);
-    setInitSnap(JSON.stringify([initName.trim(), initFather.trim(), canonical, savedV, member.phone || '', member.dob || '', initAge, initRole, parsedStatus, initPhoto]));
+    setInitSnap(JSON.stringify([initName.trim(), initFather.trim(), canonical, savedV, member.phone || '', member.dob || '', initAge, Boolean(member.isDeceased), (member.deathDate || '').trim(), initRole, parsedStatus, initPhoto, initMatrimony]));
   }, [member]);
 
   if (!isOpen || !member) return null;
@@ -170,7 +178,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
 
     setIsSubmitting(true);
     const meta = getStatusMeta(status);
-    const effectiveAge = calculateAgeFromDob(dob) ?? (age ? parseInt(age, 10) : undefined);
+    const effectiveAge = calculateAgeFromDob(dob, isDeceased ? deathDate : undefined) ?? (age ? parseInt(age, 10) : undefined);
     const roleMeta = EDITABLE_ROLE_OPTIONS.find((r) => r.roleHi === roleHi);
     const inferredGender: 'M' | 'F' = roleMeta?.gender ?? member.gender;
     const nextVillage = village.trim();
@@ -180,7 +188,8 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
     const updated: FamilyMember = {
       ...member, gender: inferredGender, nameHi: cleanName, nameEn: cleanName, fatherName: cleanFather || undefined,
       gotra: gotra || member.gotra, village: nextVillage || undefined, phone: mobile || undefined,
-      dob: dob || undefined, age: effectiveAge, roleHi, roleEn: roleMeta?.roleEn || roleEn,
+      dob: dob || undefined, age: effectiveAge, isDeceased, deathDate: isDeceased ? (deathDate.trim() || undefined) : undefined,
+      roleHi, roleEn: roleMeta?.roleEn || roleEn,
       statusHi: meta.hi, statusEn: meta.en, statusColor: meta.color, avatarUrl: photoUrl || member.avatarUrl,
       detailsHi: mobile ? `📞 ${mobile}` : undefined, detailsEn: mobile ? `📞 ${mobile}` : undefined,
     };
@@ -191,6 +200,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
       ? getCascadeGotraIds(allMembers, member.id, member.gotra)
       : undefined;
 
+    const nextShowInMatrimony = !isDeceased && ['unmarried', 'divorced', 'widowed'].includes(status) && isMarriageAgeEligible(dob, age) ? addToMatrimony : false;
     try {
       const putRes = await fetch(`/api/family-tree/${member.id}`, {
         method: 'PUT',
@@ -198,7 +208,8 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
         body: JSON.stringify({
           name: cleanName, gender: inferredGender, fatherName: cleanFather, gotra: gotra || undefined, village: nextVillage || undefined,
           cascadeMemberIds, cascadeGotra: gotraChanged, cascadeVillage: villageChanged,
-          phone: mobile, dob: dob || null, age: effectiveAge ?? null, avatarUrl: photoUrl, maritalStatus: status,
+          phone: mobile, dob: dob || null, age: effectiveAge ?? null, isDeceased, deathDate: isDeceased ? (deathDate.trim() || null) : null,
+          avatarUrl: photoUrl, maritalStatus: status, showInMatrimony: nextShowInMatrimony,
         }),
       });
       const putData = await putRes.json().catch(() => ({}));
@@ -216,13 +227,15 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
       }
       const unlinkedByStatus = hasLinkedSpouse && (status === 'divorced' || status === 'unmarried');
       if (unlinkedByStatus && onRefreshTree) await onRefreshTree();
-      const finalUpdated = selectedPartner
+      const finalUpdatedBase = selectedPartner
         ? { ...updated, spouseId: selectedPartner.id, spouseName: selectedPartner.nameHi || selectedPartner.nameEn }
         : unlinkedByStatus
           ? { ...updated, spouseId: null, spouseName: undefined }
           : updated;
-      const shouldOpenBiodata = ['unmarried', 'divorced', 'widowed'].includes(status) && isMarriageAgeEligible(dob, age) && addToMatrimony;
+      const finalUpdated = { ...finalUpdatedBase, inMatrimony: nextShowInMatrimony };
+      const shouldOpenBiodata = !member.hasBiodata && nextShowInMatrimony;
       onUpdate(finalUpdated, shouldOpenBiodata, cascadeMemberIds, didRelink || unlinkedByStatus);
+      window.dispatchEvent(new CustomEvent('gsa:members-updated'));
       showToast(isHi ? '✨ सदस्य का विवरण सफलतापूर्वक अपडेट हो गया!' : '✨ Member details updated successfully!', 'success');
       onClose();
     } catch {
@@ -317,6 +330,31 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             <input type="text" value={name} onChange={(e) => setName(e.target.value)} required className={inputCls} />
           </div>
 
+          {/* Living / Late (Swargiya) Smart Toggle */}
+          <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            {[
+              { val: false, hi: '🌿 जीवित (Living)', en: '🌿 Living' },
+              { val: true, hi: '🕯️ स्वर्गीय (Late)', en: '🕯️ Late / Deceased' },
+            ].map((opt) => (
+              <button key={String(opt.val)} type="button" onClick={() => setIsDeceased(opt.val)} className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold transition-all ${isDeceased === opt.val ? (opt.val ? 'bg-stone-800 text-amber-200 shadow-xs' : 'bg-emerald-600 text-white shadow-xs') : 'text-slate-600'}`}>
+                {isHi ? opt.hi : opt.en}
+              </button>
+            ))}
+          </div>
+
+          {isDeceased && (
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 space-y-1">
+              <label className="block font-bold text-stone-800 text-[11px]">{isHi ? '🕯️ निधन तिथि / पुण्यतिथि (तारीख, वर्ष या हिंदू तिथि)' : '🕯️ Death Date, Year or Tithi (Optional)'}</label>
+              <div className="relative flex items-center">
+                <input type="text" value={deathDate} onChange={(e) => { setDeathDate(e.target.value); const c = calculateAgeFromDob(dob, e.target.value); if (c !== null) setAge(String(c)); }} placeholder={isHi ? 'उदा: 2018 या भाद्रपद सुदी 2' : 'e.g. 2018 or pick date'} className={`${inputCls} pr-9 bg-white`} />
+                <div className="relative w-7 h-7 right-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-stone-100 text-stone-600" title={isHi ? 'कैलेंडर से तिथि चुनें' : 'Pick Date'}>
+                  <Calendar className="w-4 h-4 pointer-events-none" />
+                  <input type="date" max={new Date().toISOString().split('T')[0]} value={/^\d{4}-\d{2}-\d{2}$/.test(deathDate) ? deathDate : ''} onChange={(e) => { if (e.target.value) { setDeathDate(e.target.value); const c = calculateAgeFromDob(dob, e.target.value); if (c !== null) setAge(String(c)); } }} className="absolute inset-0 opacity-0 cursor-pointer" />
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="block font-bold text-slate-900 mb-1">{isHi ? 'रिश्ता / पदवी' : 'Relation Role'}</label>
@@ -332,11 +370,11 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             </div>
             <div>
               <label className="block font-bold text-slate-900 mb-1">{isHi ? '📅 जन्म तिथि (DOB)' : '📅 Date of Birth'}</label>
-              <input type="date" value={dob} max={new Date().toISOString().split('T')[0]} onChange={(e) => { setDob(e.target.value); const c = calculateAgeFromDob(e.target.value); if (c !== null) setAge(String(c)); }} className={inputCls} />
+              <input type="date" value={dob} max={new Date().toISOString().split('T')[0]} onChange={(e) => { setDob(e.target.value); const c = calculateAgeFromDob(e.target.value, isDeceased ? deathDate : undefined); if (c !== null) setAge(String(c)); }} className={inputCls} />
             </div>
             <div>
-              <label className="block font-bold text-slate-900 mb-1">{isHi ? '🎂 आयु (वर्ष)' : '🎂 Age (Years)'}</label>
-              <input type="number" value={age} onChange={(e) => setAge(e.target.value)} min="0" max="110" placeholder={isHi ? 'उदा. 24' : 'e.g. 24'} className={inputCls} />
+              <label className="block font-bold text-slate-900 mb-1">{isDeceased ? (isHi ? '🕯️ निधन आयु (वर्ष)' : '🕯️ Age at Passing') : (isHi ? '🎂 आयु (वर्ष)' : '🎂 Age (Years)')}</label>
+              <input type="number" value={age} onChange={(e) => setAge(e.target.value)} min="0" max="125" placeholder={isDeceased ? (isHi ? 'उदा. 78' : 'e.g. 78') : (isHi ? 'उदा. 24' : 'e.g. 24')} className={inputCls} />
             </div>
           </div>
 
@@ -352,7 +390,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
                 )}
               </div>
             </div>
-          ) : allMembers.length > 0 && (
+          ) : !isDeceased && allMembers.length > 0 && (
             <SpousePickerFlow
               allMembers={allMembers}
               excludeMemberId={member.id}
@@ -363,7 +401,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             />
           ))}
 
-          {hasLinkedSpouse && (status === 'divorced' || status === 'unmarried') && (
+          {!isDeceased && hasLinkedSpouse && (status === 'divorced' || status === 'unmarried') && (
             <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">
               {isHi
                 ? `ℹ️ सुरक्षित करते ही "${linkedPartnerName || 'साथी'}" के साथ जुड़ा जीवनसाथी लिंक स्वतः हट जाएगा।`
@@ -371,7 +409,7 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
             </div>
           )}
 
-          {['unmarried', 'divorced', 'widowed'].includes(status) && (!isMarriageAgeEligible(dob, age) ? (
+          {!isDeceased && ['unmarried', 'divorced', 'widowed'].includes(status) && (!isMarriageAgeEligible(dob, age) ? (
             <div className="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl text-[11px] font-bold text-amber-900 flex items-center gap-2">
               <span>🔒</span><span>{isHi ? 'आयु 18 वर्ष से कम है — बाल विवाह रोकथाम हेतु वैवाहिक मंच 18+ उम्र पर खुलेगा।' : 'Age under 18 — Matrimony listing unlocks automatically at 18+.'}</span>
             </div>
@@ -380,8 +418,14 @@ export const EditMemberModal: React.FC<EditMemberModalProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <Heart className="w-4 h-4 text-rose-600 fill-rose-500 shrink-0" />
                 <div className="min-w-0">
-                  <span className="font-black text-xs text-rose-950 truncate block">{status === 'unmarried' ? (isHi ? 'वैवाहिक बायोडाटा भरें' : 'Fill Matrimony Biodata') : (isHi ? 'पुनर्विवाह बायोडाटा भरें' : 'Fill Remarriage Biodata')}</span>
-                  <span className="text-[10px] text-slate-500 truncate block">{isHi ? 'सेव करते ही Auto-Fill फ़ॉर्म खुलेगा' : 'Opens auto-filled biodata after save'}</span>
+                  <span className="font-black text-xs text-rose-950 truncate block">
+                    {member.hasBiodata ? (isHi ? 'वैवाहिक मंच पर दिखाएँ' : 'Show on Matrimony') : status === 'unmarried' ? (isHi ? 'वैवाहिक बायोडाटा भरें' : 'Fill Matrimony Biodata') : (isHi ? 'पुनर्विवाह बायोडाटा भरें' : 'Fill Remarriage Biodata')}
+                  </span>
+                  <span className="text-[10px] text-slate-500 truncate block">
+                    {member.hasBiodata
+                      ? (addToMatrimony ? (isHi ? 'कार्ड अभी लाइव है (बंद करने पर छुप जाएगा)' : 'Card is live (turn OFF to hide)') : (isHi ? 'कार्ड अभी छुपा है (चालू करने पर दिखेगा)' : 'Card is hidden (turn ON to show)'))
+                      : (isHi ? 'सेव करते ही Auto-Fill फ़ॉर्म खुलेगा' : 'Opens auto-filled biodata after save')}
+                  </span>
                 </div>
               </div>
               <button type="button" onClick={() => setAddToMatrimony(!addToMatrimony)} className={`text-[10px] font-black px-2.5 py-1 rounded-xl border shrink-0 ${addToMatrimony ? 'bg-rose-500 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'}`}>

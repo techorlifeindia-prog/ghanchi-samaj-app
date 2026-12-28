@@ -7,6 +7,9 @@ import { formatGotra } from '../../data/locationGotraData';
 
 export interface MatrimonyProfileItem {
   id: string;
+  memberId?: string;
+  userId?: string;
+  gender?: string;
   name: string;
   age: number;
   height: string;
@@ -14,10 +17,14 @@ export interface MatrimonyProfileItem {
   profession: string;
   company: string;
   city: string;
+  village?: string;
+  phone?: string;
   gotra: string;
   nanihal: string;
   photo: string;
   status: string;
+  availableForMarriage?: boolean;
+  horoscopeManglik?: string;
   verified: boolean;
   fatherName?: string;
   motherName?: string;

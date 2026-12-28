@@ -21,9 +21,13 @@ export interface FamilyMember {
   phone?: string;
   dob?: string;
   age?: number;
+  isDeceased?: boolean;
+  deathDate?: string;
   gotra?: string;
   village?: string;
   district?: string;
+  inMatrimony?: boolean;
+  hasBiodata?: boolean;
 }
 
 export const MARITAL_STATUS_OPTIONS: Array<{
@@ -104,10 +108,25 @@ export function getStatusMeta(status: string) {
   return MARITAL_STATUS_OPTIONS.find((s) => s.value === status) || MARITAL_STATUS_OPTIONS[0];
 }
 
-export function calculateAgeFromDob(dob?: string | null): number | null {
+export function calculateAgeFromDob(dob?: string | null, asOfDate?: string | null): number | null {
   if (!dob) return null;
   const birth = new Date(dob);
   if (Number.isNaN(birth.getTime())) return null;
+  const rawAsOf = (asOfDate || '').trim();
+  if (rawAsOf) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawAsOf)) {
+      const ref = new Date(rawAsOf);
+      let age = ref.getFullYear() - birth.getFullYear();
+      const mDiff = ref.getMonth() - birth.getMonth();
+      if (mDiff < 0 || (mDiff === 0 && ref.getDate() < birth.getDate())) age--;
+      return age >= 0 ? age : null;
+    }
+    const yMatch = rawAsOf.match(/\d{4}/)?.[0];
+    if (yMatch) {
+      const age = parseInt(yMatch, 10) - birth.getFullYear();
+      return age >= 0 ? age : null;
+    }
+  }
   const today = new Date();
   let age = today.getFullYear() - birth.getFullYear();
   const mDiff = today.getMonth() - birth.getMonth();
@@ -127,4 +146,16 @@ export function isMarriageAgeEligible(dob?: string | null, manualAge?: string | 
         : null;
   if (effectiveAge === null || Number.isNaN(effectiveAge)) return true;
   return effectiveAge >= 18;
+}
+
+export function formatLifeSpanLabel(dob?: string | null, deathDate?: string | null): string {
+  const bYear = (dob || '').match(/\d{4}/)?.[0] || '';
+  const rawD = (deathDate || '').trim();
+  const dYear = rawD.match(/\d{4}/)?.[0] || '';
+  if (bYear && dYear) return `${bYear}–${dYear}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawD)) {
+    const [y, m, d] = rawD.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  return rawD || dYear;
 }

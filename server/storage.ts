@@ -7,7 +7,7 @@ import { AdminKycStorage, isUuid, cleanPhoneNum, isSameMemberIdentity } from './
 
 export interface IStorage {
   getMemberProfiles(query?: string, gotra?: string): Promise<any[]>;
-  getMatrimonialProfiles(): Promise<any[]>;
+  getMatrimonialProfiles(includeHidden?: boolean): Promise<any[]>;
   getFamilyTree(familyId: string): Promise<any>;
   updateMaritalStatus(memberName: string, status: MaritalStatus): Promise<boolean>;
   verifyAadhaar(userId: string, maskedAadhaar: string): Promise<any>;
@@ -29,6 +29,9 @@ export interface IStorage {
   getPublicMemberPass(identifier: string, viewerId?: string): Promise<any>;
   findOrCreateUserByAuth(type: 'email' | 'whatsapp', target: string): Promise<any>;
   createMatrimonialProfile(data: any): Promise<any>;
+  getMatrimonialProfileById(id: string): Promise<any>;
+  updateMatrimonialProfile(id: string, data: any): Promise<any>;
+  deleteMatrimonialProfile(id: string): Promise<boolean>;
   updateFamilyMember(id: string, data: any): Promise<any>;
   linkFamilySpouse(memberId: string, partnerId: string, maritalStatus?: string): Promise<any>;
   deleteFamilyMember(id: string): Promise<boolean>;
@@ -112,8 +115,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
 
       const allRows = results.map((r) => r.profile);
       const lineageIdx = buildLineageIndex(allRows);
-      const matRows = await db.select({ memberId: matrimonialProfiles.memberId, status: matrimonialProfiles.maritalStatus }).from(matrimonialProfiles);
-      const matByMember = new Map(matRows.map((r) => [r.memberId, r.status]));
+      const matRows = await db.select({ memberId: matrimonialProfiles.memberId, status: matrimonialProfiles.maritalStatus, available: matrimonialProfiles.availableForMarriage }).from(matrimonialProfiles);
+      const matByMember = new Map(matRows.map((r) => [r.memberId, r]));
 
       return results
         .filter((r) => {
@@ -123,7 +126,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         .map((r) => {
           const m = r.profile;
           const lin = resolveMemberLineage(m, lineageIdx);
-          const matStatus = matByMember.get(m.id);
+          const matEntry = matByMember.get(m.id);
+          const matStatus = matEntry?.status;
           const isUnmarried = matStatus === 'Never Married';
           const isEngaged = matStatus === 'Engaged';
           const isDivorced = matStatus === 'Divorced';
@@ -171,12 +175,16 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             phone: r.userPhone || '',
             dob: m.dob || '',
             age: m.age || null,
+            isDeceased: Boolean(m.isDeceased),
+            deathDate: m.deathDate || '',
             village: m.nativeVillage || '',
             district: m.nativeDistrict || '',
             gotra: m.paternalGotra || '',
             parentId: m.parentId || null,
             spouseId: lin.spouseId,
             avatarUrl: m.photoUrl || null,
+            hasBiodata: Boolean(matEntry),
+            inMatrimony: matEntry ? Boolean(matEntry.available) : undefined,
             statusHi,
             statusEn,
             statusColor,
@@ -340,6 +348,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           gender: memberData.gender || 'M',
           dob: memberData.dob || null,
           age: parsedAge && !Number.isNaN(parsedAge) ? parsedAge : null,
+          isDeceased: Boolean(memberData.isDeceased),
+          deathDate: memberData.isDeceased ? (String(memberData.deathDate || '').trim() || null) : null,
           paternalGotra: gotra,
           nativeVillage: village,
           nativeDistrict: district,
@@ -391,6 +401,8 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         gender: out.gender,
         dob: out.dob || '',
         age: out.age || null,
+        isDeceased: Boolean(out.isDeceased),
+        deathDate: out.deathDate || '',
         gotra: out.paternalGotra || '',
         nanihalGotra: out.nanihalGotra || '',
         fatherName: out.fatherName || '',
@@ -423,6 +435,11 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         const parsedAge = parseInt(data.age, 10);
         updateData.age = !Number.isNaN(parsedAge) ? parsedAge : null;
       }
+      if (data.isDeceased !== undefined) {
+        updateData.isDeceased = Boolean(data.isDeceased);
+        if (!data.isDeceased) updateData.deathDate = null;
+      }
+      if (data.deathDate !== undefined) updateData.deathDate = String(data.deathDate || '').trim() || null;
       if (data.avatarUrl !== undefined) updateData.photoUrl = data.avatarUrl;
       if (data.photoUrl !== undefined) updateData.photoUrl = data.photoUrl;
 
@@ -442,8 +459,9 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           }
         }
         await this.syncMemberPhone(id, data.phone, ['admin', 'super_admin'].includes(data.actorRole));
-        if (data.maritalStatus || data.statusEn) {
-          await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn);
+        const explicitShow = typeof data.showInMatrimony === 'boolean' ? data.showInMatrimony : undefined;
+        if (data.maritalStatus || data.statusEn || explicitShow !== undefined) {
+          await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn || 'Never Married', explicitShow);
         }
         await this.syncLinkedLineage([id]).catch(() => {});
       }
@@ -454,17 +472,17 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
   }
 
-  private async upsertMatrimonialStatus(memberId: string, dbStatus: string, preserveAvailability = true) {
+  private async upsertMatrimonialStatus(memberId: string, dbStatus: string, preserveAvailability = true, explicitShow?: boolean) {
     if (!isUuid(memberId)) return;
     const [existing] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.memberId, memberId));
     if (existing) {
-      const available = dbStatus === 'Never Married'
-        ? true
-        : ['Engaged', 'Married'].includes(dbStatus)
-          ? false
-          : preserveAvailability ? existing.availableForMarriage : false;
+      const available = ['Engaged', 'Married'].includes(dbStatus)
+        ? false
+        : explicitShow !== undefined
+          ? explicitShow
+          : preserveAvailability ? existing.availableForMarriage : dbStatus === 'Never Married';
       await db.update(matrimonialProfiles).set({ maritalStatus: dbStatus, availableForMarriage: available }).where(eq(matrimonialProfiles.id, existing.id));
-    } else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus)) {
+    } else if (['Engaged', 'Divorced', 'Widowed'].includes(dbStatus) && explicitShow !== false) {
       await db.insert(matrimonialProfiles).values({ memberId, maritalStatus: dbStatus, availableForMarriage: false }).catch(() => {});
     }
   }
@@ -486,7 +504,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     return partnerIds;
   }
 
-  private async syncMemberMaritalStatus(memberId: string, rawStatus?: string) {
+  private async syncMemberMaritalStatus(memberId: string, rawStatus?: string, explicitShow?: boolean) {
     if (!isUuid(memberId) || !rawStatus) return;
     const norm = rawStatus.toLowerCase();
     const dbStatus = norm.includes('engag') ? 'Engaged'
@@ -495,7 +513,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       : (norm.includes('unmarried') || norm.includes('never')) ? 'Never Married'
       : 'Married';
 
-    await this.upsertMatrimonialStatus(memberId, dbStatus);
+    await this.upsertMatrimonialStatus(memberId, dbStatus, true, explicitShow);
     if (dbStatus === 'Divorced' || dbStatus === 'Never Married') {
       await this.unlinkFamilySpouse(memberId, dbStatus);
     }
@@ -666,26 +684,33 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
   }
 
-  async getMatrimonialProfiles(): Promise<any[]> {
+  async getMatrimonialProfiles(includeHidden = false): Promise<any[]> {
     try {
       const rawResults = await db
         .select({
           id: matrimonialProfiles.id,
           memberId: matrimonialProfiles.memberId,
+          userId: memberProfiles.userId,
           parentId: memberProfiles.parentId,
           spouseId: memberProfiles.spouseId,
           name: memberProfiles.fullName,
+          gender: memberProfiles.gender,
           dob: memberProfiles.dob,
           age: memberProfiles.age,
           height: matrimonialProfiles.heightFeet,
           education: matrimonialProfiles.prefEducation,
+          memberEducation: memberProfiles.educationQualification,
           profession: memberProfiles.professionType,
           company: memberProfiles.companyName,
           city: memberProfiles.currentCity,
+          village: memberProfiles.nativeVillage,
+          phone: users.phoneNumber,
           gotra: memberProfiles.paternalGotra,
           nanihal: memberProfiles.nanihalGotra,
           photo: memberProfiles.photoUrl,
           status: matrimonialProfiles.maritalStatus,
+          availableForMarriage: matrimonialProfiles.availableForMarriage,
+          horoscopeManglik: matrimonialProfiles.horoscopeManglik,
           verified: matrimonialProfiles.isApprovedByAdmin,
           fatherName: memberProfiles.fatherName,
           motherName: memberProfiles.motherName,
@@ -694,7 +719,11 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         .from(matrimonialProfiles)
         .innerJoin(memberProfiles, eq(matrimonialProfiles.memberId, memberProfiles.id))
         .leftJoin(users, eq(memberProfiles.userId, users.id))
-        .where(and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true)));
+        .where(
+          includeHidden
+            ? eq(matrimonialProfiles.isApprovedByAdmin, true)
+            : and(eq(matrimonialProfiles.isApprovedByAdmin, true), eq(matrimonialProfiles.availableForMarriage, true))
+        );
 
       const results = (rawResults || []).filter((r) => r.userIsActive !== false && !r.spouseId && !['Engaged', 'Married'].includes(r.status));
       if (results.length === 0) return [];
@@ -725,6 +754,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           : null;
         return {
           ...r,
+          education: r.education || r.memberEducation || '',
           age: computedAge || 25,
           fatherName: lin?.fatherName || r.fatherName || null,
           motherName: lin?.motherName || r.motherName || null,
@@ -841,6 +871,73 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       console.error('DB Error in createMatrimonialProfile:', err);
       throw new Error('बायोडाटा डेटाबेस में सेव नहीं हो सका।');
     }
+  }
+
+  async getMatrimonialProfileById(id: string): Promise<any> {
+    if (!isUuid(id)) return null;
+    const [row] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.id, id));
+    return row || null;
+  }
+
+  async updateMatrimonialProfile(id: string, data: any): Promise<any> {
+    if (!isUuid(id)) throw new Error('अमान्य वैवाहिक प्रोफ़ाइल ID।');
+    const [existing] = await db.select().from(matrimonialProfiles).where(eq(matrimonialProfiles.id, id));
+    if (!existing) throw new Error('वैवाहिक प्रोफ़ाइल नहीं मिली।');
+
+    const [member] = await db.select().from(memberProfiles).where(eq(memberProfiles.id, existing.memberId));
+    const nextStatus = data.status ?? existing.maritalStatus;
+    const nextGotra = data.gotra || member?.paternalGotra || 'भाटी';
+    const nextNanihal = data.nanihal ?? member?.nanihalGotra ?? '';
+
+    const nextAvailable = !['Engaged', 'Married'].includes(nextStatus)
+      && (typeof data.availableForMarriage === 'boolean' ? data.availableForMarriage : existing.availableForMarriage);
+
+    await db
+      .update(matrimonialProfiles)
+      .set({
+        heightFeet: data.height ?? existing.heightFeet,
+        prefEducation: data.education ?? existing.prefEducation,
+        maritalStatus: nextStatus,
+        horoscopeManglik: data.horoscopeManglik ?? existing.horoscopeManglik,
+        availableForMarriage: nextAvailable,
+      })
+      .where(eq(matrimonialProfiles.id, id));
+
+    if (member) {
+      await db
+        .update(memberProfiles)
+        .set({
+          fullName: data.name ? stripGotraFromName(data.name, [nextGotra]) : member.fullName,
+          gender: data.gender ? (data.gender === 'female' || data.gender === 'F' ? 'F' : 'M') : member.gender,
+          dob: data.dob !== undefined ? (data.dob || null) : member.dob,
+          age: data.age ? (parseInt(data.age) || member.age) : member.age,
+          paternalGotra: nextGotra,
+          nanihalGotra: nextNanihal || null,
+          fatherName: data.fatherName !== undefined ? (stripGotraFromName(data.fatherName, [nextGotra]) || null) : member.fatherName,
+          motherName: data.motherName !== undefined ? (stripGotraFromName(data.motherName, [nextGotra, nextNanihal]) || null) : member.motherName,
+          currentCity: data.city !== undefined ? (data.city || null) : member.currentCity,
+          nativeVillage: data.village !== undefined ? (data.village || null) : member.nativeVillage,
+          educationQualification: data.education !== undefined ? (data.education || null) : member.educationQualification,
+          professionType: data.profession !== undefined ? (data.profession || null) : member.professionType,
+          professionDetails: data.profession !== undefined ? (data.profession || null) : member.professionDetails,
+          companyName: data.company !== undefined ? (data.company || null) : member.companyName,
+          photoUrl: data.photo || member.photoUrl,
+        })
+        .where(eq(memberProfiles.id, member.id));
+
+      if (data.phone !== undefined) {
+        await this.syncMemberPhone(member.id, data.phone, ['admin', 'super_admin'].includes(data.actorRole));
+      }
+    }
+
+    const updatedList = await this.getMatrimonialProfiles(true);
+    return updatedList.find((x) => x.id === id) || { id, memberId: existing.memberId, ...data };
+  }
+
+  async deleteMatrimonialProfile(id: string): Promise<boolean> {
+    if (!isUuid(id)) throw new Error('अमान्य वैवाहिक प्रोफ़ाइल ID।');
+    await db.delete(matrimonialProfiles).where(eq(matrimonialProfiles.id, id));
+    return true;
   }
 
   private async pickPrimaryProfile(userId: string) {

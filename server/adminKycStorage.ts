@@ -27,6 +27,8 @@ function formatAdminMemberDto(profile: any, phone: string, status: string, guard
     gender: profile.gender || 'M',
     dob: profile.dob || '',
     age: profile.age ?? undefined,
+    isDeceased: Boolean(profile.isDeceased),
+    deathDate: profile.deathDate || '',
     bloodGroup: profile.bloodGroup || '',
     guardianName: guardianOverride || profile.fatherName || '',
     gotra: profile.paternalGotra,
@@ -110,6 +112,8 @@ export class AdminKycStorage {
             name: memberProfiles.fullName,
             gender: memberProfiles.gender,
             dob: memberProfiles.dob,
+            isDeceased: memberProfiles.isDeceased,
+            deathDate: memberProfiles.deathDate,
             bloodGroup: memberProfiles.bloodGroup,
             fatherName: memberProfiles.fatherName,
             spouseName: memberProfiles.spouseName,
@@ -161,6 +165,8 @@ export class AdminKycStorage {
           name: p.name,
           gender: p.gender || 'M',
           dob: p.dob || '',
+          isDeceased: Boolean(p.isDeceased),
+          deathDate: p.deathDate || '',
           bloodGroup: p.bloodGroup || '',
           photoUrl: p.photoUrl || '',
           guardianName,
@@ -216,6 +222,11 @@ export class AdminKycStorage {
       if (data.name) updateData.fullName = stripGotraFromName(data.name, [data.gotra]);
       if (data.gender) updateData.gender = data.gender;
       if (data.dob !== undefined) updateData.dob = data.dob || null;
+      if (data.isDeceased !== undefined) {
+        updateData.isDeceased = Boolean(data.isDeceased);
+        if (!data.isDeceased) updateData.deathDate = null;
+      }
+      if (data.deathDate !== undefined) updateData.deathDate = String(data.deathDate || '').trim() || null;
       if (data.age !== undefined) {
         const parsedAge = parseInt(String(data.age), 10);
         updateData.age = !Number.isNaN(parsedAge) && parsedAge > 0 ? parsedAge : null;
@@ -343,6 +354,8 @@ export class AdminKycStorage {
         fullName: cleanMemberName,
         gender: data.gender || (data.name.includes('Smt.') || data.name.includes('Miss') ? 'F' : 'M'),
         dob: data.dob || null,
+        isDeceased: Boolean(data.isDeceased),
+        deathDate: data.isDeceased ? (String(data.deathDate || '').trim() || null) : null,
         ...(!Number.isNaN(parsedBulkAge) && parsedBulkAge > 0 ? { age: parsedBulkAge } : {}),
         bloodGroup: data.bloodGroup || null,
         fatherName: stripGotraFromName(stripGuardianPrefix(data.guardianName), [data.gotra]),

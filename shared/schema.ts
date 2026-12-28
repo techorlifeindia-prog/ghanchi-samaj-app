@@ -21,6 +21,8 @@ export const memberProfiles = pgTable('member_profiles', {
   gender: varchar('gender', { length: 10 }).notNull(),
   dob: date('dob'),
   age: integer('age'),
+  isDeceased: boolean('is_deceased').default(false).notNull(),
+  deathDate: varchar('death_date', { length: 20 }),
   bloodGroup: varchar('blood_group', { length: 5 }),
   fatherName: varchar('father_name', { length: 100 }),
   motherName: varchar('mother_name', { length: 100 }),
