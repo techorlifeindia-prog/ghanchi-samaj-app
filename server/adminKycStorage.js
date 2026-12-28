@@ -42,7 +42,7 @@ function formatAdminMemberDto(profile, phone, status, guardianOverride, userRole
         photoUrl: profile.photoUrl || '',
         phone: phone || '',
         email: email || '',
-        status: status || 'pending',
+        status: status || (profile.verifiedAt ? 'verified' : 'pending'),
         guarantorName: profile.guarantorName,
         guarantorPhone: profile.guarantorPhone,
         appRole,
@@ -130,6 +130,7 @@ class AdminKycStorage {
                     phone: schema_1.users.phoneNumber,
                     email: schema_1.users.email,
                     status: schema_1.users.kycStatus,
+                    verifiedAt: schema_1.memberProfiles.verifiedAt,
                 })
                     .from(schema_1.memberProfiles)
                     .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id)),
@@ -177,7 +178,7 @@ class AdminKycStorage {
                     businessAddress: p.businessAddress || linkedBiz?.address || '',
                     phone: p.phone || '',
                     email: p.email || '',
-                    status: p.status || 'pending',
+                    status: p.status || (p.verifiedAt ? 'verified' : 'pending'),
                     isActive: p.isActive !== false,
                     appRole,
                     role: appRole === 'admin' ? 'Admin' : 'Member',
@@ -253,6 +254,10 @@ class AdminKycStorage {
             }
             if (data.photoUrl !== undefined)
                 updateData.photoUrl = data.photoUrl;
+            if (data.status === 'verified' && !profile.verifiedAt)
+                updateData.verifiedAt = new Date();
+            else if (data.status === 'pending' || data.status === 'rejected')
+                updateData.verifiedAt = null;
             if (Object.keys(updateData).length > 0) {
                 await db_1.db.update(schema_1.memberProfiles).set(updateData).where((0, drizzle_orm_1.eq)(schema_1.memberProfiles.id, profile.id));
             }

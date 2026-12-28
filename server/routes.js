@@ -165,7 +165,7 @@ async function registerRoutes(app) {
             const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
             const isSelfAdd = req.body?.relationType === "self";
             (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
-            const member = await storage_1.storage.addFamilyMember({ ...req.body, actorUserId: actor.userId, actorPhone: actor.phone });
+            const member = await storage_1.storage.addFamilyMember({ ...req.body, actorRole: actor.role, actorUserId: actor.userId, actorPhone: actor.phone });
             res.json({ success: true, data: member });
         }
         catch (err) {
@@ -223,7 +223,7 @@ async function registerRoutes(app) {
             const actor = actorFromReq(req);
             const scope = await (0, aiAssistantService_1.resolveActorFamilyScope)(actor.role, actor.userId, actor.phone);
             (0, aiAssistantService_1.assertCanMutateFamilyTargets)(scope, [id]);
-            const updated = await storage_1.storage.updateFamilyMember(id, req.body);
+            const updated = await storage_1.storage.updateFamilyMember(id, { ...req.body, actorRole: actor.role });
             res.json({ success: true, data: updated });
         }
         catch (err) {

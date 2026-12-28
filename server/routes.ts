@@ -167,7 +167,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const scope = await resolveActorFamilyScope(actor.role, actor.userId, actor.phone);
       const isSelfAdd = req.body?.relationType === "self";
       assertCanMutateFamilyTargets(scope, [req.body?.focusId, req.body?.parentId], isSelfAdd);
-      const member = await storage.addFamilyMember({ ...req.body, actorUserId: actor.userId, actorPhone: actor.phone });
+      const member = await storage.addFamilyMember({ ...req.body, actorRole: actor.role, actorUserId: actor.userId, actorPhone: actor.phone });
       res.json({ success: true, data: member });
     } catch (err: any) {
       const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;
@@ -225,7 +225,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const actor = actorFromReq(req);
       const scope = await resolveActorFamilyScope(actor.role, actor.userId, actor.phone);
       assertCanMutateFamilyTargets(scope, [id]);
-      const updated = await storage.updateFamilyMember(id, req.body);
+      const updated = await storage.updateFamilyMember(id, { ...req.body, actorRole: actor.role });
       res.json({ success: true, data: updated });
     } catch (err: any) {
       const code = err.message?.includes("केवल") || err.message?.includes("अपनी") ? 403 : 500;

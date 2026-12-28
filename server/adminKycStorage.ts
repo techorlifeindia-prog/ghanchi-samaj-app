@@ -42,7 +42,7 @@ function formatAdminMemberDto(profile: any, phone: string, status: string, guard
     photoUrl: profile.photoUrl || '',
     phone: phone || '',
     email: email || '',
-    status: status || 'pending',
+    status: status || (profile.verifiedAt ? 'verified' : 'pending'),
     guarantorName: profile.guarantorName,
     guarantorPhone: profile.guarantorPhone,
     appRole,
@@ -130,6 +130,7 @@ export class AdminKycStorage {
             phone: users.phoneNumber,
             email: users.email,
             status: users.kycStatus,
+            verifiedAt: memberProfiles.verifiedAt,
           })
           .from(memberProfiles)
           .leftJoin(users, eq(memberProfiles.userId, users.id)),
@@ -175,7 +176,7 @@ export class AdminKycStorage {
           businessAddress: p.businessAddress || linkedBiz?.address || '',
           phone: p.phone || '',
           email: p.email || '',
-          status: p.status || 'pending',
+          status: p.status || (p.verifiedAt ? 'verified' : 'pending'),
           isActive: p.isActive !== false,
           appRole,
           role: appRole === 'admin' ? 'Admin' : 'Member',
@@ -237,6 +238,8 @@ export class AdminKycStorage {
         if (data.companyName === undefined) updateData.companyName = data.occupation;
       }
       if (data.photoUrl !== undefined) updateData.photoUrl = data.photoUrl;
+      if (data.status === 'verified' && !profile.verifiedAt) updateData.verifiedAt = new Date();
+      else if (data.status === 'pending' || data.status === 'rejected') updateData.verifiedAt = null;
 
       if (Object.keys(updateData).length > 0) {
         await db.update(memberProfiles).set(updateData).where(eq(memberProfiles.id, profile.id));

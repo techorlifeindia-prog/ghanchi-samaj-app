@@ -188,10 +188,10 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
     }
   }
 
-  private async syncMemberPhone(memberId: string, rawPhone?: string | null) {
+  private async syncMemberPhone(memberId: string, rawPhone?: string | null, isVerifiedActor = false) {
     const cleanPhone = cleanPhoneNum(rawPhone);
     if (cleanPhone.length < 10) return;
-    const [profile] = await db.select({ userId: memberProfiles.userId }).from(memberProfiles).where(eq(memberProfiles.id, memberId));
+    const [profile] = await db.select({ userId: memberProfiles.userId, verifiedAt: memberProfiles.verifiedAt }).from(memberProfiles).where(eq(memberProfiles.id, memberId));
     if (profile?.userId) {
       await db.update(users).set({ phoneNumber: cleanPhone }).where(eq(users.id, profile.userId)).catch(() => {});
     } else {
@@ -199,7 +199,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       if (existingUser) {
         await db.update(memberProfiles).set({ userId: existingUser.id }).where(eq(memberProfiles.id, memberId));
       } else {
-        const [newUser] = await db.insert(users).values({ phoneNumber: cleanPhone, role: 'member', kycStatus: 'pending' }).returning();
+        const [newUser] = await db.insert(users).values({ phoneNumber: cleanPhone, role: 'member', kycStatus: (isVerifiedActor || profile?.verifiedAt) ? 'verified' : 'pending' }).returning();
         await db.update(memberProfiles).set({ userId: newUser.id }).where(eq(memberProfiles.id, memberId));
       }
     }
@@ -331,6 +331,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       }
 
       const parsedAge = memberData.age ? parseInt(memberData.age, 10) : null;
+      const isActorAdmin = ['admin', 'super_admin'].includes(memberData.actorRole);
       const [newMember] = await db
         .insert(memberProfiles)
         .values({
@@ -345,6 +346,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
           fatherName: memberData.fatherName ? stripGotraFromName(memberData.fatherName, [gotra]) : null,
           parentId: targetParentId,
           spouseId: memberData.spouseId || null,
+          ...(isActorAdmin ? { verifiedAt: new Date(), verificationMethod: 'admin_entry' } : {}),
         })
         .returning();
 
@@ -371,7 +373,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
       }
 
       if (memberData.phone) {
-        await this.syncMemberPhone(newMember.id, memberData.phone);
+        await this.syncMemberPhone(newMember.id, memberData.phone, isActorAdmin);
       }
 
       const syncIds = [newMember.id, targetParentId, memberData.focusId].filter((v): v is string => Boolean(v && isUuid(v)));
@@ -439,7 +441,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             }
           }
         }
-        await this.syncMemberPhone(id, data.phone);
+        await this.syncMemberPhone(id, data.phone, ['admin', 'super_admin'].includes(data.actorRole));
         if (data.maritalStatus || data.statusEn) {
           await this.syncMemberMaritalStatus(id, data.maritalStatus || data.statusEn);
         }
