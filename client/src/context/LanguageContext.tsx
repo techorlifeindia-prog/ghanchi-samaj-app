@@ -165,7 +165,7 @@ const translations: Record<string, { hi: string; en: string }> = {
   },
 
   // AI Assistant Modal
-  aiAssistantTitle: { hi: 'AI समाज वॉइस सहायक', en: 'AI Samaj Voice Assistant' },
+  aiAssistantTitle: { hi: 'सारथी • AI समाज सहायक', en: 'Sarthi • AI Samaj Assistant' },
   aiAssistantSub: { hi: 'हिंदी/इंग्लिश में बोलकर अपना पारिवारिक स्टेटस या विवाह रिश्ता अपडेट करें', en: 'Update family status or matrimony info by speaking in Hindi/English' },
   voiceInstruction: { hi: 'बोलें जैसे: "मेरी बहन प्रिया की सगाई हो गई है"', en: 'Speak e.g. "My sister Priya got engaged"' },
   listeningStatus: { hi: 'सुन रहा है... (Listening)', en: 'Listening...' },

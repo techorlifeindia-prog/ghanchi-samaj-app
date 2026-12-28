@@ -1,7 +1,8 @@
 // [GSA-BOT-F-CM: Live DB AI Voice & Chat Assistant Modal Component]
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Bot, CheckCircle2, FileText, Loader2, Mic, Pencil, RotateCcw, Send, Sparkles, UserPlus, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Loader2, Mic, Pencil, RotateCcw, Send, Sparkles, UserPlus, X } from 'lucide-react';
+import { SarthiOrb } from './FloatingAIBot';
 import { AIAssistantMessage } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth, isAdminRole, getActorHeaders } from '../../context/AuthContext';
@@ -30,8 +31,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     id: '1',
     sender: 'assistant',
     text: isHi
-      ? 'जय साँवलाजी री! मैं आपका "श्री घाँची समाज AI सहायक" हूँ। आप मुझसे सदस्य, परिवार, व्यापार, गाँव-गोत्र गिनती व रिश्ते पूछ सकते हैं।'
-      : 'Jai Sanwlaji Ri! Ask me live member, family, business, village/gotra stats, or matrimony updates.',
+      ? 'जय साँवलाजी री! मैं आपका AI सहायक **"सारथी"** हूँ। आप मुझसे सदस्य, परिवार, व्यापार, गाँव-गोत्र गिनती व रिश्ते पूछ सकते हैं।'
+      : 'Jai Sanwlaji Ri! I am **Sarthi**, your AI Samaj Assistant. Ask me about members, family, business, villages/gotras, or matrimony.',
     timestamp: 'Just now',
   });
 
@@ -80,8 +81,16 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   useEffect(() => {
     if (!isOpen) return;
     const tId = setTimeout(() => inputRef.current?.focus(), 80);
-    return () => clearTimeout(tId);
+    if (!window.history.state?.gsaAiModal) window.history.pushState({ gsaAiModal: true }, '');
+    const onPop = () => onClose();
+    window.addEventListener('popstate', onPop);
+    return () => { clearTimeout(tId); window.removeEventListener('popstate', onPop); };
   }, [isOpen]);
+
+  const handleCloseModal = () => {
+    if (window.history.state?.gsaAiModal) window.history.back();
+    else onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -237,12 +246,15 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     );
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md sm:p-4">
-      <div className="w-full h-[100dvh] sm:h-[90dvh] sm:max-w-2xl sm:rounded-3xl bg-slate-100/95 shadow-2xl flex flex-col sm:border sm:border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="px-3.5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] bg-white/95 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl ios-btn-gold flex items-center justify-center shadow-sm border border-amber-300 shrink-0">
-              <Bot className="w-4.5 h-4.5 text-slate-950" />
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md lg:p-4">
+      <div className="w-full h-[100dvh] lg:h-[90dvh] lg:max-w-3xl lg:rounded-3xl bg-slate-100/95 shadow-2xl flex flex-col lg:border lg:border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="px-3 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] bg-white/95 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md shrink-0 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button type="button" onClick={handleCloseModal} className="p-1.5 -ml-1 rounded-xl bg-slate-100/80 hover:bg-slate-200 text-slate-700 active:scale-95 transition-all shrink-0" title={isHi ? 'वापस जाएं' : 'Back'} aria-label={isHi ? 'वापस जाएं' : 'Back'}>
+              <ArrowLeft className="w-4.5 h-4.5" />
+            </button>
+            <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-200/80 flex items-center justify-center shadow-2xs shrink-0">
+              <SarthiOrb size={34} />
             </div>
             <div className="min-w-0">
               <h3 className="font-extrabold text-[14px] text-slate-900 flex items-center gap-1 truncate">
@@ -255,7 +267,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
             <button type="button" onClick={handleClearChat} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title={isHi ? 'चैट साफ़ करें' : 'Clear Chat'}>
               <RotateCcw className="w-4 h-4" />
             </button>
-            <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors">
+            <button type="button" onClick={handleCloseModal} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors">
               <X className="w-4.5 h-4.5" />
             </button>
           </div>

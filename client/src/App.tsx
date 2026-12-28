@@ -136,7 +136,7 @@ export function MainAppContent() {
       const overlays = Array.from(document.querySelectorAll('div.fixed.inset-0'));
       const isFullWhiteMobile = (el: Element) => {
         const cls = el.firstElementChild?.className || '';
-        return (cls.includes('bg-white') || cls.includes('bg-slate-100')) && (cls.includes('h-full') || cls.includes('h-[100dvh]')) && window.innerWidth < 640;
+        return (cls.includes('bg-white') || cls.includes('bg-slate-100')) && (cls.includes('h-full') || cls.includes('h-[100dvh]')) && window.innerWidth < 1024;
       };
       const hasDarkScrim = overlays.some((el) => {
         const cls = el.className || '';

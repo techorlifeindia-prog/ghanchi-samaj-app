@@ -202,7 +202,7 @@ function buildLiveContext(msg, activeMembers, userById, allBusinesses, directory
 - Villages (${locData.villages.length}): ${villageCounts}
 - Available Matrimony Profiles (${matList.length}): ${matLines || 'None'}
 - Active Notices (${notices.length}):\n${noticeLines || 'None'}
-- Relevant Members:\n${memberLines || 'None'}${scope?.selfMember ? `\n- Self Member (Logged-in User): ${selfMemberLine}` : ''}${scope && !scope.isAdmin ? `\n- User's Own Family Members:\n${ownFamilyLines || 'None'}` : ''}`;
+- Relevant Members:\n${memberLines || 'None'}${scope?.selfMember ? `\n- Self Member (Logged-in User): ${selfMemberLine}` : scope?.isAdmin ? `\n- Self Member (Logged-in User): {name:"मुख्य व्यवस्थापक (Super Admin)",memberCode:"GHS-SUP-001",role:"Super Admin"}` : ''}${scope && !scope.isAdmin ? `\n- User's Own Family Members:\n${ownFamilyLines || 'None'}` : ''}`;
 }
 // [GSA-BOT-B-SVC-02: Groq LLM Caller (JSON Structured Response)]
 async function queryGroqAI(userMsg, contextText, isAdmin, language, history = []) {
@@ -210,7 +210,8 @@ async function queryGroqAI(userMsg, contextText, isAdmin, language, history = []
     const targetUrl = apiKey ? GROQ_URL : ORLIFE_AI_HUB_URL;
     if (!targetUrl)
         return null;
-    const systemPrompt = `You are "श्री घाँची समाज AI सहायक", an accurate assistant for Kshatriya Ghanchi Samaj App.
+    const systemPrompt = `You are "सारथी (Sarthi)", the dedicated AI assistant for Shree Kshatriya Ghanchi Samaj App.
+NEVER call yourself Rani, OrLife, or anything else. Always refer to yourself as "सारथी" ("Sarthi").
 Reply in concise, warm ${language === 'hi' ? 'Hindi/Hinglish' : 'English'} using ONLY the exact numbers and records in LIVE DB STATS below. Never invent members, phone numbers, or counts.
 
 ${contextText}
@@ -231,7 +232,7 @@ Rules:
 - Language: reply MUST be written strictly in ${language === 'hi' ? 'natural Hindi Devanagari script (e.g. "आपका नाम Bheru है।", NOT Roman Hindi sentences)' : 'English'}, keeping "reply" concise (max 2-3 short sentences).
 - CRITICAL Script Purity: NEVER mix Devanagari and English/Latin letters inside the SAME word (e.g., NEVER write "बheru") and NEVER distort English DB names into odd Hindi spellings (e.g., write "Madhav" cleanly, NEVER "मद्धव"!). Keep English DB names in exact Title Case ("Madhav", "Bheru", "Gaurv", "Nenaram").
 - Formatting: do NOT wrap names in raw Markdown stars unless bolding a short label cleanly, NEVER output Markdown pipe tables (| col | col |) — use compact bullet lines (•), and NEVER invent or guess sequential phone numbers like 9876543210!
-- If the user asks about themselves, their business, ID, or family ("mera name kya he?", "meri id?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (use "memberCode" like "GHS-205B" for ID — NEVER expose internal UUIDs!). Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
+- If the user asks about themselves, their business, ID, or family ("mera name kya he?", "meri id?", "meri vayapar kya he?", "mere bacche?", "meri puri jankari batao"), answer naturally using "Self Member (Logged-in User)" (use its exact "memberCode" field for ID — NEVER expose internal UUIDs or invent sample IDs!). Avoid robotic labels like "लिंग पुरुष" unless specifically asked.
 - Use intent="UPDATE_PROFILE" whenever the user asks to update age ("उम्र/age 35"), blood group, education, city, occupation, or nanihal for themselves ("meri / मेरी / apni" -> use Self Member's id & name!) or their family member. Put ONLY the fields being updated inside "updates". Never refuse updating age/profile for Self Member!
 - Preserve exact spelling: copy user-typed names character-for-character in Title Case (e.g. "jayntilal" -> "Jayntilal", "जयंतीलाल" -> "जयंतीलाल", never alter letters).
 - Use intent="ADD_MEMBER" when admin asks to add someone OR gives profile details with a name + father/son ("ke bete", "पुत्र"), age ("उम्र"), phone, or nanihal to register a member. Otherwise set intent="ANSWER".
@@ -270,7 +271,7 @@ Rules:
                 throw new Error(`HTTP ${res.status}: ${res.text.slice(0, 120)}`);
             const data = JSON.parse(res.text);
             const raw = String(data?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/gi, '').trim();
-            if (!raw || /team se check karke/i.test(raw))
+            if (!raw || /team se check karke|\brani\b|orlife\s+se/i.test(raw))
                 throw new Error('Off-domain or empty response');
             const match = raw.match(/\{[\s\S]*\}/);
             if (match) {
@@ -605,10 +606,13 @@ function tryAnswerBusinessOrTreeQuery(msg, history, activeMembers, allBusinesses
 // [GSA-BOT-B-SVC-03: Deterministic Self/Family Resolver & Rule Fallback Engine]
 function tryAnswerSelfOrFamily(msg, activeMembers, userById, allBusinesses, scope, isHi) {
     const self = scope?.selfMember;
+    if (!self && scope?.isAdmin && /(m[ae]r[aei]|mr[ae]a?|my|apn[aei]|मेरा|मेरी)/i.test(msg) && /(naam|name|नाम|\bid\b|आईडी|kaun|कौन)/i.test(msg)) {
+        return { text: isHi ? 'आप **मुख्य व्यवस्थापक (Super Admin)** हैं (ID: **GHS-SUP-001**)।' : 'You are **Super Admin** (ID: **GHS-SUP-001**).' };
+    }
     const hasThirdPartyRel = /([A-Za-z\u0900-\u097F]{3,})\s+(?:k[aei]|के|की|का)\s+(?:patni|पत्नी|wife|mata|माता|pita|पिता|bhai|भाई|bahan|बहन|dada|दादा|dadi|दादी)/i.test(msg);
     if (!self || hasThirdPartyRel || /(\d{10}|जोड़|add|update|status|सगाई|शादी|sagai|shadi|married|engaged|बदलो|नया सदस्य)/i.test(msg))
         return null;
-    const hasSelfPronoun = /(^|\s)(mer[aei]|my|apn[aei])\b/i.test(msg);
+    const hasSelfPronoun = /(^|\s)(m[ae]r[aei]|mr[ae]a?|my|apn[aei])\b/i.test(msg);
     const isShortSelfShortcut = /^(pita|पिता|mata|माता|माँ|maa|patni|पत्नी|pati|पति|wife|spouse|dada|दादा|dadi|दादी|nana|नाना|nani|नानी|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|kaki|काकी|chachi|चाची|tai|ताई|aunt|bua|बुआ|bhai|भाई|bahan|बहन|bacch[ae]|बच्चे|vyapar|vayapar|pending|id|आईडी)(\s+(ka|ki|ke))?(\s+(name|naam|नाम|jankari|जानकारी|code|कोड))?\s*\??$/i.test(msg.trim());
     const asksTopic = /(mata|माता|माँ|maa|mother|pita|पिता|father|patni|पत्नी|pati|पति|wife|spouse|जीवनसाथी|dada|दादा|dadi|दादी|grandfather|grandmother|kaka|काका|chacha|चाचा|tau|ताऊ|uncle|anckul|ankul|अंकल|अंकुल|kaki|काकी|chachi|चाची|tai|ताई|aunt|bua|बुआ|bhai|भाई|brother|bahan|बहन|sister|bacch|बच्च|beta|beti|बेटा|बेटी|son|daughter|child|vyapar|vayapar|business|dukan|pending|अधूर|jankari|जानकारी|naam|name|नाम|\bid\b|आईडी|member\s*code)/i.test(msg);
     if ((!hasSelfPronoun && !isShortSelfShortcut) || !asksTopic)
@@ -886,6 +890,20 @@ async function processAiChat(query, actorRole = 'member', language = 'hi', histo
     const msg = (query || '').trim();
     const isHi = language === 'hi';
     const isAdmin = ADMIN_ROLES.includes(actorRole);
+    if (/^(hi+|hello+|hey+|hlo|namaste|नमस्ते|प्रणाम|राम\s*राम|ram\s*ram|जय\s*(?:श्री|साँवला|सांवला)[^a-z0-9]{0,12})[!.\s?]*$/i.test(msg)) {
+        return {
+            text: isHi
+                ? 'जय साँवलाजी री! 🙏 मैं **सारथी** हूँ — श्री घाँची समाज का AI सहायक। बताइए, सदस्य, परिवार, व्यापार, गाँव या विवाह से जुड़ी क्या मदद करूँ?'
+                : 'Jai Sanwlaji Ri! 🙏 I am **Sarthi**, your Ghanchi Samaj AI assistant. How can I help you today?',
+        };
+    }
+    if (/^(?:(?:aapka|apka|tumhara|your)\s+(?:name|naam|नाम)|who\s+are\s+you|aap\s+kaun\s*(?:ho|hai|hain)?|आप\s*कौन\s*(?:हैं|हो)|तुम्हारा\s*नाम)[\s?]*$/i.test(msg)) {
+        return {
+            text: isHi
+                ? 'मैं **सारथी** हूँ — श्री क्षत्रिय घाँची समाज ऐप का AI सहायक।'
+                : 'I am **Sarthi**, the AI Assistant for Shree Kshatriya Ghanchi Samaj App.',
+        };
+    }
     const recentHistoryText = history.slice(-6).map((h) => h?.text || '').join(' ');
     const combinedSearchText = `${msg} ${recentHistoryText}`.trim();
     const [allMembers, allUsers, allRelations, allBusinesses, directoryBusinesses, locData, matList, allNotices] = await Promise.all([
