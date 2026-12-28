@@ -135,7 +135,7 @@ function scoreBilingualText(pq, fieldVal) {
     const fSkel = pq.qSkel.length >= 2 || pq.qStemSkel.length >= 2 ? toBilingualConsonantSkeleton(fieldVal) : '';
     if (!fSkel)
         return 0;
-    if (pq.qSkel.length >= 2 && (fSkel === pq.qSkel || fSkel.startsWith(pq.qSkel)))
+    if (pq.qSkel.length >= 2 && (fSkel === pq.qSkel || (pq.qSkel.length >= 3 && fSkel.startsWith(pq.qSkel))))
         return 3;
     if (pq.qSkel.length >= 3 && fSkel.includes(pq.qSkel))
         return 2;

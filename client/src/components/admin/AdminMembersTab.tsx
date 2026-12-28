@@ -50,12 +50,27 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const { language } = useLanguage();
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedVillage, setSelectedVillage] = useState('');
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [onlyInactive, setOnlyInactive] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
-  useEffect(() => { setVisibleLimit(50); }, [searchTerm, onlyDuplicates, onlyInactive]);
+  useEffect(() => { setVisibleLimit(50); }, [searchTerm, selectedVillage, onlyDuplicates, onlyInactive]);
+
+  const villageOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const m of membersList) {
+      const raw = cleanVal(m.village);
+      if (!raw) continue;
+      const enKey = (formatVillage(raw, 'en') || raw).trim().toLowerCase();
+      const label = formatVillage(raw, language) || raw;
+      const cur = counts.get(enKey);
+      if (cur) cur.count++;
+      else counts.set(enKey, { label, count: 1 });
+    }
+    return Array.from(counts.entries()).map(([key, v]) => ({ key, ...v })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [membersList, language]);
 
   const inactiveCount = useMemo(() => membersList.filter((m) => m.isActive === false).length, [membersList]);
 
@@ -179,11 +194,14 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   }, [membersList]);
 
   const filteredMembers = useMemo(() => {
+    const vFiltered = selectedVillage
+      ? membersList.filter((m) => (formatVillage(cleanVal(m.village), 'en') || cleanVal(m.village)).toLowerCase() === selectedVillage)
+      : membersList;
     const base = onlyInactive
-      ? membersList.filter((m) => m.isActive === false)
+      ? vFiltered.filter((m) => m.isActive === false)
       : onlyDuplicates
-        ? membersList.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
-        : membersList;
+        ? vFiltered.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
+        : vFiltered;
     const pq = prepareBilingualQuery(searchTerm);
     if (!pq) return base;
     return base
@@ -191,14 +209,14 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
         m,
         score: scoreBilingualFields(pq, {
           primary: [m.name],
-          secondary: [m.guardianName],
-          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.village, formatVillage(m.village, 'hi'), m.city, m.occupation, m.role, m.phone, m.email],
+          secondary: [m.guardianName, m.village, formatVillage(m.village, 'hi')],
+          meta: [m.gotra, formatGotra(m.gotra, 'hi'), m.city, m.occupation, m.role, m.phone, m.email],
         }),
       }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => x.m);
-  }, [membersList, searchTerm, onlyDuplicates, onlyInactive, duplicateIds, dupSortKey]);
+  }, [membersList, searchTerm, selectedVillage, onlyDuplicates, onlyInactive, duplicateIds, dupSortKey]);
 
   const visibleMembers = useMemo(() => filteredMembers.slice(0, visibleLimit), [filteredMembers, visibleLimit]);
   const hasMoreMembers = visibleLimit < filteredMembers.length;
@@ -218,8 +236,8 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-slate-200/60 p-2.5 sm:p-4 bg-white/40 flex items-center gap-2">
-        <div className="relative flex-1 min-w-0">
+      <div className="shrink-0 border-b border-slate-200/60 p-2.5 sm:p-4 bg-white/40 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
+        <div className="relative flex-1 min-w-[145px]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -232,6 +250,15 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
             {filteredMembers.length}
           </span>
         </div>
+        <select
+          value={selectedVillage}
+          onChange={(e) => setSelectedVillage(e.target.value)}
+          aria-label={isHi ? 'गाँव फ़िल्टर' : 'Village filter'}
+          className="bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs font-bold text-slate-800 max-w-[130px] sm:max-w-[165px] focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate"
+        >
+          <option value="">{isHi ? '🏡 सभी गाँव' : '🏡 All Villages'}</option>
+          {villageOptions.map((v) => <option key={v.key} value={v.key}>{v.label} ({v.count})</option>)}
+        </select>
         {duplicateIds.size > 0 && (
           <button
             type="button"
