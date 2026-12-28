@@ -2,6 +2,11 @@
 import { Capacitor } from '@capacitor/core';
 
 export const LIVE_ORIGIN = 'https://samaj.khatahisab.in';
+export const APP_VERSION_CODE = 7;
+export const APP_VERSION_NAME = '1.0.6';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=in.kshatriyaghanchi.app';
+export const TESTER_GROUP_URL = 'https://groups.google.com/g/ghanchi-samaj-app-testers';
+export const TESTER_OPT_IN_URL = 'https://play.google.com/apps/testing/in.kshatriyaghanchi.app';
 
 export const isNativeMobileApp = (): boolean => {
   try {

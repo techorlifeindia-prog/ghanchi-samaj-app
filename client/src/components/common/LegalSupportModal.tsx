@@ -1,14 +1,14 @@
 // [GSA-COM-F-LGL] - Play Store Privacy Policy, Child Safety Reporting & Account Deletion Modal
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShieldCheck, Trash2, X, Mail, Loader2, ExternalLink, Flag, PauseCircle } from 'lucide-react';
+import { ShieldCheck, Trash2, X, Mail, Loader2, ExternalLink, Flag, PauseCircle, RefreshCw, Download, Users } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
-import { LIVE_ORIGIN } from '../../lib/apiBase';
+import { APP_VERSION_CODE, APP_VERSION_NAME, LIVE_ORIGIN, PLAY_STORE_URL, TESTER_GROUP_URL, TESTER_OPT_IN_URL } from '../../lib/apiBase';
 
-export type LegalTabType = 'privacy' | 'safety' | 'delete';
+export type LegalTabType = 'privacy' | 'update' | 'safety' | 'delete';
 
 interface LegalSupportModalProps {
   isOpen: boolean;
@@ -33,9 +33,21 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
   const [reporting, setReporting] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [showPermanentDelete, setShowPermanentDelete] = useState(false);
+  const [versionInfo, setVersionInfo] = useState<{ latestVersionCode: number; latestVersionName: string } | null>(null);
+  const [checkingVer, setCheckingVer] = useState(false);
+
+  const checkAppVersion = async () => {
+    setCheckingVer(true);
+    try {
+      const d = await fetch('/api/app-version').then((r) => r.json());
+      if (d?.success) setVersionInfo({ latestVersionCode: d.latestVersionCode, latestVersionName: d.latestVersionName });
+    } catch {} finally { setCheckingVer(false); }
+  };
 
   React.useEffect(() => {
-    if (isOpen) { setTab(initialTab); setReportText(''); setDeleteConfirmText(''); setShowPermanentDelete(false); }
+    if (!isOpen) return;
+    setTab(initialTab); setReportText(''); setDeleteConfirmText(''); setShowPermanentDelete(false);
+    if (initialTab === 'update') checkAppVersion();
   }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
@@ -152,10 +164,13 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
       ];
 
   const tabs: { id: LegalTabType; label: string; Icon: React.ElementType }[] = [
-    { id: 'privacy', label: isHi ? 'गोपनीयता नीति' : 'Privacy', Icon: ShieldCheck },
-    { id: 'safety', label: isHi ? 'सुरक्षा रिपोर्ट' : 'Safety Report', Icon: Flag },
-    { id: 'delete', label: isHi ? 'खाता नियंत्रण' : 'Account', Icon: PauseCircle },
+    { id: 'privacy', label: isHi ? 'गोपनीयता' : 'Privacy', Icon: ShieldCheck },
+    { id: 'update', label: isHi ? 'अपडेट' : 'Update', Icon: RefreshCw },
+    { id: 'safety', label: isHi ? 'सुरक्षा' : 'Safety', Icon: Flag },
+    { id: 'delete', label: isHi ? 'खाता' : 'Account', Icon: PauseCircle },
   ];
+
+  const hasNewUpdate = Boolean(versionInfo && versionInfo.latestVersionCode > APP_VERSION_CODE);
 
   return createPortal(
     <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3">
@@ -163,14 +178,14 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/80">
           <div className="flex items-center gap-2 font-black text-sm text-slate-900">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>{isHi ? 'गोपनीयता, सुरक्षा एवं खाता' : 'Privacy, Safety & Account'}</span>
+            <span>{isHi ? 'ऐप अपडेट, सुरक्षा एवं खाता' : 'App Update, Safety & Account'}</span>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-500">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 p-3 pb-0">
+        <div className="grid grid-cols-4 gap-1 p-3 pb-0">
           {tabs.map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -203,6 +218,54 @@ export const LegalSupportModal: React.FC<LegalSupportModalProps> = ({
                 </a>
               </div>
             </>
+          )}
+
+          {tab === 'update' && (
+            <div className="space-y-3">
+              <div className={`p-3.5 rounded-2xl border space-y-2 ${hasNewUpdate ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50/80 border-emerald-200'}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-black text-xs text-slate-900">
+                      {hasNewUpdate
+                        ? (isHi ? `✨ नया अपडेट v${versionInfo?.latestVersionName} उपलब्ध है!` : `✨ Update v${versionInfo?.latestVersionName} Available!`)
+                        : (isHi ? `✅ आपका ऐप v${APP_VERSION_NAME} (नवीनतम) पर है` : `✅ App is up to date (v${APP_VERSION_NAME})`)}
+                    </p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {isHi ? `वर्तमान वर्जन: v${APP_VERSION_NAME} (Build ${APP_VERSION_CODE})` : `Current: v${APP_VERSION_NAME} (Build ${APP_VERSION_CODE})`}
+                    </p>
+                  </div>
+                  <button type="button" onClick={checkAppVersion} disabled={checkingVer} className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[11px] font-extrabold text-slate-700 flex items-center gap-1 shrink-0">
+                    <RefreshCw className={`w-3 h-3 ${checkingVer ? 'animate-spin' : ''}`} />
+                    {isHi ? 'जाँचें' : 'Check'}
+                  </button>
+                </div>
+                <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm">
+                  <Download className="w-4 h-4" />
+                  <span>{isHi ? 'Google Play Store पर खोलें / अपडेट करें' : 'Open / Update on Google Play'}</span>
+                </a>
+              </div>
+
+              <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3.5 space-y-2">
+                <p className="font-black text-xs text-blue-950">
+                  {isHi ? '📲 नया ऐप Play Store से इंस्टॉल करने के 2 आसान स्टेप (Closed Testing):' : '📲 2-Step Play Store Install Guide (Closed Testing):'}
+                </p>
+                <p className="text-[11px] text-slate-700 leading-relaxed">
+                  {isHi
+                    ? 'पहले अपने फ़ोन के Play Store वाले Gmail से टेस्टिंग ग्रुप जुड़ें, फिर Play Store लिंक खोलकर सीधे इंस्टॉल करें:'
+                    : 'Join the Tester Google Group first with your Play Store Gmail, then open the opt-in link to install:'}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                  <a href={TESTER_GROUP_URL} target="_blank" rel="noreferrer" className="py-2 px-3 rounded-xl bg-white hover:bg-blue-50 border border-blue-300 text-blue-800 font-extrabold text-[11px] flex items-center justify-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isHi ? '1. टेस्टिंग ग्रुप जुड़ें (Join)' : '1. Join Tester Group'}</span>
+                  </a>
+                  <a href={TESTER_OPT_IN_URL} target="_blank" rel="noreferrer" className="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5">
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isHi ? '2. Play Store से इंस्टॉल करें' : '2. Opt-in & Install'}</span>
+                  </a>
+                </div>
+              </div>
+            </div>
           )}
 
           {tab === 'safety' && (

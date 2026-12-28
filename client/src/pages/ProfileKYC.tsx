@@ -1,6 +1,7 @@
 // [GSA-PRO-F-PG-01: Member Profile, KYC & Digital Identity Card Master Orchestrator]
 import React, { useState, useEffect, useRef } from 'react';
-import { CheckCircle2, Clock, AlertCircle, Globe, Edit3, User, LogOut, Camera, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, AlertCircle, Globe, Edit3, User, LogOut, Camera, ShieldCheck, RefreshCw } from 'lucide-react';
+import { APP_VERSION_NAME } from '../lib/apiBase';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -482,8 +483,12 @@ export const ProfileKYC: React.FC = () => {
         onRefreshRequests={fetchPendingRequests}
       />
 
-      {/* 4. Play Store Privacy Policy, Safety Reporting & Account Control */}
+      {/* 4. Play Store App Update, Privacy Policy, Safety Reporting & Account Control */}
       <div className="ios-glass-card px-3.5 py-2.5 bg-white/95 border border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
+        <button type="button" onClick={() => setLegalTab('update')} className="text-xs font-extrabold text-emerald-700 hover:underline flex items-center gap-1">
+          <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
+          <span>{language === 'hi' ? `ऐप अपडेट (v${APP_VERSION_NAME})` : `App Update (v${APP_VERSION_NAME})`}</span>
+        </button>
         <button type="button" onClick={() => setLegalTab('privacy')} className="text-xs font-extrabold text-blue-700 hover:underline flex items-center gap-1">
           <ShieldCheck className="w-4 h-4 text-blue-600" />
           <span>{language === 'hi' ? 'गोपनीयता नीति' : 'Privacy Policy'}</span>

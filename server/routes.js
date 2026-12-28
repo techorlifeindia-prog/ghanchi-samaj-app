@@ -703,6 +703,16 @@ async function registerRoutes(app) {
             res.status(500).json({ success: false, error: err.message });
         }
     });
+    app.get("/api/app-version", (_req, res) => {
+        res.json({
+            success: true,
+            latestVersionCode: Number(process.env.LATEST_APP_VERSION_CODE || 7),
+            latestVersionName: process.env.LATEST_APP_VERSION_NAME || "1.0.6",
+            playStoreUrl: "https://play.google.com/store/apps/details?id=in.kshatriyaghanchi.app",
+            testerGroupUrl: "https://groups.google.com/g/ghanchi-samaj-app-testers",
+            testerOptInUrl: "https://play.google.com/apps/testing/in.kshatriyaghanchi.app",
+        });
+    });
     const httpServer = (0, http_1.createServer)(app);
     return httpServer;
 }

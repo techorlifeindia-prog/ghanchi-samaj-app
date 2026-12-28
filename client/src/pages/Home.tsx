@@ -5,7 +5,7 @@ import { Users, Heart, Briefcase, Calendar, ChevronRight, MapPin, UserCheck, X, 
 import { InviteMemberModal } from '../components/profile/PeerVouchSection';
 import { SmartQrBox } from '../components/common/SmartQrBox';
 import { renderDigitalIdCardBlob } from '../components/home/VerifiedIdPassModal';
-import { LIVE_ORIGIN } from '../lib/apiBase';
+import { APP_VERSION_CODE, LIVE_ORIGIN, PLAY_STORE_URL } from '../lib/apiBase';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -184,9 +184,29 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
     },
   ];
 
+  const [appUpdate, setAppUpdate] = useState<{ latestVersionCode: number; latestVersionName: string; playStoreUrl: string } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/app-version').then((r) => r.json()).then((d) => {
+      if (d?.success && d.latestVersionCode > APP_VERSION_CODE) {
+        setAppUpdate({ latestVersionCode: d.latestVersionCode, latestVersionName: d.latestVersionName, playStoreUrl: d.playStoreUrl || PLAY_STORE_URL });
+      }
+    }).catch(() => {});
+  }, []);
+
   return (
     // [GSA-HOM-F-PG-03: Ultra-Compact Apple Glass Home Layout]
     <div className="space-y-2.5 sm:space-y-3 max-w-3xl mx-auto pb-24 sm:pb-8">
+      {appUpdate && (
+        <a href={appUpdate.playStoreUrl} target="_blank" rel="noreferrer" className="bg-emerald-50/95 border border-emerald-300 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 hover:bg-emerald-100/90 shadow-2xs">
+          <p className="text-[11px] font-black text-emerald-950 truncate">
+            {isHi ? `🔄 नया ऐप अपडेट v${appUpdate.latestVersionName} उपलब्ध है` : `🔄 New Update v${appUpdate.latestVersionName} Available`}
+          </p>
+          <span className="text-[10.5px] font-black text-white bg-emerald-600 px-2.5 py-0.5 rounded-lg shrink-0">
+            {isHi ? 'अपडेट करें' : 'Update'}
+          </span>
+        </a>
+      )}
       {!isVerified && (
         <div onClick={() => setActiveTab('profile')} className="bg-amber-50/95 border border-amber-200/90 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-amber-100/90 shadow-2xs">
           <div className="flex items-center gap-2 min-w-0">

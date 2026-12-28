@@ -5,7 +5,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { SamajEmblem } from '../components/common/SamajEmblem';
-import { LegalSupportModal } from '../components/common/LegalSupportModal';
+import { LegalSupportModal, LegalTabType } from '../components/common/LegalSupportModal';
+import { APP_VERSION_NAME } from '../lib/apiBase';
 
 type LoginTab = 'whatsapp' | 'email';
 const EMPTY_OTP = ['', '', '', ''];
@@ -23,7 +24,7 @@ export const LoginPage: React.FC = () => {
   const [otpDigits, setOtpDigits] = useState<string[]>(EMPTY_OTP);
   const [timer, setTimer] = useState(30);
   const [isLoading, setIsLoading] = useState(false);
-  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTabType | null>(null);
   const [qrInviteBanner, setQrInviteBanner] = useState<{ mode: 'invite' | 'join'; guarantor?: string; refPhone?: string; name?: string } | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -311,11 +312,17 @@ export const LoginPage: React.FC = () => {
         <span className="flex items-center justify-center gap-1.5">
           <Lock className="w-3 h-3 text-emerald-600" /><span>{t('simpleTrustBadge')} • © 2026 {t('appTitle')}</span>
         </span>
-        <button type="button" onClick={() => setIsPrivacyOpen(true)} className="text-[10.5px] font-bold text-blue-600 hover:underline">
-          {isHi ? 'गोपनीयता नीति (Privacy Policy)' : 'Privacy Policy'}
-        </button>
+        <div className="flex items-center justify-center gap-3 flex-wrap">
+          <button type="button" onClick={() => setLegalTab('update')} className="text-[10.5px] font-bold text-emerald-700 hover:underline">
+            {isHi ? `🔄 ऐप अपडेट / Play Store (v${APP_VERSION_NAME})` : `🔄 App Update / Play Store (v${APP_VERSION_NAME})`}
+          </button>
+          <span className="text-slate-300">•</span>
+          <button type="button" onClick={() => setLegalTab('privacy')} className="text-[10.5px] font-bold text-blue-600 hover:underline">
+            {isHi ? 'गोपनीयता नीति (Privacy Policy)' : 'Privacy Policy'}
+          </button>
+        </div>
       </footer>
-      <LegalSupportModal isOpen={isPrivacyOpen} initialTab="privacy" onClose={() => setIsPrivacyOpen(false)} />
+      <LegalSupportModal isOpen={Boolean(legalTab)} initialTab={legalTab || 'privacy'} onClose={() => setLegalTab(null)} />
     </div>
   );
 };
