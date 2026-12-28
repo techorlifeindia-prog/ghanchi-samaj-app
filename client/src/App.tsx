@@ -134,20 +134,22 @@ export function MainAppContent() {
       const bridge = (window as any).AndroidSystemBar;
       if (!bridge) return;
       const overlays = Array.from(document.querySelectorAll('div.fixed.inset-0'));
+      const isFullWhiteMobile = (el: Element) => {
+        const cls = el.firstElementChild?.className || '';
+        return (cls.includes('bg-white') || cls.includes('bg-slate-100')) && (cls.includes('h-full') || cls.includes('h-[100dvh]')) && window.innerWidth < 640;
+      };
       const hasDarkScrim = overlays.some((el) => {
         const cls = el.className || '';
-        const isDark = cls.includes('bg-slate-900') || cls.includes('bg-black');
-        const isFullWhiteMobile = el.firstElementChild?.className?.includes('bg-white') && el.firstElementChild?.className?.includes('h-full') && window.innerWidth < 640;
-        return isDark && !isFullWhiteMobile;
+        return (cls.includes('bg-slate-900') || cls.includes('bg-black')) && !isFullWhiteMobile(el);
       });
       bridge.setLightStatus?.(!hasDarkScrim);
-      bridge.setStatusBarVisible?.(isLoggedIn && activeTab === 'home' && !hasDarkScrim);
+      bridge.setStatusBarVisible?.(isLoggedIn && !hasDarkScrim);
     };
     syncSystemBars();
     const obs = new MutationObserver(syncSystemBars);
     obs.observe(document.body, { childList: true, subtree: true });
     return () => obs.disconnect();
-  }, [isLoggedIn, activeTab]);
+  }, [isLoggedIn, activeTab, isAIOpen]);
 
   // 🔴 Mandatory First-Load Authentication Check
   if (!isLoggedIn) {
