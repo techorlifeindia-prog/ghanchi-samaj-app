@@ -1,9 +1,10 @@
 // [GSA-ADM-F-CM-05: Admin Patti / Para & Master Village Manager Component]
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit2, Layers, MapPin, Plus, Search, Shield, Trash2, X } from 'lucide-react';
+import { Edit2, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
+import { ActionMenu } from '../common/ActionMenu';
 import {
   DISTRICT_OPTIONS, MasterGotra, MasterPatti, MasterVillage, fetchMasterLocations, formatDistrict, formatGotra, formatVillage,
 } from '../../data/locationGotraData';
@@ -118,42 +119,104 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
 
   const inputCls = 'w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500';
   const districtOpts = DISTRICT_OPTIONS.en.map((en, i) => ({ en, hi: DISTRICT_OPTIONS.hi[i] || en }));
+  const activePatti = pattiById.get(selectedPatti) || (pattis.length === 1 ? pattis[0] : undefined);
+  const visibleGotras = gotras.filter((g) => {
+    const q = search.trim().toLowerCase();
+    return !q || g.nameHi.includes(search.trim()) || g.nameEn.toLowerCase().includes(q);
+  });
 
   return (
-    <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-3">
-      <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200 max-w-md mx-auto">
-        {[
-          { id: 'villages' as const, label: isHi ? `📍 पट्टी व गाँव (${villages.length})` : `📍 Patti & Villages (${villages.length})`, activeCls: 'bg-blue-600 text-white shadow-xs' },
-          { id: 'gotras' as const, label: isHi ? `🛡️ गोत्र (${gotras.length})` : `🛡️ Gotras (${gotras.length})`, activeCls: 'bg-purple-600 text-white shadow-xs' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setSubSection(tab.id)}
-            className={`py-1.5 px-3 rounded-xl text-xs font-extrabold transition-all ${subSection === tab.id ? tab.activeCls : 'text-slate-600 hover:text-slate-900'}`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+    <div className="flex-1 overflow-y-auto p-2 sm:p-3 space-y-2">
+      {/* [GSA-ADM-F-CM-05.C: Compact 2-Line Sticky Header Toolbar] */}
+      <div className="sticky top-0 z-10 ios-glass-card p-2 space-y-1.5 shadow-sm">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
+            {[
+              { id: 'villages' as const, label: isHi ? `📍 पट्टी-गाँव (${villages.length})` : `📍 Villages (${villages.length})`, activeCls: 'bg-blue-600 text-white shadow-xs' },
+              { id: 'gotras' as const, label: isHi ? `🛡️ गोत्र (${gotras.length})` : `🛡️ Gotras (${gotras.length})`, activeCls: 'bg-purple-600 text-white shadow-xs' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => { setSubSection(tab.id); setSearch(''); }}
+                className={`py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all whitespace-nowrap ${subSection === tab.id ? tab.activeCls : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-      {/* [GSA-ADM-F-CM-05.C: Patti / Para Section] */}
-      {subSection === 'villages' && (<>
-      <div className="ios-glass-card p-3 sm:p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-black text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-amber-600" />
-            <span>{isHi ? `पट्टी / पारा मास्टर (${pattis.length})` : `Patti / Para (${pattis.length})`}</span>
-          </h3>
-          <button
-            type="button"
-            onClick={() => setPattiForm({ nameHi: '', nameEn: '', district: 'Jalore' })}
-            className="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-black flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" /> {isHi ? 'नई पट्टी' : 'Add Patti'}
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {subSection === 'villages' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => { setPattiForm(null); setVillageForm({ nameHi: '', nameEn: '', district: 'Jalore', pattiId: selectedPatti !== 'all' && selectedPatti !== 'none' ? selectedPatti : '' }); }}
+                  className="px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" /> {isHi ? 'गाँव' : 'Village'}
+                </button>
+                <ActionMenu
+                  size="sm"
+                  title={isHi ? 'पट्टी विकल्प' : 'Patti Options'}
+                  items={[
+                    { label: isHi ? '+ नई पट्टी जोड़ें' : '+ Add Patti', onClick: () => { setVillageForm(null); setPattiForm({ nameHi: '', nameEn: '', district: 'Jalore' }); } },
+                    ...(activePatti ? [{
+                      label: isHi ? `✏️ ${activePatti.nameHi} बदलें` : `✏️ Edit ${activePatti.nameEn}`,
+                      onClick: () => { setVillageForm(null); setPattiForm({ id: activePatti.id, nameHi: activePatti.nameHi, nameEn: activePatti.nameEn, district: activePatti.district }); },
+                    }] : []),
+                    ...(activePatti && isSuperAdmin ? [{
+                      label: isHi ? `🗑️ ${activePatti.nameHi} हटाएँ` : `🗑️ Delete ${activePatti.nameEn}`,
+                      variant: 'danger' as const,
+                      onClick: () => handleDelete('pattis', activePatti.id, activePatti.nameHi),
+                    }] : []),
+                  ]}
+                />
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setGotraForm({ nameHi: '', nameEn: '' })}
+                className="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-black flex items-center gap-1 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" /> {isHi ? 'गोत्र' : 'Gotra'}
+              </button>
+            )}
+          </div>
         </div>
 
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={subSection === 'villages' ? (isHi ? 'गाँव या जिला खोजें...' : 'Search village...') : (isHi ? 'गोत्र खोजें...' : 'Search gotra...')}
+              className={`${inputCls} pl-8`}
+            />
+          </div>
+          {subSection === 'villages' && (
+            <select
+              value={selectedPatti}
+              onChange={(e) => setSelectedPatti(e.target.value)}
+              className="bg-white border border-slate-200 rounded-xl px-2 py-1.5 text-[11px] font-extrabold text-slate-800 max-w-[46%] shrink-0 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="all">{isHi ? `सभी पट्टी (${villages.length})` : `All (${villages.length})`}</option>
+              {pattis.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {`${isHi ? p.nameHi : p.nameEn} (${pattiCounts[p.id] || 0})`}
+                </option>
+              ))}
+              {(pattiCounts['none'] || 0) > 0 && pattis.length > 0 && (
+                <option value="none">{isHi ? `बिना पट्टी (${pattiCounts['none']})` : `Unassigned (${pattiCounts['none']})`}</option>
+              )}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* [GSA-ADM-F-CM-05.D: Villages List & Inline Forms] */}
+      {subSection === 'villages' && (<>
         {pattiForm && (
           <form onSubmit={(e) => saveEntity(e, 'pattis', pattiForm, () => setPattiForm(null), 'पट्टी')} className="p-2.5 rounded-2xl bg-amber-50/90 border border-amber-200 grid grid-cols-1 sm:grid-cols-4 gap-2">
             <input value={pattiForm.nameHi} onChange={(e) => setPattiForm({ ...pattiForm, nameHi: e.target.value })} placeholder={isHi ? 'पट्टी नाम (हिंदी)*' : 'Patti Name (Hi)*'} className={inputCls} required />
@@ -167,60 +230,6 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
             </div>
           </form>
         )}
-
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedPatti('all')}
-            className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border ${selectedPatti === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'}`}
-          >
-            {isHi ? `सभी गाँव (${villages.length})` : `All (${villages.length})`}
-          </button>
-          {pattis.map((p) => (
-            <div key={p.id} className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-extrabold ${selectedPatti === p.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-800 border-slate-200'}`}>
-              <button type="button" onClick={() => setSelectedPatti(p.id)} className="flex items-center gap-1">
-                <span>{isHi ? p.nameHi : p.nameEn}</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] ${selectedPatti === p.id ? 'bg-blue-500 text-white' : 'bg-amber-100 text-amber-900'}`}>
-                  {pattiCounts[p.id] || 0} {isHi ? 'गाँव' : ''}
-                </span>
-              </button>
-              <button type="button" onClick={() => setPattiForm({ id: p.id, nameHi: p.nameHi, nameEn: p.nameEn, district: p.district })} className="p-0.5 opacity-80 hover:opacity-100" title="Edit">
-                <Edit2 className="w-3 h-3" />
-              </button>
-              {isSuperAdmin && (
-                <button type="button" onClick={() => handleDelete('pattis', p.id, p.nameHi)} className="p-0.5 text-rose-500 hover:text-rose-700" title="Delete (Super Admin)">
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          ))}
-          {(pattiCounts['none'] || 0) > 0 && pattis.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedPatti('none')}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${selectedPatti === 'none' ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-600 border-slate-200'}`}
-            >
-              {isHi ? `बिना पट्टी (${pattiCounts['none']})` : `Unassigned (${pattiCounts['none']})`}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* [GSA-ADM-F-CM-05.D: Villages List & CRUD] */}
-      <div className="ios-glass-card p-3 sm:p-4 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="relative flex-1 min-w-[160px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={isHi ? 'गाँव या जिला खोजें...' : 'Search village...'} className={`${inputCls} pl-8`} />
-          </div>
-          <button
-            type="button"
-            onClick={() => setVillageForm({ nameHi: '', nameEn: '', district: 'Jalore', pattiId: selectedPatti !== 'all' && selectedPatti !== 'none' ? selectedPatti : '' })}
-            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black flex items-center gap-1 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" /> {isHi ? 'नया गाँव जोड़ें' : 'Add Village'}
-          </button>
-        </div>
 
         {villageForm && (
           <form onSubmit={(e) => saveEntity(e, 'villages', villageForm, () => setVillageForm(null), 'गाँव')} className="p-2.5 rounded-2xl bg-blue-50/80 border border-blue-200 grid grid-cols-1 sm:grid-cols-5 gap-2">
@@ -240,12 +249,12 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
           </form>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
           {visibleVillages.map((v) => {
             const patti = v.pattiId ? pattiById.get(v.pattiId) : undefined;
             const mCount = memberCounts[v.nameEn.toLowerCase()] || memberCounts[v.nameHi.toLowerCase()] || 0;
             return (
-              <div key={v.id} className="p-2.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+              <div key={v.id} className="px-2.5 py-2 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-2 shadow-2xs">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -282,26 +291,10 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
             );
           })}
         </div>
-      </div>
       </>)}
 
       {/* [GSA-ADM-F-CM-05.E: Gotra Master CRUD] */}
-      {subSection === 'gotras' && (
-      <div className="ios-glass-card p-3 sm:p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-black text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
-            <Shield className="w-4 h-4 text-purple-600" />
-            <span>{isHi ? `गोत्र मास्टर (${gotras.length})` : `Gotra Master (${gotras.length})`}</span>
-          </h3>
-          <button
-            type="button"
-            onClick={() => setGotraForm({ nameHi: '', nameEn: '' })}
-            className="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-black flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" /> {isHi ? 'नया गोत्र' : 'Add Gotra'}
-          </button>
-        </div>
-
+      {subSection === 'gotras' && (<>
         {gotraForm && (
           <form onSubmit={(e) => saveEntity(e, 'gotras', gotraForm, () => setGotraForm(null), 'गोत्र')} className="p-2.5 rounded-2xl bg-purple-50/90 border border-purple-200 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input value={gotraForm.nameHi} onChange={(e) => setGotraForm({ ...gotraForm, nameHi: e.target.value })} placeholder={isHi ? 'गोत्र नाम (हिंदी)*' : 'Gotra (Hi)*'} className={inputCls} required />
@@ -313,8 +306,8 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
           </form>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-          {gotras.map((g) => {
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-1.5">
+          {visibleGotras.map((g) => {
             const gCount = gotraCounts[g.nameEn.toLowerCase()] || gotraCounts[g.nameHi.toLowerCase()] || 0;
             return (
               <div key={g.id} className="p-2.5 rounded-2xl border border-slate-200 bg-white flex items-center justify-between gap-1.5 shadow-2xs">
@@ -339,8 +332,7 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
             );
           })}
         </div>
-      </div>
-      )}
+      </>)}
     </div>
   );
 };
