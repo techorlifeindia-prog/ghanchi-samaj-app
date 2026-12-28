@@ -234,77 +234,30 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
       </span>
     );
 
+  const toolbarMenuItems = [
+    isSuperAdmin && onOpenBulkSheet && { label: isHi ? 'Bulk Excel शीट' : 'Bulk Excel Sheet', icon: <Grid3X3 className="w-3.5 h-3.5 text-emerald-600" />, onClick: onOpenBulkSheet },
+    duplicateIds.size > 0 && { label: onlyDuplicates ? (isHi ? '✓ सभी सदस्य दिखाएँ' : '✓ Show All') : (isHi ? `🔁 डुप्लीकेट (${duplicateIds.size})` : `🔁 Duplicates (${duplicateIds.size})`), onClick: () => { setOnlyInactive(false); setOnlyDuplicates((d) => !d); } },
+    onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && { label: isHi ? '⚡ डुप्लीकेट मर्ज करें' : '⚡ Auto-Merge Dups', onClick: onAutoMergeDuplicates },
+    inactiveCount > 0 && { label: onlyInactive ? (isHi ? '✓ सक्रिय दिखाएँ' : '✓ Show Active') : (isHi ? `⏸️ निष्क्रिय (${inactiveCount})` : `⏸️ Inactive (${inactiveCount})`), onClick: () => { setOnlyDuplicates(false); setOnlyInactive((v) => !v); } },
+  ].filter(Boolean) as ActionMenuItem[];
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-slate-200/60 p-2.5 sm:p-4 bg-white/40 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
-        <div className="relative flex-1 min-w-[145px]">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={isHi ? 'नाम, गोत्र या गाँव खोजें...' : 'Search name, gotra or village...'}
-            className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-12 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
-          />
-          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-black bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">
-            {filteredMembers.length}
-          </span>
+      <div className="shrink-0 border-b border-slate-200/60 p-2 sm:p-3.5 bg-white/40 flex items-center gap-1.5">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={isHi ? 'नाम, गोत्र, गाँव...' : 'Search...'} className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-11 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs" />
+          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">{filteredMembers.length}</span>
         </div>
-        <select
-          value={selectedVillage}
-          onChange={(e) => setSelectedVillage(e.target.value)}
-          aria-label={isHi ? 'गाँव फ़िल्टर' : 'Village filter'}
-          className="bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs font-bold text-slate-800 max-w-[130px] sm:max-w-[165px] focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate"
-        >
-          <option value="">{isHi ? '🏡 सभी गाँव' : '🏡 All Villages'}</option>
+        <select value={selectedVillage} onChange={(e) => setSelectedVillage(e.target.value)} aria-label={isHi ? 'गाँव फ़िल्टर' : 'Village filter'} className="bg-white border border-slate-200 rounded-xl px-1.5 py-2 text-[11px] font-bold text-slate-800 w-24 sm:w-36 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate shrink-0">
+          <option value="">{isHi ? '🏡 सभी गाँव' : '🏡 Villages'}</option>
           {villageOptions.map((v) => <option key={v.key} value={v.key}>{v.label} ({v.count})</option>)}
         </select>
-        {duplicateIds.size > 0 && (
-          <button
-            type="button"
-            onClick={() => { setOnlyInactive(false); setOnlyDuplicates((d) => !d); }}
-            className={`px-2 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyDuplicates ? 'bg-rose-600 text-white border-rose-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}`}
-            title={isHi ? 'डुप्लीकेट सदस्य अलग देखें' : 'Show Duplicate Members'}
-          >
-            <span>🔁 {duplicateIds.size}</span>
-            <span className="hidden sm:inline">{isHi ? 'डुप्लीकेट' : 'Dups'}</span>
-          </button>
-        )}
-        {inactiveCount > 0 && (
-          <button
-            type="button"
-            onClick={() => { setOnlyDuplicates(false); setOnlyInactive((v) => !v); }}
-            className={`px-2 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0 border transition-colors ${onlyInactive ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'}`}
-            title={isHi ? 'निष्क्रिय खाते देखें' : 'Show Deactivated Members'}
-          >
-            <span>⏸️ {inactiveCount}</span>
-          </button>
-        )}
-        {onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && (
-          <button
-            type="button"
-            onClick={onAutoMergeDuplicates}
-            className="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1 shadow-2xs shrink-0"
-            title={isHi ? 'समान सदस्य की दुकानें सुरक्षित मर्ज करें' : 'Merge multi-shop duplicate profiles safely'}
-          >
-            <span>⚡ {isHi ? 'मर्ज' : 'Merge'}</span>
-          </button>
-        )}
-        {isSuperAdmin && onOpenBulkSheet && (
-          <button
-            type="button"
-            onClick={onOpenBulkSheet}
-            className="px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm shrink-0"
-            title={isHi ? 'Excel से बल्क सदस्य अपलोड करें (केवल Super Admin)' : 'Bulk Spreadsheet Manager (Super Admin Only)'}
-          >
-            <Grid3X3 className="w-4 h-4" />
-            <span className="hidden sm:inline">{isHi ? 'Bulk Excel' : 'Bulk Sheet'}</span>
-          </button>
-        )}
-        <button onClick={onAddNew} className="ios-btn-primary px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm shrink-0">
+        <button type="button" onClick={onAddNew} title={isHi ? 'नया सदस्य जोड़ें' : 'Add Member'} className="ios-btn-primary p-2 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm shrink-0">
           <UserPlus className="w-4 h-4" />
-          <span>{isHi ? 'नया सदस्य' : 'Add'}</span>
+          <span className="hidden sm:inline">{isHi ? 'नया सदस्य' : 'Add'}</span>
         </button>
+        <ActionMenu size="sm" title={isHi ? 'अन्य विकल्प' : 'More tools'} items={toolbarMenuItems} />
       </div>
 
       <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-2.5">
