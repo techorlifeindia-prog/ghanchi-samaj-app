@@ -56,11 +56,12 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const villageMenuRef = useRef<HTMLDivElement>(null);
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [onlyInactive, setOnlyInactive] = useState(false);
+  const [onlyAdmins, setOnlyAdmins] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
   useEffect(() => { try { localStorage.setItem('gsa_adm_village', selectedVillage); } catch {} }, [selectedVillage]);
-  useEffect(() => { setVisibleLimit(50); }, [searchTerm, selectedVillage, onlyDuplicates, onlyInactive]);
+  useEffect(() => { setVisibleLimit(50); }, [searchTerm, selectedVillage, onlyDuplicates, onlyInactive, onlyAdmins]);
   useEffect(() => {
     if (!villageOpen) return;
     const onDown = (e: MouseEvent) => { if (!villageMenuRef.current?.contains(e.target as Node)) setVillageOpen(false); };
@@ -83,6 +84,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   }, [membersList, language]);
 
   const inactiveCount = useMemo(() => membersList.filter((m) => m.isActive === false).length, [membersList]);
+  const adminCount = useMemo(() => membersList.filter((m) => m.appRole === 'admin').length, [membersList]);
 
   const renderActions = (m: AdminMember) => {
     const isDeactivated = m.isActive === false;
@@ -207,11 +209,13 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
     const vFiltered = selectedVillage
       ? membersList.filter((m) => (formatVillage(cleanVal(m.village), 'en') || cleanVal(m.village)).toLowerCase() === selectedVillage)
       : membersList;
-    const base = onlyInactive
-      ? vFiltered.filter((m) => m.isActive === false)
-      : onlyDuplicates
-        ? vFiltered.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
-        : vFiltered;
+    const base = onlyAdmins
+      ? vFiltered.filter((m) => m.appRole === 'admin')
+      : onlyInactive
+        ? vFiltered.filter((m) => m.isActive === false)
+        : onlyDuplicates
+          ? vFiltered.filter((m) => duplicateIds.has(m.id)).sort((a, b) => (dupSortKey.get(a.id) || '').localeCompare(dupSortKey.get(b.id) || ''))
+          : vFiltered;
     const pq = prepareBilingualQuery(searchTerm);
     if (!pq) return base;
     return base
@@ -246,9 +250,10 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
 
   const toolbarMenuItems = [
     isSuperAdmin && onOpenBulkSheet && { label: isHi ? 'Bulk Excel शीट' : 'Bulk Excel Sheet', icon: <Grid3X3 className="w-3.5 h-3.5 text-emerald-600" />, onClick: onOpenBulkSheet },
-    duplicateIds.size > 0 && { label: onlyDuplicates ? (isHi ? '✓ सभी सदस्य दिखाएँ' : '✓ Show All') : (isHi ? `🔁 डुप्लीकेट (${duplicateIds.size})` : `🔁 Duplicates (${duplicateIds.size})`), onClick: () => { setOnlyInactive(false); setOnlyDuplicates((d) => !d); } },
+    adminCount > 0 && { label: onlyAdmins ? (isHi ? '✓ सभी सदस्य दिखाएँ' : '✓ Show All') : (isHi ? `🛡️ एडमिन (${adminCount})` : `🛡️ Admins (${adminCount})`), onClick: () => { setOnlyInactive(false); setOnlyDuplicates(false); setOnlyAdmins((a) => !a); } },
+    duplicateIds.size > 0 && { label: onlyDuplicates ? (isHi ? '✓ सभी सदस्य दिखाएँ' : '✓ Show All') : (isHi ? `🔁 डुप्लीकेट (${duplicateIds.size})` : `🔁 Duplicates (${duplicateIds.size})`), onClick: () => { setOnlyInactive(false); setOnlyAdmins(false); setOnlyDuplicates((d) => !d); } },
     onlyDuplicates && duplicateIds.size > 0 && onAutoMergeDuplicates && { label: isHi ? '⚡ डुप्लीकेट मर्ज करें' : '⚡ Auto-Merge Dups', onClick: onAutoMergeDuplicates },
-    inactiveCount > 0 && { label: onlyInactive ? (isHi ? '✓ सक्रिय दिखाएँ' : '✓ Show Active') : (isHi ? `⏸️ निष्क्रिय (${inactiveCount})` : `⏸️ Inactive (${inactiveCount})`), onClick: () => { setOnlyDuplicates(false); setOnlyInactive((v) => !v); } },
+    inactiveCount > 0 && { label: onlyInactive ? (isHi ? '✓ सक्रिय दिखाएँ' : '✓ Show Active') : (isHi ? `⏸️ निष्क्रिय (${inactiveCount})` : `⏸️ Inactive (${inactiveCount})`), onClick: () => { setOnlyDuplicates(false); setOnlyAdmins(false); setOnlyInactive((v) => !v); } },
   ].filter(Boolean) as ActionMenuItem[];
 
   return (

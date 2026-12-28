@@ -1,6 +1,6 @@
 // [GSA-DIR-F-PG: Samaj Member Directory Page Orchestrator]
 import React, { useEffect, useRef } from 'react';
-import { Search, Users, Loader2, X, ChevronDown } from 'lucide-react';
+import { Search, Users, Loader2, X, ChevronDown, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
@@ -23,6 +23,9 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
     setSelectedGotra,
     selectedVillage,
     setSelectedVillage,
+    onlyAdmins,
+    toggleOnlyAdmins,
+    adminCount,
     availableGotras,
     availableVillages,
     hasActiveFilter,
@@ -48,24 +51,39 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
               <Users className="w-4.5 h-4.5" />
             </div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
-              {language === 'hi' ? 'सदस्य डायरेक्टरी' : 'Member Directory'}
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 whitespace-nowrap">
+              {language === 'hi' ? 'डायरेक्टरी' : 'Directory'}
             </h2>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-100/80 text-blue-900 border border-blue-200/80 shrink-0">
               {totalCount} {language === 'hi' ? 'सदस्य' : 'Members'}
             </span>
           </div>
 
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-[10.5px] font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-xl border border-rose-200/80 flex items-center gap-1 transition-all shrink-0"
-            >
-              <X className="w-3 h-3" />
-              {language === 'hi' ? 'हटाएँ' : 'Reset'}
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(adminCount > 0 || onlyAdmins) && (
+              <button
+                type="button"
+                onClick={toggleOnlyAdmins}
+                className={`text-[10.5px] font-black px-2 py-1 rounded-xl border flex items-center gap-1 transition-all whitespace-nowrap ${
+                  onlyAdmins ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs' : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{language === 'hi' ? `एडमिन (${adminCount})` : `Admins (${adminCount})`}</span>
+              </button>
+            )}
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                title={language === 'hi' ? 'फ़िल्टर हटाएँ' : 'Reset filters'}
+                aria-label={language === 'hi' ? 'फ़िल्टर हटाएँ' : 'Reset filters'}
+                className="text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 p-1.5 rounded-xl border border-rose-200/80 flex items-center justify-center transition-all shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

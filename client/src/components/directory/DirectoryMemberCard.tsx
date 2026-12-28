@@ -1,6 +1,6 @@
 // [GSA-DIR-F-CM-02: Samaj Directory Member Card Component]
 import React from 'react';
-import { MapPin, Briefcase, PhoneCall, Home as HomeIcon, User as UserIcon, MessageCircle, Phone, CheckCircle2, Heart } from 'lucide-react';
+import { MapPin, Briefcase, PhoneCall, Home as HomeIcon, User as UserIcon, MessageCircle, Phone, CheckCircle2, Heart, ShieldCheck } from 'lucide-react';
 import { FormattedDirectoryMember } from '../../hooks/useDirectoryMembers';
 
 interface DirectoryMemberCardProps {
@@ -48,6 +48,12 @@ export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member
             {!member.nameHasGotra && (
               <span className="inline-flex items-center text-[9px] sm:text-[10px] font-black px-2 py-0.2 sm:py-0.5 rounded-full bg-amber-100/80 text-amber-950 border border-amber-300 shadow-2xs">
                 {member.gotraDisplay}
+              </span>
+            )}
+            {member.isAdmin && (
+              <span className="inline-flex items-center gap-0.5 text-[9px] sm:text-[10px] font-black px-2 py-0.2 sm:py-0.5 rounded-full bg-amber-400/20 text-amber-950 border border-amber-400 shadow-2xs">
+                <ShieldCheck className="w-3 h-3 text-amber-700" />
+                {language === 'hi' ? 'एडमिन' : 'Admin'}
               </span>
             )}
           </div>

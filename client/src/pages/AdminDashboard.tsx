@@ -249,6 +249,8 @@ export const AdminDashboard: React.FC<{
       const data = await res.json();
       if (!res.ok || !data.success) return showToast(data.error || 'Failed to update role', 'error');
       setMembersList((prev) => prev.map((m) => (m.id === member.id ? { ...m, appRole: nextRole, role: data.data.role } : m)));
+      invalidateCommunityMembersCache();
+      window.dispatchEvent(new CustomEvent('gsa:members-updated'));
       showToast(language === 'hi' ? (isPromoting ? `🛡️ ${member.name} को एडमिन बनाया गया!` : `${member.name} का एडमिन अधिकार हटाया गया।`) : 'Role updated!', 'success');
     } catch {
       showToast(language === 'hi' ? 'भूमिका अपडेट नहीं हो सकी' : 'Role update failed', 'error');

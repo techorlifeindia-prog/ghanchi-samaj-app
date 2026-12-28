@@ -604,9 +604,11 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 db_1.db
                     .select({
                     profile: schema_1.memberProfiles,
+                    phone: schema_1.users.phoneNumber,
                     userPhone: schema_1.users.phoneNumber,
                     userKycStatus: schema_1.users.kycStatus,
                     userIsActive: schema_1.users.isActive,
+                    userRole: schema_1.users.role,
                 })
                     .from(schema_1.memberProfiles)
                     .leftJoin(schema_1.users, (0, drizzle_orm_1.eq)(schema_1.memberProfiles.userId, schema_1.users.id))
@@ -645,6 +647,7 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                     phone: r.userPhone || r.profile.phone || r.profile.guarantorPhone || null,
                     kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
                     isActive: r.userIsActive !== false,
+                    role: r.userRole || 'member',
                 };
             })
                 .filter((m) => {

@@ -629,9 +629,11 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
         db
           .select({
             profile: memberProfiles,
+            phone: users.phoneNumber,
             userPhone: users.phoneNumber,
             userKycStatus: users.kycStatus,
             userIsActive: users.isActive,
+            userRole: users.role,
           })
           .from(memberProfiles)
           .leftJoin(users, eq(memberProfiles.userId, users.id))
@@ -671,6 +673,7 @@ export class DatabaseStorage extends AdminKycStorage implements IStorage {
             phone: r.userPhone || (r.profile as any).phone || (r.profile as any).guarantorPhone || null,
             kycStatus: r.userKycStatus || (r.profile.verifiedAt ? 'verified' : 'pending'),
             isActive: r.userIsActive !== false,
+            role: r.userRole || 'member',
           };
         })
         .filter((m: any) => {

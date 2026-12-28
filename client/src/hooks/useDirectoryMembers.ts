@@ -107,6 +107,7 @@ export interface FormattedDirectoryMember {
   gotraDisplay: string;
   nameHasGotra: boolean;
   isVerified: boolean;
+  isAdmin?: boolean;
   spouseLabel?: string;
   spouseLine?: string;
   fatherLabel: string;
@@ -215,6 +216,7 @@ function formatDirectoryMember(
     gotraDisplay,
     nameHasGotra,
     isVerified: m.kycStatus === 'verified' || Boolean(m.verifiedAt),
+    isAdmin: m.role === 'admin',
     spouseLabel,
     spouseLine,
     fatherLabel,
@@ -236,6 +238,7 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
   const readPref = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
   const [selectedGotra, setSelectedGotraState] = useState(() => readPref('gsa_dir_gotra'));
   const [selectedVillage, setSelectedVillageState] = useState(() => { const v = readPref('gsa_dir_village'); return v ? utilFormatVillage(v, language) : ''; });
+  const [onlyAdmins, setOnlyAdmins] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH);
 
   useEffect(() => {
@@ -265,7 +268,9 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
 
   useEffect(() => {
     setVisibleLimit(PAGE_BATCH);
-  }, [searchTerm, selectedGotra, selectedVillage]);
+  }, [searchTerm, selectedGotra, selectedVillage, onlyAdmins]);
+
+  const adminCount = useMemo(() => members.filter((m) => m.role === 'admin').length, [members]);
 
   const { marriedIds, parentIds, spouseById } = useMemo(() => buildFamilyStatusSets(members), [members]);
 
@@ -336,7 +341,7 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
   };
 
   const filteredRaw = useMemo(() => {
-    const base = members.filter((m) => matchesGotra(m, selectedGotra) && matchesVillage(m, selectedVillage));
+    const base = members.filter((m) => (!onlyAdmins || m.role === 'admin') && matchesGotra(m, selectedGotra) && matchesVillage(m, selectedVillage));
     const pq = prepareBilingualQuery(searchTerm);
     if (!pq) return base;
 
@@ -360,17 +365,28 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
     }
     scored.sort((a, b) => b.score - a.score);
     return scored.map((item) => item.m);
-  }, [members, searchTerm, selectedGotra, selectedVillage, spouseById]);
+  }, [members, searchTerm, selectedGotra, selectedVillage, onlyAdmins, spouseById]);
 
   const formattedMembers = useMemo(
     () => filteredRaw.slice(0, visibleLimit).map((m) => formatDirectoryMember(m, language, marriedIds, parentIds, spouseById)),
     [filteredRaw, visibleLimit, language, marriedIds, parentIds, spouseById]
   );
 
+  const toggleOnlyAdmins = () => {
+    const next = !onlyAdmins;
+    if (next && !members.some((m) => m.role === 'admin' && matchesGotra(m, selectedGotra) && matchesVillage(m, selectedVillage))) {
+      setSelectedGotraState('');
+      setSelectedVillageState('');
+      setSearchTerm('');
+    }
+    setOnlyAdmins(next);
+  };
+
   const resetFilters = () => {
     setSearchTerm('');
     setSelectedGotraState('');
     setSelectedVillageState('');
+    setOnlyAdmins(false);
   };
 
   return {
@@ -385,9 +401,12 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
     setSelectedGotra,
     selectedVillage,
     setSelectedVillage,
+    onlyAdmins,
+    toggleOnlyAdmins,
+    adminCount,
     availableGotras,
     availableVillages,
-    hasActiveFilter: Boolean(searchTerm || selectedGotra || selectedVillage),
+    hasActiveFilter: Boolean(searchTerm || selectedGotra || selectedVillage || onlyAdmins),
     resetFilters,
   };
 }
