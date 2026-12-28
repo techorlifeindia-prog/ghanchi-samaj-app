@@ -261,7 +261,7 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
       <div className="shrink-0 border-b border-slate-200/60 p-2 sm:p-3.5 bg-white/40 flex items-center gap-1.5">
         <div className="relative flex-1 min-w-0">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={isHi ? 'नाम, गोत्र, गाँव...' : 'Search...'} className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-11 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs" />
+          <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={isHi ? 'नाम, गोत्र, गाँव...' : 'Search...'} className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-11 py-1.5 text-[11px] sm:text-xs placeholder:text-[10.5px] sm:placeholder:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs" />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">{filteredMembers.length}</span>
         </div>
         <div ref={villageMenuRef} className="relative shrink-0">

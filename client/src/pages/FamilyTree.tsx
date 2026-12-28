@@ -209,7 +209,7 @@ export const FamilyTree: React.FC<FamilyTreeProps> = ({ targetMember, onBackToAd
   return (
     <div className="relative min-h-[calc(100vh-140px)] pb-36 max-w-4xl mx-auto flex flex-col justify-between">
       {/* [GSA-FAM-F-PG-02: Unified Compact Control Header] */}
-      <div className="sticky top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.25rem+env(safe-area-inset-top,0px))] z-30 flex items-center justify-between py-2 px-2.5 sm:px-3 mb-2 backdrop-blur-md bg-white/90 rounded-2xl border border-slate-200/80 shadow-sm gap-2">
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.5rem+env(safe-area-inset-top,0px))] z-30 flex items-center justify-between py-2 px-2.5 sm:px-3 mb-2 backdrop-blur-md bg-white/90 rounded-2xl border border-slate-200/80 shadow-sm gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {canGoBack && (
             <button

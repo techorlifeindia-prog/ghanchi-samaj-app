@@ -94,7 +94,7 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('searchPlaceholder')}
-              className="w-full bg-white/80 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
+              className="w-full bg-white/80 border border-slate-200 rounded-xl pl-9 pr-8 py-1.5 text-[11px] sm:text-xs placeholder:text-[10.5px] sm:placeholder:text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
             />
             {searchTerm && (
               <button

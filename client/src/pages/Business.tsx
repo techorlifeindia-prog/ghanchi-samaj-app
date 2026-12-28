@@ -371,7 +371,7 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="relative col-span-2">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={isHi ? 'व्यापार, फर्म, पिता या मालिक खोजें...' : 'Search business, father or owner...'} className="w-full bg-white/85 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={isHi ? 'व्यापार, फर्म, पिता या मालिक खोजें...' : 'Search business, father or owner...'} className="w-full bg-white/85 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-[11px] sm:text-xs placeholder:text-[10.5px] sm:placeholder:text-xs text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
           <select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} className="col-span-1 bg-white/85 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 truncate">
             <option value="">{isHi ? 'सभी शहर' : 'All Cities'}</option>

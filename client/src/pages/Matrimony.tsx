@@ -312,7 +312,7 @@ export const Matrimony: React.FC = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={language === 'hi' ? 'नाम, गोत्र या शहर खोजें...' : 'Search Name, Gotra, City...'}
-              className="w-full bg-white/95 border border-slate-200 rounded-xl pl-8 pr-3 py-1 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs placeholder:text-slate-400 font-medium"
+              className="w-full bg-white/95 border border-slate-200 rounded-xl pl-8 pr-3 py-1 text-[11px] sm:text-xs placeholder:text-[10.5px] sm:placeholder:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs placeholder:text-slate-400 font-medium"
             />
           </div>
         </div>

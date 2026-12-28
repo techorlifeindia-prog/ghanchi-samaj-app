@@ -245,7 +245,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
           value={quickQuery}
           onChange={(e) => setQuickQuery(e.target.value)}
           placeholder={isHi ? 'नाम, गाँव, गोत्र या व्यापार खोजें...' : 'Search name, village, gotra or shop...'}
-          className="w-full text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 bg-transparent outline-none py-0.5"
+          className="w-full text-[11px] sm:text-xs placeholder:text-[10.5px] sm:placeholder:text-xs font-semibold text-slate-800 placeholder:text-slate-400 bg-transparent outline-none py-0.5"
         />
         {quickQuery.trim() ? (
           <div className="flex items-center gap-1 shrink-0">

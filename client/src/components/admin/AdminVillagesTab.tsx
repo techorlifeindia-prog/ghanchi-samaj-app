@@ -192,7 +192,7 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={subSection === 'villages' ? (isHi ? 'गाँव या जिला खोजें...' : 'Search village...') : (isHi ? 'गोत्र खोजें...' : 'Search gotra...')}
-              className={`${inputCls} pl-8`}
+              className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2.5 py-1.5 text-[11px] sm:text-xs placeholder:text-[10.5px] sm:placeholder:text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           {subSection === 'villages' && (
