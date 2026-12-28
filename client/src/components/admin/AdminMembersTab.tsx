@@ -1,5 +1,5 @@
 // [GSA-ADM-F-CM-03: Admin Member Management & Search Table Component]
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Search, UserPlus, CheckCircle2, AlertCircle, Edit3, Trash2, ShieldCheck, GitFork, Grid3X3, ChevronDown, PauseCircle, PlayCircle } from 'lucide-react';
 import { toBilingualConsonantSkeleton, isSameFatherSkeleton, prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
@@ -51,12 +51,21 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedVillage, setSelectedVillage] = useState('');
+  const [villageOpen, setVillageOpen] = useState(false);
+  const [villageQuery, setVillageQuery] = useState('');
+  const villageMenuRef = useRef<HTMLDivElement>(null);
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [onlyInactive, setOnlyInactive] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
 
   useEffect(() => { setVisibleLimit(50); }, [searchTerm, selectedVillage, onlyDuplicates, onlyInactive]);
+  useEffect(() => {
+    if (!villageOpen) return;
+    const onDown = (e: MouseEvent) => { if (!villageMenuRef.current?.contains(e.target as Node)) setVillageOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [villageOpen]);
 
   const villageOptions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
@@ -249,10 +258,32 @@ export const AdminMembersTab: React.FC<AdminMembersTabProps> = ({ membersList, i
           <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={isHi ? 'नाम, गोत्र, गाँव...' : 'Search...'} className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-11 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs" />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">{filteredMembers.length}</span>
         </div>
-        <select value={selectedVillage} onChange={(e) => setSelectedVillage(e.target.value)} aria-label={isHi ? 'गाँव फ़िल्टर' : 'Village filter'} className="bg-white border border-slate-200 rounded-xl px-1.5 py-2 text-[11px] font-bold text-slate-800 w-24 sm:w-36 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs truncate shrink-0">
-          <option value="">{isHi ? '🏡 सभी गाँव' : '🏡 Villages'}</option>
-          {villageOptions.map((v) => <option key={v.key} value={v.key}>{v.label} ({v.count})</option>)}
-        </select>
+        <div ref={villageMenuRef} className="relative shrink-0">
+          <button type="button" onClick={() => { setVillageOpen((v) => !v); setVillageQuery(''); }} className={`border rounded-xl px-2 py-2 text-[11px] font-bold w-24 sm:w-36 flex items-center justify-between gap-1 shadow-2xs ${selectedVillage ? 'bg-blue-50 border-blue-300 text-blue-800' : 'bg-white border-slate-200 text-slate-800'}`}>
+            <span className="truncate">🏡 {villageOptions.find((v) => v.key === selectedVillage)?.label || (isHi ? 'सभी गाँव' : 'Villages')}</span>
+            <ChevronDown className="w-3 h-3 shrink-0 opacity-60" />
+          </button>
+          {villageOpen && (() => {
+            const vq = prepareBilingualQuery(villageQuery);
+            const list = vq ? villageOptions.filter((v) => scoreBilingualFields(vq, { primary: [v.label, v.key] }) > 0) : villageOptions;
+            return (
+              <div className="absolute right-0 top-full mt-1 w-52 bg-white rounded-2xl shadow-2xl border border-slate-200 p-1.5 z-50 space-y-1">
+                <input type="text" autoFocus value={villageQuery} onChange={(e) => setVillageQuery(e.target.value)} placeholder={isHi ? '🔍 गाँव खोजें...' : '🔍 Find village...'} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <div className="max-h-56 overflow-y-auto space-y-0.5 text-xs">
+                  <button type="button" onClick={() => { setSelectedVillage(''); setVillageOpen(false); }} className={`w-full text-left px-2.5 py-1.5 rounded-xl font-bold flex justify-between ${!selectedVillage ? 'bg-blue-600 text-white' : 'hover:bg-slate-100 text-slate-800'}`}>
+                    <span>🏡 {isHi ? 'सभी गाँव' : 'All Villages'}</span><span>{membersList.length}</span>
+                  </button>
+                  {list.map((v) => (
+                    <button key={v.key} type="button" onClick={() => { setSelectedVillage(v.key); setVillageOpen(false); }} className={`w-full text-left px-2.5 py-1.5 rounded-xl font-bold flex justify-between ${selectedVillage === v.key ? 'bg-blue-600 text-white' : 'hover:bg-slate-100 text-slate-700'}`}>
+                      <span className="truncate">{v.label}</span><span className="opacity-75">{v.count}</span>
+                    </button>
+                  ))}
+                  {list.length === 0 && <p className="text-[11px] text-slate-400 text-center py-2">{isHi ? 'कोई गाँव नहीं मिला' : 'No village match'}</p>}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
         <button type="button" onClick={onAddNew} title={isHi ? 'नया सदस्य जोड़ें' : 'Add Member'} className="ios-btn-primary p-2 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm shrink-0">
           <UserPlus className="w-4 h-4" />
           <span className="hidden sm:inline">{isHi ? 'नया सदस्य' : 'Add'}</span>
