@@ -5,6 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useAuth, isAdminRole } from '../../context/AuthContext';
 import { SamajEmblem } from '../common/SamajEmblem';
 import { getMemberAvatar } from '../../utils/avatarHelper';
+import { useUnreadChatCount } from '../../utils/chatPhoneDb';
 
 interface NavbarProps {
   activeTab: string;
@@ -17,6 +18,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   // [GSA-NAV-F-CM-01: Navigation Items & Auth Identity]
   const { t, language, formatNameWithGotra } = useLanguage();
   const { user, role } = useAuth();
+  const unreadChat = useUnreadChatCount(user, role);
   const isHi = language === 'hi';
 
   const navItems = [
@@ -100,8 +102,11 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
               {navItems.map(({ id, label, icon: Icon }) => {
                 const active = activeTab === id;
                 return (
-                  <button key={id} id={`nav-desktop-${id}`} data-nav={id} onClick={() => setActiveTab(id)} className={`flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${active ? 'ios-btn-primary shadow-md scale-105' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+                  <button key={id} id={`nav-desktop-${id}`} data-nav={id} onClick={() => setActiveTab(id)} className={`relative flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${active ? 'ios-btn-primary shadow-md scale-105' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
                     <Icon className={`w-4 h-4 ${active ? 'text-white' : 'text-slate-500'}`} />{label}
+                    {id === 'directory' && unreadChat > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9.5px] font-black">{unreadChat}</span>
+                    )}
                   </button>
                 );
               })}
@@ -125,12 +130,17 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                   id={`nav-mobile-${id}`}
                   data-nav={id}
                   onClick={() => setActiveTab(id)}
-                  className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-[18px] transition-all active:scale-95 ${
+                  className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-[18px] transition-all active:scale-95 ${
                     active
                       ? 'bg-gradient-to-b from-blue-500 to-blue-600 text-white font-extrabold shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
                   }`}
                 >
+                  {id === 'directory' && unreadChat > 0 && (
+                    <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center border border-white">
+                      {unreadChat > 9 ? '9+' : unreadChat}
+                    </span>
+                  )}
                   <Icon
                     strokeWidth={active ? 2.4 : 2}
                     className={`w-[19px] h-[19px] ${active ? 'text-white' : id === 'matrimony' ? 'text-rose-500' : 'text-slate-600'}`}

@@ -1,7 +1,7 @@
 "use strict";
 // [GSA-SHR-B-SCH-01: Drizzle ORM Database Schema]
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.memberBusinesses = exports.gotras = exports.villages = exports.pattis = exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
+exports.chatRelay = exports.memberBusinesses = exports.gotras = exports.villages = exports.pattis = exports.announcements = exports.verificationVouches = exports.kycVerifications = exports.matrimonialProfiles = exports.familyRelations = exports.families = exports.memberProfiles = exports.users = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 exports.users = (0, pg_core_1.pgTable)('users', {
     id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
@@ -147,5 +147,16 @@ exports.memberBusinesses = (0, pg_core_1.pgTable)('member_businesses', {
     address: (0, pg_core_1.text)('address').default('').notNull(),
     phone: (0, pg_core_1.varchar)('phone', { length: 20 }).default('').notNull(),
     partnerIds: (0, pg_core_1.text)('partner_ids').default('').notNull(),
+    createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
+});
+// [GSA-CHT-B-DB: Ephemeral Delivery Relay (Auto-Deleted After Phone ACK / 14d TTL)]
+exports.chatRelay = (0, pg_core_1.pgTable)('chat_relay', {
+    id: (0, pg_core_1.uuid)('id').defaultRandom().primaryKey(),
+    senderId: (0, pg_core_1.varchar)('sender_id', { length: 64 }).notNull(),
+    senderName: (0, pg_core_1.varchar)('sender_name', { length: 120 }).notNull(),
+    senderAvatar: (0, pg_core_1.varchar)('sender_avatar', { length: 200 }).default('').notNull(),
+    receiverId: (0, pg_core_1.varchar)('receiver_id', { length: 64 }).notNull(),
+    body: (0, pg_core_1.text)('body').notNull(),
+    clientMsgId: (0, pg_core_1.varchar)('client_msg_id', { length: 64 }).notNull(),
     createdAt: (0, pg_core_1.timestamp)('created_at').defaultNow().notNull(),
 });

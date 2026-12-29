@@ -3,6 +3,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { locationStorage } from "./locationStorage";
+import { chatRelayStorage, resolveChatIdentity } from "./chatRelayStorage";
 import { assertCanMutateFamilyTargets, processAiChat, executeAiAction, resolveActorFamilyScope } from "./aiAssistantService";
 import { issueRealOtp, verifyRealOtp } from "./otpService";
 import { PRIVACY_POLICY_HTML, DELETE_ACCOUNT_HTML, CHILD_SAFETY_HTML } from "./legalPages";
@@ -712,6 +713,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ success: false, error: "केवल Super Admin ही गोत्र हटा सकता है।" });
       }
       res.json({ success: await locationStorage.deleteGotra(req.params.id) });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Phone-First Chat Relay (Delivery -> Immediate Delete)
+  app.get("/api/chat/inbox", async (req, res) => {
+    try {
+      const identity = await resolveChatIdentity(actorFromReq(req));
+      if (!identity) return res.status(401).json({ success: false, error: "चैट के लिए कृपया लॉगिन करें।" });
+      const rows = await chatRelayStorage.pullInbox(identity.chatId);
+      res.json({ success: true, myChatId: identity.chatId, data: rows });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/chat/send", async (req, res) => {
+    try {
+      const identity = await resolveChatIdentity(actorFromReq(req));
+      if (!identity) return res.status(401).json({ success: false, error: "संदेश भेजने के लिए कृपया लॉगिन करें।" });
+      const { receiverId, body, clientMsgId } = req.body || {};
+      const row = await chatRelayStorage.enqueueMessage({
+        senderId: identity.chatId,
+        senderName: identity.senderName,
+        senderAvatar: identity.senderAvatar,
+        receiverId: String(receiverId || ""),
+        body: String(body || ""),
+        clientMsgId: String(clientMsgId || ""),
+      });
+      res.json({ success: true, myChatId: identity.chatId, data: row });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post("/api/chat/ack", async (req, res) => {
+    try {
+      const identity = await resolveChatIdentity(actorFromReq(req));
+      if (!identity) return res.status(401).json({ success: false, error: "Unauthorized" });
+      const deleted = await chatRelayStorage.ackDelivered(identity.chatId, req.body?.ids || []);
+      res.json({ success: true, deleted });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

@@ -9,6 +9,7 @@ import {
   DISTRICT_OPTIONS, MasterGotra, MasterPatti, MasterVillage, fetchMasterLocations, formatDistrict, formatGotra, formatVillage,
 } from '../../data/locationGotraData';
 import { AdminMember } from '../../pages/AdminDashboard';
+import { prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 
 interface AdminVillagesTabProps {
   isSuperAdmin: boolean;
@@ -131,6 +132,26 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
       ]}
     />
   );
+
+  const findSimilar = <T extends { id: string; nameHi: string; nameEn: string }>(rows: T[], form: { id?: string; nameHi: string; nameEn: string } | null): T[] => {
+    const queries = [form?.nameHi, form?.nameEn].map((s) => (s || '').trim()).filter((s) => s.length >= 2).map((s) => prepareBilingualQuery(s)).filter(Boolean);
+    if (!form || queries.length === 0) return [];
+    return rows.filter((r) => r.id !== form.id && queries.some((pq) => pq && scoreBilingualFields(pq, { primary: [r.nameHi, r.nameEn] }) > 0)).slice(0, 5);
+  };
+
+  const renderSimilarBox = <T extends { id: string; nameHi: string; nameEn: string; district?: string }>(matches: T[], spanCls: string, onPick: (item: T) => void) =>
+    matches.length > 0 ? (
+      <div className={`${spanCls} px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold text-amber-900`}>
+        <span>⚠️ {isHi ? 'मिलते-जुलते नाम पहले से दर्ज हैं:' : 'Similar entries already exist:'}</span>
+        {matches.map((m) => (
+          <button key={m.id} type="button" onClick={() => onPick(m)} className="px-2 py-0.5 rounded-full bg-white hover:bg-amber-100 border border-amber-300 text-slate-900 inline-flex items-center gap-1 shadow-2xs">
+            <span>{isHi ? `${m.nameHi}${m.nameEn && m.nameEn !== m.nameHi ? ` (${m.nameEn})` : ''}` : m.nameEn}</span>
+            {m.district && <span className="text-[9.5px] text-slate-500">• {formatDistrict(m.district, language)}</span>}
+            <Edit2 className="w-2.5 h-2.5 text-blue-600" />
+          </button>
+        ))}
+      </div>
+    ) : null;
   const visibleGotras = gotras.filter((g) => {
     const q = search.trim().toLowerCase();
     return !q || g.nameHi.includes(search.trim()) || g.nameEn.toLowerCase().includes(q);
@@ -239,13 +260,14 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
               <button type="submit" className="flex-1 bg-slate-900 text-white rounded-xl text-xs font-extrabold py-1.5">{isHi ? 'सेव करें' : 'Save'}</button>
               <button type="button" onClick={() => setPattiForm(null)} className="px-2.5 bg-white border border-slate-200 rounded-xl text-slate-600"><X className="w-4 h-4" /></button>
             </div>
+            {renderSimilarBox(findSimilar(pattis, pattiForm), 'sm:col-span-4', (p) => setPattiForm({ id: p.id, nameHi: p.nameHi, nameEn: p.nameEn, district: p.district }))}
           </form>
         )}
 
         {villageForm && (
           <form onSubmit={(e) => saveEntity(e, 'villages', villageForm, () => setVillageForm(null), 'गाँव')} className="p-2.5 rounded-2xl bg-blue-50/80 border border-blue-200 grid grid-cols-1 sm:grid-cols-5 gap-2">
             <input value={villageForm.nameHi} onChange={(e) => setVillageForm({ ...villageForm, nameHi: e.target.value })} placeholder={isHi ? 'गाँव नाम (हिंदी)*' : 'Village (Hi)*'} className={inputCls} required />
-            <input value={villageForm.nameEn} onChange={(e) => setVillageForm({ ...villageForm, nameEn: e.target.value })} placeholder={isHi ? 'English Name (जैसे Akoli)' : 'English Name'} className={inputCls} />
+            <input value={villageForm.nameEn} onChange={(e) => setVillageForm({ ...villageForm, nameEn: e.target.value })} placeholder={isHi ? 'अंग्रेज़ी नाम (वैकल्पिक, जैसे Akoli)' : 'English Name'} className={inputCls} />
             <select value={villageForm.pattiId} onChange={(e) => setVillageForm({ ...villageForm, pattiId: e.target.value })} className={inputCls}>
               <option value="">{isHi ? '-- पट्टी चुनें (वैकल्पिक) --' : '-- Select Patti --'}</option>
               {pattis.map((p) => <option key={p.id} value={p.id}>{isHi ? p.nameHi : p.nameEn}</option>)}
@@ -257,6 +279,7 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
               <button type="submit" className="flex-1 bg-blue-600 text-white rounded-xl text-xs font-extrabold py-1.5">{isHi ? 'सेव करें' : 'Save'}</button>
               <button type="button" onClick={() => setVillageForm(null)} className="px-2.5 bg-white border border-slate-200 rounded-xl text-slate-600"><X className="w-4 h-4" /></button>
             </div>
+            {renderSimilarBox(findSimilar(villages, villageForm), 'sm:col-span-5', (v) => setVillageForm({ id: v.id, nameHi: v.nameHi, nameEn: v.nameEn, district: v.district, pattiId: v.pattiId || '' }))}
           </form>
         )}
 
@@ -293,11 +316,12 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
         {gotraForm && (
           <form onSubmit={(e) => saveEntity(e, 'gotras', gotraForm, () => setGotraForm(null), 'गोत्र')} className="p-2.5 rounded-2xl bg-purple-50/90 border border-purple-200 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input value={gotraForm.nameHi} onChange={(e) => setGotraForm({ ...gotraForm, nameHi: e.target.value })} placeholder={isHi ? 'गोत्र नाम (हिंदी)*' : 'Gotra (Hi)*'} className={inputCls} required />
-            <input value={gotraForm.nameEn} onChange={(e) => setGotraForm({ ...gotraForm, nameEn: e.target.value })} placeholder={isHi ? 'English Name (जैसे Rathore)' : 'English Name'} className={inputCls} />
+            <input value={gotraForm.nameEn} onChange={(e) => setGotraForm({ ...gotraForm, nameEn: e.target.value })} placeholder={isHi ? 'अंग्रेज़ी नाम (वैकल्पिक, जैसे Rathore)' : 'English Name'} className={inputCls} />
             <div className="flex gap-1.5">
               <button type="submit" className="flex-1 bg-purple-700 text-white rounded-xl text-xs font-extrabold py-1.5">{isHi ? 'सेव करें' : 'Save'}</button>
               <button type="button" onClick={() => setGotraForm(null)} className="px-2.5 bg-white border border-slate-200 rounded-xl text-slate-600"><X className="w-4 h-4" /></button>
             </div>
+            {renderSimilarBox(findSimilar(gotras, gotraForm), 'sm:col-span-3', (g) => setGotraForm({ id: g.id, nameHi: g.nameHi, nameEn: g.nameEn }))}
           </form>
         )}
 

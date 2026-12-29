@@ -85,6 +85,13 @@
       "when": 1798477398249,
       "tag": "0011_strange_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1798511451517,
+      "tag": "0012_minor_clea",
+      "breakpoints": true
     }
   ]
 }

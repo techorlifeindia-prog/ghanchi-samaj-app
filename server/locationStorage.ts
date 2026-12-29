@@ -1,5 +1,6 @@
 // [GSA-LOC-B-STR: Patti / Para & Master Village Storage Service]
 import { asc, eq, inArray } from 'drizzle-orm';
+import { toBilingualConsonantSkeleton } from '../shared/types';
 import { db } from './db';
 import { memberProfiles, pattis, villages, gotras } from '../shared/schema';
 
@@ -45,6 +46,23 @@ const cleanNames = (body: any) => {
   return { nameHi: hi, nameEn: en, district };
 };
 
+const assertUniqueMasterName = (
+  rows: Array<{ id: string; nameHi: string; nameEn: string; district?: string }>,
+  names: { nameHi: string; nameEn: string; district?: string },
+  labelHi: string,
+  excludeId?: string,
+  checkDistrict = false
+) => {
+  const keys = new Set([names.nameHi, names.nameEn].map((s) => toBilingualConsonantSkeleton(s)).filter(Boolean));
+  const normDist = (names.district || '').trim().toLowerCase();
+  const dup = rows.find((r) => {
+    if (excludeId && r.id === excludeId) return false;
+    if (checkDistrict && (r.district || '').trim().toLowerCase() !== normDist) return false;
+    return [r.nameHi, r.nameEn].some((v) => keys.has(toBilingualConsonantSkeleton(v)));
+  });
+  if (dup) throw new Error(`"${dup.nameHi} (${dup.nameEn})" ${labelHi} सूची में पहले से दर्ज है।`);
+};
+
 export const locationStorage = {
   // [GSA-LOC-B-STR-01: Read & Initial Master Seed (Villages + Gotras)]
   async getAllLocations() {
@@ -64,13 +82,17 @@ export const locationStorage = {
 
   // [GSA-LOC-B-STR-02: Patti / Para CRUD]
   async createPatti(body: any) {
-    const [row] = await db.insert(pattis).values(cleanNames(body)).returning();
+    const names = cleanNames(body);
+    assertUniqueMasterName(await db.select().from(pattis), names, 'पट्टी', undefined, true);
+    const [row] = await db.insert(pattis).values(names).returning();
     return row;
   },
 
   async updatePatti(id: string, body: any) {
     if (!UUID_RE.test(id)) throw new Error('Invalid patti id');
-    const [row] = await db.update(pattis).set(cleanNames(body)).where(eq(pattis.id, id)).returning();
+    const names = cleanNames(body);
+    assertUniqueMasterName(await db.select().from(pattis), names, 'पट्टी', id, true);
+    const [row] = await db.update(pattis).set(names).where(eq(pattis.id, id)).returning();
     return row;
   },
 
@@ -83,6 +105,7 @@ export const locationStorage = {
   // [GSA-LOC-B-STR-03: Village CRUD & Member Rename Sync]
   async createVillage(body: any) {
     const names = cleanNames(body);
+    assertUniqueMasterName(await db.select().from(villages), names, 'गाँव', undefined, true);
     const pattiId = body?.pattiId && UUID_RE.test(body.pattiId) ? body.pattiId : null;
     const [row] = await db.insert(villages).values({ ...names, pattiId }).returning();
     return row;
@@ -90,9 +113,11 @@ export const locationStorage = {
 
   async updateVillage(id: string, body: any) {
     if (!UUID_RE.test(id)) throw new Error('Invalid village id');
-    const [prev] = await db.select().from(villages).where(eq(villages.id, id));
+    const allVillages = await db.select().from(villages);
+    const prev = allVillages.find((v) => v.id === id);
     if (!prev) return null;
     const names = cleanNames(body);
+    assertUniqueMasterName(allVillages, names, 'गाँव', id, true);
     const pattiId = body?.pattiId && UUID_RE.test(body.pattiId) ? body.pattiId : null;
     const [row] = await db.update(villages).set({ ...names, pattiId }).where(eq(villages.id, id)).returning();
 
@@ -117,15 +142,18 @@ export const locationStorage = {
   // [GSA-LOC-B-STR-04: Gotra CRUD & Member Rename Sync]
   async createGotra(body: any) {
     const { nameHi, nameEn } = cleanNames(body);
+    assertUniqueMasterName(await db.select().from(gotras), { nameHi, nameEn }, 'गोत्र');
     const [row] = await db.insert(gotras).values({ nameHi, nameEn }).returning();
     return row;
   },
 
   async updateGotra(id: string, body: any) {
     if (!UUID_RE.test(id)) throw new Error('Invalid gotra id');
-    const [prev] = await db.select().from(gotras).where(eq(gotras.id, id));
+    const allGotras = await db.select().from(gotras);
+    const prev = allGotras.find((g) => g.id === id);
     if (!prev) return null;
     const { nameHi, nameEn } = cleanNames(body);
+    assertUniqueMasterName(allGotras, { nameHi, nameEn }, 'गोत्र', id);
     const [row] = await db.update(gotras).set({ nameHi, nameEn }).where(eq(gotras.id, id)).returning();
 
     const oldVariants = Array.from(new Set([prev.nameEn, prev.nameHi].filter(Boolean)));

@@ -1,5 +1,5 @@
 // [GSA-NAV-F-FAB] - Floating Smart Sarthi AI Assistant Button & Shared Meta-Ribbon Orb
-import React, { useId } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const SarthiOrb: React.FC<{ size?: number; className?: string; spin?: boolean }> = ({ size = 42, className = '', spin = true }) => {
@@ -40,6 +40,13 @@ export const SarthiOrb: React.FC<{ size?: number; className?: string; spin?: boo
 
 export const FloatingAIBot: React.FC<{ onClick: () => void }> = ({ onClick }) => {
   const { language } = useLanguage();
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const onVis = (e: Event) => setVisible((e as CustomEvent<boolean>).detail !== false);
+    window.addEventListener('gsa:fab-visible', onVis);
+    return () => window.removeEventListener('gsa:fab-visible', onVis);
+  }, []);
+  if (!visible) return null;
   return (
     <div className="fixed bottom-[calc(86px+env(safe-area-inset-bottom,0px))] right-3.5 sm:bottom-[calc(94px+env(safe-area-inset-bottom,0px))] sm:right-6 lg:bottom-8 lg:right-8 z-40 select-none">
       <button

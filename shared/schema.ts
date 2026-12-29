@@ -160,3 +160,15 @@ export const memberBusinesses = pgTable('member_businesses', {
   partnerIds: text('partner_ids').default('').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+// [GSA-CHT-B-DB: Ephemeral Delivery Relay (Auto-Deleted After Phone ACK / 14d TTL)]
+export const chatRelay = pgTable('chat_relay', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  senderId: varchar('sender_id', { length: 64 }).notNull(),
+  senderName: varchar('sender_name', { length: 120 }).notNull(),
+  senderAvatar: varchar('sender_avatar', { length: 200 }).default('').notNull(),
+  receiverId: varchar('receiver_id', { length: 64 }).notNull(),
+  body: text('body').notNull(),
+  clientMsgId: varchar('client_msg_id', { length: 64 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});

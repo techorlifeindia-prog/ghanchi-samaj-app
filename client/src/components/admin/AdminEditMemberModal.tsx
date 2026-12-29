@@ -1,13 +1,14 @@
 // [GSA-ADM-F-CM-04: Admin 100% Complete Member Edit & Create Modal Component]
-import React, { useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Save, Camera, BookUser } from 'lucide-react';
+import { prepareBilingualQuery, scoreBilingualFields, stripGotraFromName } from '@shared/types';
 import { pickPhoneContact, isContactPickerSupported } from '../../lib/contactPicker';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { AdminMember } from '../../pages/AdminDashboard';
-import { GOTRA_OPTIONS, toCanonicalGotra, capitalizeWords, isSameSamajMember } from '../../data/locationGotraData';
+import { GOTRA_OPTIONS, toCanonicalGotra, capitalizeWords, isSameSamajMember, formatGotra, formatVillage } from '../../data/locationGotraData';
 import { LocationDatalists, VillageInput } from '../common/LocationDatalists';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { getMemberAvatar } from '../../utils/avatarHelper';
@@ -28,13 +29,56 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
   const { confirmAction } = useConfirm();
   const { showToast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [focusedField, setFocusedField] = useState<'name' | 'guardian' | null>(null);
   const isHi = language === 'hi';
 
-  if (!member) return null;
+  const cleanInputLive = (val: string) => val.replace(/[,;|]+/g, '').replace(/\s{2,}/g, ' ');
+  const cleanPhone = (member?.phone || '').replace(/\D/g, '').slice(-10);
 
-  const duplicateMatch = member.id === 'new' && (member.name.trim().length >= 3 || (member.phone || '').replace(/\D/g, '').length >= 10)
-    ? existingMembers.find((m) => m.id !== member.id && isSameSamajMember(m, member))
-    : undefined;
+  const { phoneMatch, duplicateMatch, similarMatches, fatherMatches } = useMemo(() => {
+    if (!member) return { phoneMatch: undefined, duplicateMatch: undefined, similarMatches: [] as AdminMember[], fatherMatches: [] as AdminMember[] };
+    const pMatch = cleanPhone.length === 10
+      ? existingMembers.find((m) => m.id !== member.id && (m.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone)
+      : undefined;
+    const isNew = member.id === 'new';
+    const dMatch = isNew && (member.name.trim().length >= 3 || cleanPhone.length === 10)
+      ? existingMembers.find((m) => m.id !== member.id && isSameSamajMember(m, member))
+      : undefined;
+    const pq = isNew && member.name.trim().length >= 2 ? prepareBilingualQuery(member.name.trim()) : null;
+    const fq = (member.guardianName || '').trim().replace(/^(s\/o|d\/o|w\/o)\s+/i, '').length >= 2
+      ? prepareBilingualQuery((member.guardianName || '').trim().replace(/^(s\/o|d\/o|w\/o)\s+/i, ''))
+      : null;
+    const vq = isNew && (member.village || '').trim().length >= 2 ? prepareBilingualQuery(member.village!.trim()) : null;
+    const sList = pq
+      ? existingMembers
+          .filter((m) => m.id !== member.id && m.id !== pMatch?.id)
+          .map((m) => {
+            const nameScore = scoreBilingualFields(pq, { primary: [m.name] });
+            if (nameScore === 0) return { m, score: 0 };
+            const fBonus = fq && m.guardianName ? scoreBilingualFields(fq, { secondary: [m.guardianName] }) : 0;
+            const vBonus = vq && m.village ? scoreBilingualFields(vq, { meta: [m.village, formatVillage(m.village, 'hi')] }) : 0;
+            return { m, score: nameScore * 10 + fBonus * 3 + vBonus * 2 };
+          })
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 5)
+          .map((x) => x.m)
+      : [];
+    const seenF = new Set<string>();
+    const fList = fq
+      ? existingMembers
+          .filter((m) => m.id !== member.id)
+          .map((m) => ({ m, score: scoreBilingualFields(fq, { primary: [m.name] }) }))
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .map((x) => x.m)
+          .filter((m) => { const k = m.name.trim().toLowerCase(); return k && !seenF.has(k) && Boolean(seenF.add(k)); })
+          .slice(0, 5)
+      : [];
+    return { phoneMatch: pMatch, duplicateMatch: dMatch, similarMatches: sList, fatherMatches: fList };
+  }, [member, existingMembers, cleanPhone]);
+
+  if (!member) return null;
 
   const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -50,17 +94,29 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
 
   const handleConfirmSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const conflict = phoneMatch || duplicateMatch;
     const ok = await confirmAction({
-      variant: 'save',
-      title: isHi ? 'एडमिन रिकॉर्ड सुरक्षित करें?' : 'Save Member Record?',
-      message: isHi ? `क्या आप "${member.name}" का पूरा विवरण डेटाबेस में सुरक्षित करना चाहते हैं?` : `Save all details for "${member.name}"?`,
-      confirmText: isHi ? 'हाँ, सुरक्षित करें' : 'Yes, Save',
+      variant: conflict ? 'delete' : 'save',
+      title: conflict
+        ? (isHi ? '⚠️ डुप्लीकेट रिकॉर्ड चेतावनी!' : '⚠️ Possible Duplicate Record!')
+        : (isHi ? 'एडमिन रिकॉर्ड सुरक्षित करें?' : 'Save Member Record?'),
+      message: conflict
+        ? (isHi
+            ? `"${conflict.name}"${phoneMatch ? ` (मोबाइल: ${cleanPhone})` : ''} पहले से डेटाबेस में मौजूद हैं। क्या आप वाकई फिर भी इसे सहेजना चाहते हैं?`
+            : `"${conflict.name}"${phoneMatch ? ` (Phone: ${cleanPhone})` : ''} already exists in database. Save anyway?`)
+        : (isHi ? `क्या आप "${member.name}" का पूरा विवरण डेटाबेस में सुरक्षित करना चाहते हैं?` : `Save all details for "${member.name}"?`),
+      confirmText: conflict ? (isHi ? 'हाँ, फिर भी सहेजें' : 'Save Anyway') : (isHi ? 'हाँ, सुरक्षित करें' : 'Yes, Save'),
     });
     if (ok) onSave(e);
   };
 
-  const renderInput = (label: string, value: string, onUpdate: (v: string) => void, opts?: { type?: string; list?: string; placeholder?: string; required?: boolean; cap?: boolean; span2?: boolean }) => (
-    <div key={label} className={`ios-field-group ${opts?.span2 ? 'sm:col-span-2' : ''}`}>
+  const renderInput = (
+    label: string,
+    value: string,
+    onUpdate: (v: string) => void,
+    opts?: { type?: string; list?: string; placeholder?: string; required?: boolean; cap?: boolean; span2?: boolean; onFocus?: () => void; onBlur?: () => void; dropdown?: React.ReactNode }
+  ) => (
+    <div key={label} className={`ios-field-group relative ${opts?.span2 ? 'sm:col-span-2' : ''}`}>
       <label className="ios-field-label">{label}</label>
       <input
         type={opts?.type || 'text'}
@@ -68,10 +124,13 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
         autoCapitalize={opts?.cap ? 'words' : undefined}
         value={value}
         onChange={(e) => onUpdate(opts?.cap ? capitalizeWords(e.target.value) : e.target.value)}
+        onFocus={opts?.onFocus}
+        onBlur={opts?.onBlur}
         placeholder={opts?.placeholder}
         className="ios-field-input"
         required={opts?.required}
       />
+      {opts?.dropdown}
     </div>
   );
 
@@ -89,21 +148,26 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
           <div className="flex-1 overflow-y-auto p-4 sm:px-6 space-y-3 text-xs font-medium text-slate-700">
             <LocationDatalists prefix="admin" language={language} />
 
-            {duplicateMatch && (
-              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-2.5 flex items-center justify-between gap-2 text-amber-950">
-                <div className="min-w-0">
-                  <div className="font-extrabold text-[11.5px]">⚠️ {isHi ? 'यह सदस्य पहले से दर्ज हैं!' : 'Possible duplicate found!'}</div>
-                  <div className="text-[11px] font-semibold text-amber-900 truncate">
-                    {duplicateMatch.name} {duplicateMatch.guardianName ? `(${duplicateMatch.guardianName})` : ''} {duplicateMatch.village ? `• ${duplicateMatch.village}` : ''}
+            {(duplicateMatch || phoneMatch) && (() => {
+              const hit = phoneMatch || duplicateMatch!;
+              return (
+                <div className="bg-rose-50 border border-rose-300 rounded-2xl p-2.5 flex items-center justify-between gap-2 text-rose-950">
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-[11.5px]">
+                      ⚠️ {phoneMatch ? (isHi ? `मोबाइल ${cleanPhone} पहले से किसी अन्य सदस्य पर दर्ज है!` : `Phone ${cleanPhone} already registered!`) : (isHi ? 'यह सदस्य पहले से दर्ज हैं!' : 'Possible duplicate found!')}
+                    </div>
+                    <div className="text-[11px] font-semibold text-rose-900 truncate">
+                      {hit.name} {hit.guardianName ? `(${hit.guardianName})` : ''} {hit.village ? `• ${formatVillage(hit.village, language)}` : ''} {hit.gotra ? `• ${formatGotra(hit.gotra, language)}` : ''}
+                    </div>
                   </div>
+                  {onSelectExisting && (
+                    <button type="button" onClick={() => onSelectExisting(hit)} className="bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-black px-2.5 py-1.5 rounded-xl shrink-0">
+                      {isHi ? 'इसी को खोलें' : 'Open Existing'}
+                    </button>
+                  )}
                 </div>
-                {onSelectExisting && (
-                  <button type="button" onClick={() => onSelectExisting(duplicateMatch)} className="bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-black px-2.5 py-1.5 rounded-xl shrink-0">
-                    {isHi ? 'इसी को एडिट करें' : 'Edit Existing'}
-                  </button>
-                )}
-              </div>
-            )}
+              );
+            })()}
 
             {/* Photo Bar */}
             <div className="flex items-center gap-3 bg-amber-50/60 p-2.5 rounded-2xl border border-amber-200/70">
@@ -121,8 +185,58 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {renderInput(isHi ? 'पूरा नाम *' : 'Full Name *', member.name, (v) => onChange({ ...member, name: v }), { cap: true, required: true })}
-              {renderInput(isHi ? 'पिता / पति का नाम' : 'Father / Spouse Name', member.guardianName || '', (v) => onChange({ ...member, guardianName: v }), { cap: true })}
+              {renderInput(isHi ? 'पूरा नाम *' : 'Full Name *', member.name, (v) => onChange({ ...member, name: cleanInputLive(v) }), {
+                cap: true,
+                required: true,
+                onFocus: () => setFocusedField('name'),
+                onBlur: () => { setFocusedField((f) => (f === 'name' ? null : f)); onChange({ ...member, name: cleanInputLive(member.name).trim() }); },
+                dropdown: focusedField === 'name' && similarMatches.length > 0 && (
+                  <div onMouseDown={(e) => e.preventDefault()} className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-amber-300 rounded-2xl shadow-xl p-1.5 space-y-1">
+                    <div className="px-1.5 text-[10px] font-extrabold text-amber-800">🔍 {isHi ? 'पहले से दर्ज मिलते-जुलते नाम (डुप्लीकेट से बचें):' : 'Existing matching names:'}</div>
+                    {similarMatches.map((m) => {
+                      const cleanMName = stripGotraFromName(m.name, [m.gotra, member.gotra]);
+                      return (
+                        <div key={m.id} className="px-2 py-1 rounded-xl hover:bg-amber-50/70 flex items-center justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-extrabold text-slate-900 truncate">{m.name}</p>
+                            <p className="text-[9.5px] font-semibold text-slate-500 truncate">{[m.guardianName, m.village && formatVillage(m.village, language), m.phone].filter(Boolean).join(' • ')}</p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button type="button" onClick={() => { onChange({ ...member, name: cleanMName }); setFocusedField(null); }} className="px-1.5 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[9.5px] font-extrabold">
+                              {isHi ? 'नाम लें' : 'Use Name'}
+                            </button>
+                            {onSelectExisting && (
+                              <button type="button" onClick={() => { setFocusedField(null); onSelectExisting(m); }} className="px-1.5 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[9.5px] font-black">
+                                {isHi ? 'खोलें' : 'Open'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ),
+              })}
+              {renderInput(isHi ? 'पिता / पति का नाम' : 'Father / Spouse Name', member.guardianName || '', (v) => onChange({ ...member, guardianName: cleanInputLive(v) }), {
+                cap: true,
+                onFocus: () => setFocusedField('guardian'),
+                onBlur: () => { setFocusedField((f) => (f === 'guardian' ? null : f)); onChange({ ...member, guardianName: cleanInputLive(member.guardianName || '').trim() }); },
+                dropdown: focusedField === 'guardian' && fatherMatches.length > 0 && (
+                  <div onMouseDown={(e) => e.preventDefault()} className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-blue-200 rounded-2xl shadow-xl p-1.5 space-y-0.5">
+                    <div className="px-1.5 text-[10px] font-extrabold text-blue-800">👨 {isHi ? 'डेटाबेस से सही नाम चुनें:' : 'Select standardized name:'}</div>
+                    {fatherMatches.map((m) => {
+                      const cleanF = stripGotraFromName(m.name, [m.gotra, member.gotra]);
+                      const prefixMatch = (member.guardianName || '').match(/^((?:S\/O|D\/O|W\/O)\s+)/i);
+                      return (
+                        <button key={m.id} type="button" onClick={() => { onChange({ ...member, guardianName: `${prefixMatch ? prefixMatch[1] : ''}${cleanF}` }); setFocusedField(null); }} className="w-full text-left px-2 py-1 rounded-xl hover:bg-blue-50 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-slate-900 truncate">{cleanF}</span>
+                          <span className="text-[9.5px] font-semibold text-slate-500 shrink-0">{[m.village && formatVillage(m.village, language), m.gotra && formatGotra(m.gotra, language)].filter(Boolean).join(' • ')}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ),
+              })}
 
               <div className="ios-field-group">
                 <label className="ios-field-label">{isHi ? 'लिंग (Gender)' : 'Gender'}</label>
@@ -178,6 +292,11 @@ export const AdminEditMemberModal: React.FC<AdminEditMemberModalProps> = ({ memb
                     </button>
                   )}
                 </div>
+                {phoneMatch && (
+                  <p className="text-[10.5px] font-bold text-rose-600 mt-1">
+                    ⚠️ {isHi ? `यह नंबर "${phoneMatch.name}" पर पहले से दर्ज है` : `Already registered to "${phoneMatch.name}"`}
+                  </p>
+                )}
               </div>
               {renderInput(isHi ? 'ईमेल (Email)' : 'Email Address', member.email || '', (v) => onChange({ ...member, email: v }), { type: 'email', placeholder: 'member@gmail.com' })}
 

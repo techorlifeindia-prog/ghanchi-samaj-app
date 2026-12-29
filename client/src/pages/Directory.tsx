@@ -1,15 +1,24 @@
-// [GSA-DIR-F-PG: Samaj Member Directory Page Orchestrator]
-import React, { useEffect, useRef } from 'react';
-import { Search, Users, Loader2, X, ChevronDown, ShieldCheck } from 'lucide-react';
+// [GSA-DIR-F-PG: Samaj 2-in-1 Directory & Member Chat Orchestrator]
+import React, { useEffect, useRef, useState } from 'react';
+import { Search, Users, Loader2, X, ChevronDown, ShieldCheck, MessageCircle } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useDirectoryMembers } from '../hooks/useDirectoryMembers';
 import { DirectoryMemberCard } from '../components/directory/DirectoryMemberCard';
+import { SamajChatPanel, ChatContact } from '../components/layout/SamajChatPanel';
+import { useUnreadChatCount } from '../utils/chatPhoneDb';
 
 export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch = '' }) => {
-  // [GSA-DIR-F-PG-01: Unified Directory Hook & Filter State]
+  // [GSA-DIR-F-PG-01: Unified Directory Hook, 2-in-1 Tab & Filter State]
   const { t, language } = useLanguage();
   const { user, role } = useAuth();
+  const isHi = language === 'hi';
+  const [subTab, setSubTab] = useState<'directory' | 'chat'>('directory');
+  const [chatPeer, setChatPeer] = useState<ChatContact | null>(null);
+  const unreadChat = useUnreadChatCount(user, role);
+  const [panelUnread, setPanelUnread] = useState(0);
+  const badgeCount = subTab === 'chat' ? panelUnread : unreadChat;
+  const myId = user?.memberId || user?.id || '';
   const canViewContacts = isAdminRole(role) || user?.kycStatus === 'verified';
   const {
     isLoading,
@@ -34,6 +43,11 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    window.dispatchEvent(new CustomEvent('gsa:fab-visible', { detail: subTab !== 'chat' }));
+    return () => { window.dispatchEvent(new CustomEvent('gsa:fab-visible', { detail: true })); };
+  }, [subTab]);
+
+  useEffect(() => {
     if (!hasMore || !sentinelRef.current) return;
     const io = new IntersectionObserver((entries) => {
       if (entries[0]?.isIntersecting) loadMore();
@@ -43,7 +57,39 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
   }, [hasMore, loadMore]);
 
   return (
-    <div className="space-y-3.5 sm:space-y-4 max-w-6xl mx-auto pb-24 sm:pb-8">
+    <div className="space-y-3 sm:space-y-3.5 max-w-6xl mx-auto pb-24 sm:pb-8">
+      {/* [GSA-DIR-F-PG-01.A: 2-in-1 Samaj Directory & Member Chat Switcher] */}
+      <div className="ios-glass-card p-1.5 bg-white/85">
+        <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-2xl border border-slate-200/80">
+          {[
+            { id: 'directory' as const, label: isHi ? `डायरेक्टरी (${totalCount})` : `Directory (${totalCount})`, icon: <Users className="w-4 h-4" />, badge: 0 },
+            { id: 'chat' as const, label: isHi ? 'समाज चैट' : 'Samaj Chat', icon: <MessageCircle className="w-4 h-4" />, badge: badgeCount },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id)}
+              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                subTab === tab.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              {tab.badge > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${subTab === tab.id ? 'bg-white text-blue-700' : 'bg-rose-600 text-white'}`}>
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {subTab === 'chat' ? (
+        <div className="ios-glass-card bg-slate-100/95 h-[calc(100dvh-14rem)] lg:h-[calc(100dvh-15rem)] min-h-[430px] flex flex-col overflow-hidden">
+          <SamajChatPanel initialPeer={chatPeer} onUnreadChange={setPanelUnread} />
+        </div>
+      ) : (<>
       {/* [GSA-DIR-F-PG-02: Compact Inline Search & Filter Panel] */}
       <div className="ios-glass-card p-3.5 sm:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -154,7 +200,16 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
             {formattedMembers.map((member) => (
-              <DirectoryMemberCard key={member.id} member={member} language={language} canViewContacts={canViewContacts} />
+              <DirectoryMemberCard
+                key={member.id}
+                member={member}
+                language={language}
+                canViewContacts={canViewContacts}
+                onStartChat={member.id !== myId ? (m) => {
+                  setChatPeer({ id: m.id, name: m.displayName, gotra: m.gotraDisplay, village: m.nativeLine, city: m.cityLine, avatar: m.avatarUrl, guardianName: m.fatherLine });
+                  setSubTab('chat');
+                } : undefined}
+              />
             ))}
           </div>
           {hasMore && (
@@ -171,6 +226,7 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
           )}
         </>
       )}
+      </>)}
     </div>
   );
 };
