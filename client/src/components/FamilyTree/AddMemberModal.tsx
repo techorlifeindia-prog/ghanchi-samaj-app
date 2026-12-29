@@ -248,30 +248,32 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md p-4 overflow-y-auto">
-      <div className="ios-glass-card w-full max-w-md bg-white p-5 sm:p-6 shadow-2xl rounded-3xl border border-slate-200 space-y-4 my-auto">
-        <div className="flex items-center justify-between border-b border-slate-200/60 pb-3">
-          <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2"><Users className="w-5 h-5 text-blue-600" />{t('btnAddMember')}</h3>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-5 h-5" /></button>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md sm:p-4">
+      <div className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-3xl bg-white shadow-2xl sm:border sm:border-slate-200 flex flex-col overflow-hidden">
+        <div className="shrink-0 px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] sm:pt-4 pb-2.5 border-b border-slate-200/70 bg-white space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2"><Users className="w-5 h-5 text-blue-600" />{t('btnAddMember')}</h3>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600"><X className="w-5 h-5" /></button>
+          </div>
+
+          {!isFirstMember && focusContext?.focusName && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-xs">
+              <span className="font-bold text-amber-900 truncate">
+                🎯 {isHi ? 'चुने हुए सदस्य:' : 'Selected Member:'}{' '}
+                <strong className="font-black text-slate-900">{focusContext.focusName}</strong>
+              </span>
+              {focusContext.focusGotra && focusContext.focusGotra !== 'Not Specified' && (
+                <span className="text-[10px] font-extrabold text-amber-800 bg-white/90 px-2 py-0.5 rounded-full border border-amber-200 shrink-0">
+                  {isHi
+                    ? `${formatGotra(focusContext.focusGotra, 'hi')}${focusContext.focusVillage ? ` • ${formatVillage(focusContext.focusVillage, 'hi')}` : ''}`
+                    : `${focusContext.focusGotra}${focusContext.focusVillage ? ` • ${focusContext.focusVillage}` : ''}`}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {!isFirstMember && focusContext?.focusName && (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-xs">
-            <span className="font-bold text-amber-900 truncate">
-              🎯 {isHi ? 'चुने हुए सदस्य:' : 'Selected Member:'}{' '}
-              <strong className="font-black text-slate-900">{focusContext.focusName}</strong>
-            </span>
-            {focusContext.focusGotra && focusContext.focusGotra !== 'Not Specified' && (
-              <span className="text-[10px] font-extrabold text-amber-800 bg-white/90 px-2 py-0.5 rounded-full border border-amber-200 shrink-0">
-                {isHi
-                  ? `${formatGotra(focusContext.focusGotra, 'hi')}${focusContext.focusVillage ? ` • ${formatVillage(focusContext.focusVillage, 'hi')}` : ''}`
-                  : `${focusContext.focusGotra}${focusContext.focusVillage ? ` • ${focusContext.focusVillage}` : ''}`}
-              </span>
-            )}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs font-medium text-slate-700">
+        <form id="add-member-form" onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 sm:px-5 space-y-3 text-xs font-medium text-slate-700">
           {!isFirstMember && (
             <div>
               <label className="block font-bold text-slate-900 mb-1">
@@ -370,8 +372,8 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
           ) : (
             <>
               <div>
-                <label className="block font-bold text-slate-900 mb-1">{isFirstMember ? (isHi ? 'आपका पूरा नाम (स्वयं)*' : 'Your Full Name*') : (isHi ? 'सदस्य का नाम' : 'Full Name')}</label>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? 'उदा: विक्रम घाँची...' : 'e.g. Vikram Ghanchi...'} className={inputCls} required />
+                <label className="block font-bold text-slate-900 mb-1">{isFirstMember ? (isHi ? 'आपका नाम (स्वयं)*' : 'Your Name*') : (isHi ? 'सदस्य का नाम' : 'Member Name')}</label>
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? 'उदा: विक्रम (सिर्फ़ नाम, बिना गोत्र/घाँची)...' : 'e.g. Vikram (name only, without gotra)...'} className={inputCls} required />
               </div>
               {!isFirstMember && (
                 <div className="space-y-2">
@@ -496,14 +498,14 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose,
           </div>
           </>
           )}
-
-          <div className="pt-2 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">{t('btnCancel')}</button>
-            <button type="submit" disabled={isUsingPicker && !selectedPartner} className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md flex items-center gap-1.5 disabled:opacity-50">
-              <CheckCircle2 className="w-4 h-4" />{isUsingPicker ? (isHi ? 'लिंक करके जोड़ें' : 'Link Member') : (isHi ? 'सदस्य जोड़ें' : 'Add Member')}
-            </button>
-          </div>
         </form>
+
+        <div className="shrink-0 px-4 sm:px-5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:pb-4 border-t border-slate-100 bg-slate-50/90 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100">{t('btnCancel')}</button>
+          <button type="submit" form="add-member-form" disabled={isUsingPicker && !selectedPartner} className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md flex items-center gap-1.5 disabled:opacity-50">
+            <CheckCircle2 className="w-4 h-4" />{isUsingPicker ? (isHi ? 'लिंक करके जोड़ें' : 'Link Member') : (isHi ? 'सदस्य जोड़ें' : 'Add Member')}
+          </button>
+        </div>
       </div>
     </div>,
     document.body

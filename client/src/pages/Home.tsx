@@ -257,7 +257,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
       {/* Apple Spotlight Quick Search Pill */}
       <form
         onSubmit={(e) => { e.preventDefault(); triggerSearch('directory'); }}
-        className="bg-white/90 backdrop-blur-md rounded-2xl border border-slate-200/80 px-3 py-1.5 shadow-2xs flex items-center gap-2 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all"
+        className="ios-glass-card rounded-2xl px-3 py-1.5 flex items-center gap-2 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all"
       >
         <Search className="w-4 h-4 text-slate-400 shrink-0" />
         <input
@@ -294,7 +294,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
           <div
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className="bg-white/95 backdrop-blur-xl rounded-2xl p-3 border border-slate-200/80 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] hover:shadow-md hover:border-slate-300 cursor-pointer group active:scale-[0.98] transition-all flex flex-col justify-between gap-2"
+            className="ios-glass-card rounded-2xl p-3 cursor-pointer group active:scale-[0.98] transition-all flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-1.5">
               <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${iconBox}`}>
@@ -313,7 +313,7 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, openAIBot, onQuickSear
       <SamajHistorySection />
 
       {/* Upcoming Announcements Card */}
-      <div className="bg-white/95 backdrop-blur-xl rounded-2xl p-3.5 space-y-2.5 shadow-xs border border-slate-200/80">
+      <div className="ios-glass-card rounded-2xl p-3.5 space-y-2.5">
         <div className="flex items-center justify-between border-b border-slate-100 pb-2">
           <h3 className="font-extrabold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-blue-600" /><span>{t('eventsHeader')}</span>

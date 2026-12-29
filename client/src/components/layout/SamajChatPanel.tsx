@@ -1,11 +1,13 @@
 // [GSA-CHT-F-PNL: Phone-First Member-to-Member Smart Chat Panel]
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Loader2, Lock, Search, Send, Smartphone, Trash2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Loader2, Lock, PhoneCall, Search, Send, Smartphone, Trash2 } from 'lucide-react';
 import { prepareBilingualQuery, scoreBilingualFields } from '@shared/types';
 import { useLanguage } from '../../context/LanguageContext';
-import { useAuth, getActorHeaders } from '../../context/AuthContext';
+import { useAuth, getActorHeaders, isAdminRole } from '../../context/AuthContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
+import { ActionMenu } from '../common/ActionMenu';
 import { fetchCommunityMembers } from '../../hooks/useDirectoryMembers';
 import { formatGotra, formatVillage } from '../../data/locationGotraData';
 import { getMemberAvatar } from '../../utils/avatarHelper';
@@ -26,6 +28,7 @@ export interface ChatContact {
   gotra?: string;
   village?: string;
   city?: string;
+  phone?: string;
   avatar: string;
   guardianName?: string;
   isHelpdesk?: boolean;
@@ -53,7 +56,30 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isCompact, setIsCompact] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
+  const [vpRect, setVpRect] = useState<{ top: number; height: number; kbUp: boolean } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    let maxH = window.visualViewport?.height || window.innerHeight;
+    const sync = () => {
+      setIsCompact(mq.matches);
+      const vv = window.visualViewport;
+      if (!vv) { setVpRect(null); return; }
+      if (vv.height > maxH) maxH = vv.height;
+      setVpRect({ top: Math.max(0, vv.offsetTop), height: vv.height, kbUp: maxH - vv.height > 120 });
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    window.visualViewport?.addEventListener('scroll', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+      window.visualViewport?.removeEventListener('scroll', sync);
+    };
+  }, []);
   const activePeerRef = useRef<ChatContact | null>(null);
   activePeerRef.current = activePeer;
 
@@ -97,12 +123,14 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
 
   useEffect(() => {
     fetchCommunityMembers().then((rows) => {
+      const canSeePhone = isAdminRole(role) || user?.kycStatus === 'verified';
       const mapped: ChatContact[] = rows.map((r: any) => ({
         id: r.id,
         name: r.fullName || r.name || 'Samaj Member',
         gotra: r.paternalGotra || r.gotra || '',
         village: r.nativeVillage || r.village || '',
         city: r.currentCity || r.city || '',
+        phone: canSeePhone ? (r.phone || '').replace(/\D/g, '').slice(-10) : '',
         avatar: getMemberAvatar(r.photoUrl, r.gender),
         guardianName: r.fatherName || r.guardianName || '',
       }));
@@ -116,7 +144,7 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
       };
       setContacts([helpdesk, ...mapped]);
     });
-  }, [isHi]);
+  }, [isHi, role, user?.kycStatus]);
 
   useEffect(() => {
     if (initialPeer && initialPeer.id !== ownerId) setActivePeer(initialPeer);
@@ -235,9 +263,13 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
   }
 
   if (activePeer) {
-    return (
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="px-3 py-2 bg-white/90 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+    const peerPhone = activePeer.phone || contacts.find((c) => c.id === activePeer.id)?.phone || '';
+    const threadView = (
+      <div
+        style={isCompact && vpRect ? { top: `${vpRect.top}px`, height: `${vpRect.height}px` } : undefined}
+        className={isCompact ? `fixed inset-x-0 top-0 ${vpRect ? '' : 'bottom-0'} z-[9990] bg-slate-100 flex flex-col overflow-hidden` : 'flex-1 min-h-0 flex flex-col overflow-hidden'}
+      >
+        <div className={`px-3 pb-2 bg-white/95 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0 ${isCompact ? 'pt-[max(0.65rem,env(safe-area-inset-top,0px))]' : 'pt-2'}`}>
           <div className="flex items-center gap-2 min-w-0">
             <button type="button" onClick={() => setActivePeer(null)} className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0">
               <ArrowLeft className="w-4 h-4" />
@@ -250,12 +282,17 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
               </p>
             </div>
           </div>
-          <button type="button" onClick={handleClearThread} title={isHi ? 'फ़ोन से चैट हटाएँ' : 'Clear Chat'} className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 shrink-0">
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <ActionMenu
+            size="sm"
+            title={isHi ? 'अन्य विकल्प' : 'More options'}
+            items={[
+              ...(peerPhone.length === 10 ? [{ label: isHi ? 'फ़ोन कॉल करें' : 'Voice Call', icon: <PhoneCall className="w-3.5 h-3.5 text-blue-600" />, onClick: () => { window.location.href = `tel:${peerPhone}`; } }] : []),
+              { label: isHi ? 'चैट साफ़ करें' : 'Clear Chat', icon: <Trash2 className="w-3.5 h-3.5" />, variant: 'danger' as const, onClick: handleClearThread },
+            ]}
+          />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
           <div className="text-center">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">
               <Smartphone className="w-3 h-3" /> {isHi ? 'चैट आपके फ़ोन में सेव है (डिलीवरी के बाद सर्वर से हट जाती है)' : 'Saved on your phone only (auto-deleted from server on delivery)'}
@@ -281,22 +318,22 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
           <div ref={endRef} />
         </div>
 
-        <div className="px-3 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom,0px))] bg-white/95 border-t border-slate-200/80 flex items-center gap-2 shrink-0">
+        <div className={`px-3 pt-2 bg-white/95 border-t border-slate-200/80 flex items-center gap-2 shrink-0 ${isCompact && vpRect?.kbUp ? 'pb-2' : 'pb-[max(0.65rem,env(safe-area-inset-bottom,0px))]'}`}>
           <input
             type="text"
-            autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={isHi ? 'संदेश लिखें...' : 'Write a message...'}
             className="flex-1 bg-slate-100 border border-slate-200 text-slate-900 rounded-2xl px-4 py-2.5 text-[16px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
           />
-          <button type="button" onClick={handleSend} disabled={isSending || !draft.trim()} className="ios-btn-primary p-3 rounded-2xl shadow-md disabled:opacity-50 shrink-0">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={handleSend} disabled={isSending || !draft.trim()} className="ios-btn-primary p-3 rounded-2xl shadow-md disabled:opacity-50 shrink-0">
             <Send className="w-4.5 h-4.5 text-white" />
           </button>
         </div>
       </div>
     );
+    return isCompact ? createPortal(threadView, document.body) : threadView;
   }
 
   return (

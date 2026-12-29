@@ -172,7 +172,7 @@ export function MainAppContent() {
   };
 
   return (
-    <div className={`min-h-screen bg-slate-100 text-slate-900 flex flex-col ${activeTab === 'admin' ? 'pb-2' : 'pb-20'} lg:pb-0 selection:bg-amber-400 selection:text-slate-950 font-sans`}>
+    <div className={`min-h-screen text-slate-900 flex flex-col ${activeTab === 'admin' ? 'pb-2' : 'pb-20'} lg:pb-0 selection:bg-amber-400 selection:text-slate-950 font-sans`}>
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -180,7 +180,7 @@ export function MainAppContent() {
         openLoginModal={handleOpenLoginModal}
       />
 
-      <main className={`flex-1 max-w-7xl w-full mx-auto px-1 sm:px-3 ${activeTab === 'admin' ? 'pt-[calc(0.5rem+env(safe-area-inset-top,0px))] lg:pt-2 pb-2' : 'pt-2 pb-28'} lg:pb-10`}>
+      <main className={`flex-1 max-w-7xl w-full mx-auto px-2.5 sm:px-4 ${activeTab === 'admin' ? 'pt-[calc(0.5rem+env(safe-area-inset-top,0px))] lg:pt-2 pb-2' : 'pt-2.5 pb-28'} lg:pb-10`}>
         {activeTab === 'home' && (
           <Home
             setActiveTab={setActiveTab}

@@ -1,5 +1,5 @@
 // [GSA-NAV-F-CM] - Ghanchi Samaj App Smart Header & Navigation Dock Component
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Home, Users, Heart, Briefcase, ShieldCheck, User, CheckCircle2, GitFork } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth, isAdminRole } from '../../context/AuthContext';
@@ -19,7 +19,27 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   const { t, language, formatNameWithGotra } = useLanguage();
   const { user, role } = useAuth();
   const unreadChat = useUnreadChatCount(user, role);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const isHi = language === 'hi';
+
+  useEffect(() => {
+    const isTextInput = (el: Element | null) =>
+      el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'date', 'file', 'button', 'submit', 'range', 'color'].includes(el.type));
+    let maxH = window.visualViewport?.height || window.innerHeight;
+    const sync = () => {
+      const vh = window.visualViewport?.height || window.innerHeight;
+      if (vh > maxH) maxH = vh;
+      setKeyboardOpen(isTextInput(document.activeElement) || maxH - vh > 140);
+    };
+    window.addEventListener('focusin', sync);
+    window.addEventListener('focusout', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('focusin', sync);
+      window.removeEventListener('focusout', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+    };
+  }, []);
 
   const navItems = [
     { id: 'home', label: t('navHome'), icon: Home },
@@ -35,6 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
     ? (isHi ? 'मुख्य व्यवस्थापक (Super Admin)' : 'Super Admin')
     : (user?.name?.trim() ? formatNameWithGotra(user.name, user?.gotra) : (isHi ? 'समाज बंधु' : 'Member'));
   const isVerified = isSuperAdmin || user?.kycStatus === 'verified';
+  const liquidActivePill = 'bg-gradient-to-b from-blue-500 via-blue-600 to-indigo-600 text-white font-extrabold shadow-[0_6px_18px_rgba(37,99,235,0.34),inset_0_1px_0_rgba(255,255,255,0.45)]';
 
   return (
     <>
@@ -97,12 +118,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center justify-center pb-3 border-t border-slate-200/40 pt-2.5">
-            <nav className="flex items-center gap-1 bg-white/70 p-1.5 rounded-2xl border border-slate-200/80 backdrop-blur-md shadow-sm">
+          <div className="hidden lg:flex items-center justify-center pb-3 border-t border-white/50 pt-2.5">
+            <nav className="ios-glass-dock flex items-center gap-1 p-1.5 rounded-2xl">
               {navItems.map(({ id, label, icon: Icon }) => {
                 const active = activeTab === id;
                 return (
-                  <button key={id} id={`nav-desktop-${id}`} data-nav={id} onClick={() => setActiveTab(id)} className={`relative flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${active ? 'ios-btn-primary shadow-md scale-105' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+                  <button key={id} id={`nav-desktop-${id}`} data-nav={id} onClick={() => setActiveTab(id)} className={`relative flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${active ? `${liquidActivePill} scale-105` : 'text-slate-700 hover:bg-white/60 hover:text-slate-950'}`}>
                     <Icon className={`w-4 h-4 ${active ? 'text-white' : 'text-slate-500'}`} />{label}
                     {id === 'directory' && unreadChat > 0 && (
                       <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9.5px] font-black">{unreadChat}</span>
@@ -115,13 +136,13 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
         </div>
       </header>
 
-      {/* [GSA-NAV-F-CM-03: Apple iOS Floating Glass Mobile Bottom Dock] */}
-      {activeTab !== 'admin' && (
+      {/* [GSA-NAV-F-CM-03: Apple iOS Floating Liquid Glass Mobile Bottom Dock] */}
+      {activeTab !== 'admin' && !keyboardOpen && (
         <div
           className="lg:hidden fixed left-3 right-3 z-50"
           style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
         >
-          <nav className="bg-white/88 backdrop-blur-2xl border border-white/90 shadow-[0_10px_32px_rgba(15,23,42,0.12)] rounded-[24px] p-1.5 grid grid-cols-5 gap-1 items-center">
+          <nav className="ios-glass-dock rounded-[26px] p-1.5 grid grid-cols-5 gap-1 items-center">
             {navItems.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
               return (
@@ -130,10 +151,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                   id={`nav-mobile-${id}`}
                   data-nav={id}
                   onClick={() => setActiveTab(id)}
-                  className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-[18px] transition-all active:scale-95 ${
-                    active
-                      ? 'bg-gradient-to-b from-blue-500 to-blue-600 text-white font-extrabold shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                  className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-[20px] transition-all active:scale-95 ${
+                    active ? liquidActivePill : 'text-slate-700 hover:bg-white/60 hover:text-slate-950'
                   }`}
                 >
                   {id === 'directory' && unreadChat > 0 && (

@@ -86,7 +86,7 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
       </div>
 
       {subTab === 'chat' ? (
-        <div className="ios-glass-card bg-slate-100/95 h-[calc(100dvh-14rem)] lg:h-[calc(100dvh-15rem)] min-h-[430px] flex flex-col overflow-hidden">
+        <div className="ios-glass-card bg-slate-100/95 h-[calc(100dvh-14.5rem)] lg:h-[calc(100dvh-15rem)] min-h-[240px] flex flex-col overflow-hidden">
           <SamajChatPanel initialPeer={chatPeer} onUnreadChange={setPanelUnread} />
         </div>
       ) : (<>
