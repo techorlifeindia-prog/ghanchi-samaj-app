@@ -89,6 +89,7 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
     e.preventDefault();
     if (!form?.nameHi?.trim()) return;
     const isEdit = Boolean(form.id);
+    if (isEdit && !(await confirmAction({ variant: 'save', title: isHi ? `${labelHi} अपडेट करें?` : 'Update Entry?', message: isHi ? `क्या आप "${form.nameHi.trim()}" में बदलाव सहेजना चाहते हैं?` : `Save changes to "${form.nameHi.trim()}"?`, confirmText: isHi ? 'हाँ, अपडेट करें' : 'Update' }))) return;
     const ok = await mutateLocation(
       isEdit ? `/api/admin/${kind}/${form.id}` : `/api/admin/${kind}`,
       isEdit ? 'PUT' : 'POST',
@@ -120,6 +121,16 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
   const inputCls = 'w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500';
   const districtOpts = DISTRICT_OPTIONS.en.map((en, i) => ({ en, hi: DISTRICT_OPTIONS.hi[i] || en }));
   const activePatti = pattiById.get(selectedPatti) || (pattis.length === 1 ? pattis[0] : undefined);
+  const renderCardMenu = (onEdit: () => void, onDelete?: () => void) => (
+    <ActionMenu
+      size="sm"
+      title={isHi ? 'अन्य विकल्प' : 'More actions'}
+      items={[
+        { label: isHi ? 'संपादित करें' : 'Edit', icon: <Edit2 className="w-3.5 h-3.5 text-blue-600" />, onClick: onEdit },
+        ...(isSuperAdmin && onDelete ? [{ label: isHi ? 'हटाएँ' : 'Delete', icon: <Trash2 className="w-3.5 h-3.5" />, variant: 'danger' as const, onClick: onDelete }] : []),
+      ]}
+    />
+  );
   const visibleGotras = gotras.filter((g) => {
     const q = search.trim().toLowerCase();
     return !q || g.nameHi.includes(search.trim()) || g.nameEn.toLowerCase().includes(q);
@@ -267,26 +278,10 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
                     {mCount > 0 && <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700">{mCount} {isHi ? 'सदस्य' : 'members'}</span>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setVillageForm({ id: v.id, nameHi: v.nameHi, nameEn: v.nameEn, district: v.district, pattiId: v.pattiId || '' })}
-                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-blue-700"
-                    title="Edit"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  {isSuperAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => handleDelete('villages', v.id, v.nameHi)}
-                      className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
-                      title={isHi ? 'हटाएँ (केवल Super Admin)' : 'Delete (Super Admin Only)'}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+                {renderCardMenu(
+                  () => setVillageForm({ id: v.id, nameHi: v.nameHi, nameEn: v.nameEn, district: v.district, pattiId: v.pattiId || '' }),
+                  () => handleDelete('villages', v.id, v.nameHi)
+                )}
               </div>
             );
           })}
@@ -318,16 +313,10 @@ export const AdminVillagesTab: React.FC<AdminVillagesTabProps> = ({ isSuperAdmin
                     {gCount > 0 && <span className="px-1.5 py-0.2 rounded-full bg-purple-50 text-purple-800 shrink-0">{gCount} {isHi ? 'सदस्य' : ''}</span>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button type="button" onClick={() => setGotraForm({ id: g.id, nameHi: g.nameHi, nameEn: g.nameEn })} className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-blue-700" title="Edit">
-                    <Edit2 className="w-3 h-3" />
-                  </button>
-                  {isSuperAdmin && (
-                    <button type="button" onClick={() => handleDelete('gotras', g.id, g.nameHi)} className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600" title={isHi ? 'हटाएँ (केवल Super Admin)' : 'Delete (Super Admin Only)'}>
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
+                {renderCardMenu(
+                  () => setGotraForm({ id: g.id, nameHi: g.nameHi, nameEn: g.nameEn }),
+                  () => handleDelete('gotras', g.id, g.nameHi)
+                )}
               </div>
             );
           })}

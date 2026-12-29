@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Bell, Edit2, MapPin, Trash2, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
+import { ActionMenu } from '../common/ActionMenu';
 
 export const ANNOUNCEMENT_CATEGORIES = [
   { value: 'Annual Meeting', hi: 'वार्षिक स्नेह मिलन', en: 'Annual Meeting' },
@@ -64,12 +65,14 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({ an
     setLocation(n.location || '');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     const payload = { title: title.trim(), details: details.trim(), category, location: location.trim(), eventDate };
-    if (editingId) onUpdate(editingId, payload);
-    else onCreate(payload);
+    if (editingId) {
+      if (!(await confirmAction({ variant: 'save', title: isHi ? 'सूचना अपडेट करें?' : 'Update Notice?', message: isHi ? `क्या आप "${payload.title}" में किए गए बदलाव सहेजना चाहते हैं?` : `Save changes to "${payload.title}"?`, confirmText: isHi ? 'हाँ, अपडेट करें' : 'Update' }))) return;
+      onUpdate(editingId, payload);
+    } else onCreate(payload);
     resetForm();
   };
 
@@ -173,14 +176,14 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({ an
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button onClick={() => startEdit(n)} className="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100" title={isHi ? 'संपादित करें' : 'Edit'}>
-                <Edit2 className="w-4 h-4" />
-              </button>
-              <button onClick={() => handleRemove(n)} className="p-2 rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-100" title={isHi ? 'हटाएं' : 'Delete'}>
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            <ActionMenu
+              size="sm"
+              title={isHi ? 'अन्य विकल्प' : 'More actions'}
+              items={[
+                { label: isHi ? 'संपादित करें' : 'Edit', icon: <Edit2 className="w-3.5 h-3.5 text-blue-600" />, onClick: () => startEdit(n) },
+                { label: isHi ? 'हटाएं' : 'Delete', icon: <Trash2 className="w-3.5 h-3.5" />, variant: 'danger', onClick: () => handleRemove(n) },
+              ]}
+            />
           </div>
         ))}
       </div>
