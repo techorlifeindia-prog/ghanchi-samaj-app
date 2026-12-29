@@ -126,6 +126,15 @@
     0 4px 12px rgba(37, 99, 235, 0.1);
 }
 
+/* Lightweight Glass Surface for Large Scroll Lists (Zero GPU Backdrop-Blur Jank) */
+.ios-list-card {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 6px 20px -6px rgba(30, 58, 138, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
 .ios-btn-primary {
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;

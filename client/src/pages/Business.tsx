@@ -132,7 +132,7 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
   const [selectedCity, setSelectedCityState] = useState(() => { try { return localStorage.getItem('gsa_biz_city') || ''; } catch { return ''; } });
   const [selectedVillage, setSelectedVillageState] = useState(() => { try { return localStorage.getItem('gsa_biz_village') || ''; } catch { return ''; } });
   useEffect(() => { try { localStorage.setItem('gsa_biz_city', selectedCity); localStorage.setItem('gsa_biz_village', selectedVillage); } catch {} }, [selectedCity, selectedVillage]);
-  const [visibleLimit, setVisibleLimit] = useState(40);
+  const [visibleLimit, setVisibleLimit] = useState(20);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingBiz, setEditingBiz] = useState<BusinessItem | null>(null);
@@ -193,12 +193,12 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
   };
 
   useEffect(() => {
-    loadBusinesses();
+    if (!getCachedBusinesses()) loadBusinesses();
     const onUpdated = () => loadBusinesses(true);
     window.addEventListener('gsa:members-updated', onUpdated);
     return () => window.removeEventListener('gsa:members-updated', onUpdated);
   }, [language]);
-  useEffect(() => { setVisibleLimit(40); }, [searchQuery, selectedCity, selectedVillage]);
+  useEffect(() => { setVisibleLimit(20); }, [searchQuery, selectedCity, selectedVillage]);
 
   const loc = isHi ? 'hi' : 'en';
   const collator = useMemo(() => new Intl.Collator(loc, { sensitivity: 'base' }), [loc]);
@@ -251,7 +251,7 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
   useEffect(() => {
     if (!hasMoreBiz || !sentinelRef.current) return;
     const io = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting) setVisibleLimit((n) => n + 40);
+      if (entries[0]?.isIntersecting) setVisibleLimit((n) => n + 25);
     }, { rootMargin: '250px' });
     io.observe(sentinelRef.current);
     return () => io.disconnect();
@@ -411,7 +411,7 @@ export const Business: React.FC<{ initialSearch?: string }> = ({ initialSearch =
                 : b.owner;
 
               return (
-            <div key={b.id} className={`bg-white/95 backdrop-blur-xl rounded-[20px] border border-slate-200/80 border-l-4 shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] p-3 space-y-2 transition-all ${CARD_ACCENTS[idx % CARD_ACCENTS.length]}`}>
+            <div key={b.id} className={`ios-list-card rounded-[20px] border-l-4 p-3 space-y-2 transition-colors ${CARD_ACCENTS[idx % CARD_ACCENTS.length]}`}>
               {/* Compact 1-Row Header: Firm Title + Inline Badge + Share/Menu */}
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-black text-[14.5px] sm:text-base text-slate-900 tracking-tight leading-snug min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">

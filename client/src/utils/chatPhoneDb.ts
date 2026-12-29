@@ -151,7 +151,11 @@ export async function syncChatInboxFromServer(headers: Record<string, string>, f
   }
 }
 
-export function useUnreadChatCount(user?: { id?: string; name?: string; mobile?: string; memberId?: string; role?: string } | null, role?: string) {
+export function useUnreadChatCount(
+  user?: { id?: string; name?: string; mobile?: string; memberId?: string; role?: string } | null,
+  role?: string,
+  autoPull = true
+) {
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -167,12 +171,40 @@ export function useUnreadChatCount(user?: { id?: string; name?: string; mobile?:
       if (alive) setUnread(countUnreadMessages(resolvedId, msgs));
     };
 
-    refresh(true);
-    const tId = setInterval(() => refresh(true), 25000);
+    refresh(autoPull);
+    const tId = autoPull ? setInterval(() => refresh(true), 25000) : null;
     const onUp = () => refresh(false);
     window.addEventListener('gsa:chat-updated', onUp);
-    return () => { alive = false; clearInterval(tId); window.removeEventListener('gsa:chat-updated', onUp); };
-  }, [user?.id, user?.memberId, role]);
+    return () => { alive = false; if (tId) clearInterval(tId); window.removeEventListener('gsa:chat-updated', onUp); };
+  }, [user?.id, user?.memberId, role, autoPull]);
 
   return unread;
+}
+
+export function useCompactViewport() {
+  const [isCompact, setIsCompact] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
+  const [vpRect, setVpRect] = useState<{ top: number; height: number; kbUp: boolean } | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    let maxH = window.visualViewport?.height || window.innerHeight;
+    const sync = () => {
+      setIsCompact(mq.matches);
+      const vv = window.visualViewport;
+      if (!vv) { setVpRect(null); return; }
+      if (vv.height > maxH) maxH = vv.height;
+      setVpRect({ top: Math.max(0, vv.offsetTop), height: vv.height, kbUp: maxH - vv.height > 120 });
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    window.visualViewport?.addEventListener('scroll', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+      window.visualViewport?.removeEventListener('scroll', sync);
+    };
+  }, []);
+
+  return { isCompact, vpRect };
 }

@@ -12,7 +12,7 @@ import {
 } from '../data/locationGotraData';
 
 const CACHE_TTL_MS = 60_000;
-const PAGE_BATCH = 40;
+const PAGE_BATCH = 20;
 
 function createSwrFetcher(url: string, transform: (rows: any[]) => any[] = (r) => r) {
   let cached: any[] | null = null;
@@ -255,7 +255,9 @@ export function useDirectoryMembers(language: 'hi' | 'en', initialSearch = '') {
   useEffect(() => {
     let active = true;
     const load = (force = false) => {
-      if (!memberSwr.getSnapshot()) setIsLoading(true);
+      const hasSnap = Boolean(memberSwr.getSnapshot());
+      if (!force && hasSnap && !memberSwr.isStale()) return;
+      if (!hasSnap) setIsLoading(true);
       fetchCommunityMembers(force)
         .then((list) => { if (active) setMembers(list); })
         .finally(() => { if (active) setIsLoading(false); });

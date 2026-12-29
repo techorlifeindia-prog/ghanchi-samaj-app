@@ -636,7 +636,19 @@ class DatabaseStorage extends adminKycStorage_1.AdminKycStorage {
                 const lin = resolveMemberLineage(r.profile, lineageIdx);
                 const linkedBiz = bizByMember.get(r.profile.id);
                 return {
-                    ...r.profile,
+                    id: r.profile.id,
+                    userId: r.profile.userId,
+                    parentId: r.profile.parentId,
+                    fullName: r.profile.fullName,
+                    gender: r.profile.gender,
+                    dob: r.profile.dob,
+                    age: r.profile.age,
+                    isDeceased: r.profile.isDeceased,
+                    paternalGotra: r.profile.paternalGotra,
+                    nativeVillage: r.profile.nativeVillage,
+                    nativeDistrict: r.profile.nativeDistrict,
+                    photoUrl: r.profile.photoUrl,
+                    verifiedAt: r.profile.verifiedAt,
                     fatherName: lin.fatherName || r.profile.fatherName || null,
                     motherName: lin.motherName || r.profile.motherName || null,
                     nanihalGotra: lin.nanihalGotra || r.profile.nanihalGotra || null,

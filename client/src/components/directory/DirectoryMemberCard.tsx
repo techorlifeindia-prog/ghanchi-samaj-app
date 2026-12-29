@@ -26,7 +26,7 @@ export const DirectoryMemberCard: React.FC<DirectoryMemberCardProps> = ({ member
   );
 
   return (
-    <div className="ios-glass-card p-3.5 sm:p-5 flex items-center justify-between gap-2.5 sm:gap-4 hover:border-amber-300 transition-all rounded-3xl">
+    <div className="ios-list-card p-3.5 sm:p-5 flex items-center justify-between gap-2.5 sm:gap-4 hover:border-amber-300 transition-colors rounded-3xl">
       {/* [GSA-DIR-F-CM-02.A: Avatar & Honorific Identity Details] */}
       <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
         <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-white shadow-md shrink-0 bg-amber-50 ring-2 ring-amber-200/80">

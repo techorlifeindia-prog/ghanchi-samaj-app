@@ -20,6 +20,7 @@ import {
   markThreadRead,
   savePhoneMessages,
   syncChatInboxFromServer,
+  useCompactViewport,
 } from '../../utils/chatPhoneDb';
 
 export interface ChatContact {
@@ -56,30 +57,8 @@ export const SamajChatPanel: React.FC<SamajChatPanelProps> = ({ initialPeer, onU
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isCompact, setIsCompact] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
-  const [vpRect, setVpRect] = useState<{ top: number; height: number; kbUp: boolean } | null>(null);
+  const { isCompact, vpRect } = useCompactViewport();
   const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
-    let maxH = window.visualViewport?.height || window.innerHeight;
-    const sync = () => {
-      setIsCompact(mq.matches);
-      const vv = window.visualViewport;
-      if (!vv) { setVpRect(null); return; }
-      if (vv.height > maxH) maxH = vv.height;
-      setVpRect({ top: Math.max(0, vv.offsetTop), height: vv.height, kbUp: maxH - vv.height > 120 });
-    };
-    sync();
-    mq.addEventListener('change', sync);
-    window.visualViewport?.addEventListener('resize', sync);
-    window.visualViewport?.addEventListener('scroll', sync);
-    return () => {
-      mq.removeEventListener('change', sync);
-      window.visualViewport?.removeEventListener('resize', sync);
-      window.visualViewport?.removeEventListener('scroll', sync);
-    };
-  }, []);
   const activePeerRef = useRef<ChatContact | null>(null);
   activePeerRef.current = activePeer;
 

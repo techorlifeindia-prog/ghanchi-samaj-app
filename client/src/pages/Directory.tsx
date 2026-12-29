@@ -15,7 +15,7 @@ export const Directory: React.FC<{ initialSearch?: string }> = ({ initialSearch 
   const isHi = language === 'hi';
   const [subTab, setSubTab] = useState<'directory' | 'chat'>('directory');
   const [chatPeer, setChatPeer] = useState<ChatContact | null>(null);
-  const unreadChat = useUnreadChatCount(user, role);
+  const unreadChat = useUnreadChatCount(user, role, false);
   const [panelUnread, setPanelUnread] = useState(0);
   const badgeCount = subTab === 'chat' ? panelUnread : unreadChat;
   const myId = user?.memberId || user?.id || '';

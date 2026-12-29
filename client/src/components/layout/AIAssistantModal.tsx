@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Loader2, Mic, Pencil, RotateCcw, Send, Sparkles, UserPlus, X } from 'lucide-react';
 import { SarthiOrb } from './FloatingAIBot';
 import { AIAssistantMessage } from '@shared/types';
+import { useCompactViewport } from '../../utils/chatPhoneDb';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth, isAdminRole, getActorHeaders } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -57,6 +58,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   const [completedCards, setCompletedCards] = useState<Record<string, boolean>>({});
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardDrafts, setCardDrafts] = useState<Record<string, any>>({});
+  const { isCompact, vpRect } = useCompactViewport();
 
   useEffect(() => {
     setMessages(loadSavedMessages());
@@ -75,16 +77,19 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
   };
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isOpen]);
+    if (isOpen) chatEndRef.current?.scrollIntoView({ behavior: 'auto' });
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && messages.length > 1) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const tId = setTimeout(() => inputRef.current?.focus(), 80);
     if (!window.history.state?.gsaAiModal) window.history.pushState({ gsaAiModal: true }, '');
     const onPop = () => onClose();
     window.addEventListener('popstate', onPop);
-    return () => { clearTimeout(tId); window.removeEventListener('popstate', onPop); };
+    return () => { window.removeEventListener('popstate', onPop); };
   }, [isOpen]);
 
   const handleCloseModal = () => {
@@ -246,9 +251,14 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
     );
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-md lg:p-4">
-      <div className="w-full h-[100dvh] lg:h-[90dvh] lg:max-w-3xl lg:rounded-3xl bg-slate-100/95 shadow-2xl flex flex-col lg:border lg:border-white overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="px-3 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] bg-white/95 border-b border-slate-200/80 flex items-center justify-between backdrop-blur-md shrink-0 gap-2">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 lg:backdrop-blur-md lg:p-4">
+      <div
+        style={isCompact && vpRect ? { top: `${vpRect.top}px`, height: `${vpRect.height}px` } : undefined}
+        className={isCompact
+          ? `fixed inset-x-0 top-0 ${vpRect ? '' : 'bottom-0'} bg-slate-100 flex flex-col overflow-hidden`
+          : 'w-full h-[90dvh] max-w-3xl rounded-3xl bg-slate-100/95 shadow-2xl flex flex-col border border-white overflow-hidden'}
+      >
+        <div className="px-3 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] bg-white/95 border-b border-slate-200/80 flex items-center justify-between shrink-0 gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button type="button" onClick={handleCloseModal} className="p-1.5 -ml-1 rounded-xl bg-slate-100/80 hover:bg-slate-200 text-slate-700 active:scale-95 transition-all shrink-0" title={isHi ? 'वापस जाएं' : 'Back'} aria-label={isHi ? 'वापस जाएं' : 'Back'}>
               <ArrowLeft className="w-4.5 h-4.5" />
@@ -273,7 +283,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
           {messages.map((msg) => {
             const card = msg.actionCard;
             const isDone = Boolean(completedCards[msg.id] || msg.cardStatus);
@@ -457,13 +467,12 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
           <div ref={chatEndRef} />
         </div>
 
-        <div className="px-3 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom,0px))] bg-white/95 border-t border-slate-200/80 flex items-center gap-2 backdrop-blur-md shrink-0">
+        <div className={`px-3 pt-2.5 bg-white/95 border-t border-slate-200/80 flex items-center gap-2 shrink-0 ${isCompact && vpRect?.kbUp ? 'pb-2' : 'pb-[max(0.65rem,env(safe-area-inset-bottom,0px))]'}`}>
           <button onClick={toggleMic} className={`p-3 rounded-2xl transition-all shadow-md shrink-0 ${isListening ? 'bg-rose-500 text-white ring-4 ring-rose-400/40 animate-pulse' : 'ios-btn-gold text-slate-950'}`} title={t('btnMicStart')}>
             <Mic className="w-5 h-5" />
           </button>
           <input
             ref={inputRef}
-            autoFocus
             type="text"
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
@@ -471,7 +480,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({ isOpen, onCl
             placeholder={isHi ? 'जैसे: अभी कितने सदस्य हैं? या आकोली गाँव...' : t('voiceInstruction')}
             className="flex-1 bg-slate-100/90 border border-slate-200 text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-2.5 text-[16px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
           />
-          <button onClick={() => handleSend()} disabled={isSending} className="ios-btn-primary p-3 rounded-2xl shadow-md hover:scale-105 active:scale-95 transition-all disabled:opacity-50 shrink-0">
+          <button onMouseDown={(e) => e.preventDefault()} onClick={() => handleSend()} disabled={isSending} className="ios-btn-primary p-3 rounded-2xl shadow-md hover:scale-105 active:scale-95 transition-all disabled:opacity-50 shrink-0">
             <Send className="w-4.5 h-4.5 text-white" />
           </button>
         </div>
